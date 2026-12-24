@@ -86,6 +86,8 @@ func _ready() -> void:
 	buggy.bumped.connect(func(v: float) -> void: shake = maxf(shake, v))
 	buggy.stepped_out.connect(_step_out)
 	_props()
+	for n: Node3D in [me, held]: # your own arms are not in the lakes
+		for m: VisualInstance3D in n.find_children("*", "VisualInstance3D", true, false): m.layers = 2
 	_load()
 	Input.use_accumulated_input = false
 	get_window().size_changed.connect(_scale)
@@ -100,10 +102,10 @@ func _ready() -> void:
 	ball.holed.connect(_holed)
 	ball.splashed.connect(_splash)
 	ball.went_out.connect(_out)
-	ball.hit_pole.connect(func() -> void: Sfx.hit(2600, 6, .4, .12))
-	ball.hit_tree.connect(func(leaves: bool) -> void: Sfx.hit(1800, .5, .18, .25) if leaves else Sfx.hit(700, 3, .3, .07))
+	ball.hit_pole.connect(func() -> void: Sfx.play("pole", .6))
+	ball.hit_tree.connect(func(leaves: bool) -> void: Sfx.play("leaves", .4) if leaves else Sfx.play("trunk", .8))
 	ball.bounced.connect(func(s: String, v: float, at: Vector3, dir: float) -> void:
-		Sfx.hit(420 if s == "sand" else 260, 1, clampf(v * .025, .02, .4), .09)
+		Sfx.land(s, v, clampf(1.15 - at.distance_to(eye) / 190, .05, 1))
 		if v > 9 and s == "green": world.scar(at.x, at.z, dir, .055)
 		elif v > 5 and s == "sand": fx.burst("sand", 34, at, dir, 1.6, 2.4, .006))
 	hole = scores.size() if scores.size() < 18 else 0
@@ -150,7 +152,7 @@ func others_shot(x: float, z: float, dir: float, c: int, power: float) -> void:
 	var d := Course.hyp(x - eye.x, z - eye.z)
 	if d > 250: return
 	if not Ball.CLUBS[c].putt: _tear(Ball.CLUBS[c], Course.surface(x, z), x, z, dir, power)
-	Sfx.hit(2600, 1.4, clampf(.7 - d / 200, .03, .6), .06)
+	Sfx.strike(Ball.CLUBS[c], power, Course.surface(x, z), 0, clampf(1.1 - d / 220, .03, .9))
 
 func _scale() -> void:
 	get_window().content_scale_factor = clampf(get_window().size.y / 860.0, .8, 3)
@@ -206,6 +208,7 @@ func _options() -> void:
 	get_viewport().msaa_3d = [Viewport.MSAA_DISABLED, Viewport.MSAA_2X, Viewport.MSAA_4X][quality]
 	world.env.ssao_enabled = quality > 0
 	world.env.ssr_enabled = quality > 0
+	world.mirrors = quality
 	RenderingServer.directional_shadow_atlas_set_size([2048, 4096, 8192][quality], true)
 
 func _menu(what: String) -> void:
@@ -426,6 +429,7 @@ func new_round() -> void:
 func set_wind(w: Vector2) -> void:
 	ball.wind = w
 	world.set_wind(w)
+	Sfx.breeze(w.length())
 	hud.wind.text = "Wind %d mph" % roundi(w.length() * 2.237)
 
 func restart() -> void:
@@ -561,20 +565,11 @@ func _impact() -> void:
 	shots.append({c = club, d = -1.0, to = ""})
 	_path.clear()
 	shake = 0.0 if c.putt else eff
-	if c.putt:
-		Sfx.hit(2100, 3, .25 + .4 * eff, .04)
-		Sfx.tone(620, 420, .08, .05)
-	else:
-		Sfx.strike(eff * (1 - .3 * r.u))
-		if r.u > .35: Sfx.hit(1500, 6, .25, .1)
+	Sfx.strike(c, eff, "fairway" if peg else lie, r.u)
 	if c.putt: return
 	if lie == "sand": # the club thumps down into it
-		Sfx.hit(150, .8, .8, .16)
-		Sfx.hit(900, .5, .7, .30)
 		shake = maxf(shake, .5 + eff * .7)
 	elif lie in ["rough", "deep"]: # and tears through grass
-		Sfx.hit(1500, .5, .45 if lie == "rough" else .8, .22)
-		Sfx.hit(320, .7, .3 if lie == "rough" else .6, .13)
 		shake = maxf(shake, eff * (1.1 if lie == "rough" else 1.6))
 
 func _tear(c: Dictionary, lie: String, x: float, z: float, dir: float, power: float) -> void:
@@ -615,7 +610,7 @@ func _penalty(title: String, text: String) -> void:
 
 func _splash() -> void:
 	fx.burst("water", 110, Vector3(ball.x, Course.WATER, ball.z), 0, 1.7, 5.2, .016)
-	Sfx.hit(600, .5, .6, .35)
+	Sfx.play("splash", clampf(1.2 - ball.pos().distance_to(eye) / 220, .15, 1))
 	_log("Water")
 	_penalty("In the water", "One penalty stroke")
 	later(func() -> void:
@@ -648,8 +643,7 @@ func _holed() -> void:
 		if totals.size() > 200: totals = totals.slice(-200)
 	_save()
 	drop = .001
-	Sfx.hit(900, 4, .5, .06)
-	Sfx.tone(240, 150, .25, .12)
+	Sfx.play("cup", .8)
 	later(_finish, .9)
 
 func total() -> int:
@@ -681,7 +675,7 @@ func show_card(on: bool) -> void:
 	if on and phase in ["swing", "back", "menu", "fading"]: return
 	if on == held.card_up: return
 	held.card_up = on
-	Sfx.hit(2600, .8, .10, .07)
+	Sfx.play("paper", .3)
 	if not on: return
 	scope(false)
 	hud.chart.visible = false
@@ -704,7 +698,7 @@ func _rows() -> Array:
 func scope(on: bool) -> void:
 	if on == held.scope_up or on and (paused or not phase in ["aim", "roam", "drive"]): return
 	held.scope_up = on
-	Sfx.hit(2400, 4, .12, .03)
+	Sfx.play("click", .25)
 	if not on: return
 	held.card_up = false
 	hud.chart.visible = false
@@ -835,7 +829,7 @@ func _stroll(dt: float) -> void:
 	P.z = z
 	if floorf(b) != floorf(bob):
 		var g := Course.surface(x, z)
-		Sfx.hit(520 if g == "sand" else 900 if g in ["deep", "rough"] else 380, .7, .03 if g == "green" else .07, .09)
+		Sfx.play("stepsand" if g == "sand" else "step", {"green": .05, "fairway": .08, "path": .07}.get(g, .15), 1.15 if g == "path" else 1.0)
 	_where()
 
 ## What the top left says while you are getting about.
@@ -1013,7 +1007,8 @@ func _show(dt: float) -> void:
 		_peg.position = Vector3(ball.x, at.y - Ball.RADIUS - .012, ball.z)
 	if drop > 0:
 		drop += dt
-		at = Vector3(lerpf(ball.x, Course.pin.x, minf(1, drop * 8)), ball.y - minf(.2, drop * drop * 6), lerpf(ball.z, Course.pin.y, minf(1, drop * 8)))
+		var rest := Course.pin + (from - Course.pin).normalized() * .045 # against the liner, beside the pole
+		at = Vector3(lerpf(ball.x, rest.x, minf(1, drop * 8)), ball.y - minf(World.DEEP, drop * drop * 6), lerpf(ball.z, rest.y, minf(1, drop * 8)))
 	_ball_mesh.position = at
 	_ball_mesh.visible = not in_hand or phase in ["aim", "swing", "back", "menu"]
 	if not ball.moving and not in_hand and drop == 0: _ball_mesh.position.y -= {"deep": .012, "sand": .014, "rough": .005}.get(_lie, 0.0) # it sits down in grass and sand
@@ -1047,6 +1042,7 @@ func _show(dt: float) -> void:
 	world.follow(cam, at, contour)
 	if phase in ["swing", "back"] or phase == "wait" and sw.done: hud.feedback.follow(sw)
 	Sfx.motor(absf(buggy.v) if phase == "drive" and not paused else 0.0, buggy.boost > 0, buggy.air, buggy.drift != 0)
+	Sfx.woods(clampf(Course.trees_near(eye.x, eye.z).size() / 6.0, 0, 1))
 	Sfx.swing(sw.w if phase == "swing" else 0.0)
 	# words and the power line
 	hud.arrow_angle = atan2(ball.wind.x, -ball.wind.y) - (yaw if walking else aim)

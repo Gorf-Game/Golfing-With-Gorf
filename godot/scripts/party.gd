@@ -287,7 +287,7 @@ func _note(o: Other, p: Dictionary) -> void:
 		var i: int = p.o.size() - 1
 		if p.o[i] > 0:
 			main.hud.say("", "%s finished the %s in %d" % [o.title, main.nth(i), p.o[i]], 3)
-			Sfx.tone(520, 780, .09, .16)
+			Sfx.play("chime", .16)
 
 func _lines() -> Array:
 	var out: Array = []

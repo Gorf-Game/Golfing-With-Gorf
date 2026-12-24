@@ -1,14 +1,50 @@
 shader_type spatial;
-render_mode diffuse_lambert;
+render_mode diffuse_lambert, ambient_light_disabled;
+#include "course.gdshaderinc"
+// The mirror is a picture of the course taken from under the water (see World._mirror). Without it, on low graphics, the lake shows the sky.
+uniform sampler2D mirror : filter_linear, repeat_disable;
+uniform sampler2D ripples : hint_normal, filter_linear_mipmap_anisotropic, repeat_enable;
+uniform float mirrored = 0.0;
+uniform float blow = 2.0;
+uniform vec3 sun_dir;
 varying vec3 w;
+
 void vertex() { w = (MODEL_MATRIX * vec4(VERTEX, 1.0)).xyz; }
+
+float bed(vec2 q) {
+	vec2 u = (q - CORNER) / CELL, f = fract(u);
+	ivec2 i = ivec2(floor(u));
+	return mix(mix(texelFetch(heights, i, 0).r, texelFetch(heights, i + ivec2(1, 0), 0).r, f.x), mix(texelFetch(heights, i + ivec2(0, 1), 0).r, texelFetch(heights, i + ivec2(1, 1), 0).r, f.x), f.y);
+}
+
 void fragment() {
-	float d = length(w - CAMERA_POSITION_WORLD), k = 1.0 / (1.0 + d * 0.03), t = TIME;
-	vec2 p = w.xz;
-	vec3 n = normalize(vec3((sin(p.x * 1.3 + p.y * 0.7 + t * 1.1) + sin(p.x * 2.9 - p.y * 2.1 - t * 1.7) * 0.6 + sin(p.y * 5.3 + p.x * 1.7 + t * 2.3) * 0.35) * 0.028 * k, 1.0,
-		(sin(p.y * 1.1 - p.x * 0.5 + t * 0.9) + sin(p.y * 3.1 + p.x * 1.9 + t * 1.5) * 0.6) * 0.034 * k));
-	ALBEDO = vec3(0.022, 0.045, 0.045);
-	ROUGHNESS = 0.05 + 0.10 * sin(p.x * 0.11 + sin(p.y * 0.07) * 2.0 + t * 0.12) * sin(p.y * 0.16 - t * 0.1) * 0.5 + 0.04;
-	SPECULAR = 0.55;
+	vec2 q = w.xz, go = normalize(drift + vec2(0.001));
+	vec3 to = CAMERA_POSITION_WORLD - w;
+	float ds = length(to);
+	to /= ds;
+	float deep = max(WATER - bed(q), 0.0);
+	// three sizes of ripple, driven by the wind, with calm patches between the gusts
+	vec2 a = texture(ripples, q / 7.3 - go * TIME * 0.045).xy + texture(ripples, q.yx / 4.1 - go.yx * TIME * 0.07).xy - 1.0;
+	vec2 b = texture(ripples, q / 1.35 - go * TIME * 0.21).xy - 0.5;
+	float gust = smoothstep(0.30, 0.75, ns(q / 21.0 - go * TIME * 0.12)), chop = clamp(blow / 4.5, 0.12, 1.0);
+	float calm = smoothstep(0.0, 0.5, deep);
+	vec2 s = (a * 0.10 + b * 0.10 * exp(-ds * 0.03)) * chop * mix(0.35, 1.0, gust) * mix(0.4, 1.0, calm);
+	vec3 n = normalize(vec3(s.x, 1.0, s.y));
+	float f = 0.02 + 0.98 * pow(1.0 - max(dot(n, to), 0.0), 5.0);
+	vec3 r = reflect(-to, n);
+	r.y = abs(r.y);
+	// low graphics: a sky of the right colours. Otherwise the picture, pushed about by the ripples
+	vec3 look = mix(vec3(0.62, 0.58, 0.48), vec3(0.22, 0.36, 0.52), smoothstep(0.0, 0.5, r.y));
+	if (mirrored > 0.5) {
+		vec2 push = s * vec2(0.9, 1.6) / (1.0 + ds * 0.012);
+		vec2 uv = vec2(SCREEN_UV.x, 1.0 - SCREEN_UV.y) + (VIEW_MATRIX * vec4(push.x, 0.0, push.y, 0.0)).xz * vec2(1.0, -1.0) * 0.55;
+		look = textureLod(mirror, clamp(uv, vec2(0.002), vec2(0.998)), 0.0).rgb;
+	}
+	vec3 under = mix(vec3(0.125, 0.105, 0.055), vec3(0.012, 0.030, 0.026), 1.0 - exp(-deep * 2.2)) * cloud(q);
+	float edge = smoothstep(0.0, 0.05, deep + (ns(q * 5.0 + TIME * 0.2) - 0.5) * 0.03);
+	ALBEDO = under * (1.0 - f) * mix(0.6, 1.0, edge);
+	EMISSION = look * f * edge + under * 0.10;
+	ROUGHNESS = 0.09;
+	SPECULAR = 0.5;
 	NORMAL = normalize((VIEW_MATRIX * vec4(n, 0.0)).xyz);
 }

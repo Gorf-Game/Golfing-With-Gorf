@@ -4,6 +4,7 @@ class_name World extends Node3D
 const SUN := Vector3(-.78, .3, -.5)
 var ground_mat: ShaderMaterial
 var grass: Array[Dictionary] = []
+var mirrors := 1 ## 0: none, 1: half size, 2: finer
 var env: Environment
 var sun: DirectionalLight3D
 var flags: Array[MeshInstance3D] = []
@@ -11,6 +12,14 @@ var _heights: ImageTexture
 var _field: ImageTexture
 var divots := PackedVector4Array()
 var next_divot := 0
+var mirror: SubViewport ## what the lakes reflect
+var _mirror_cam: Camera3D
+var _lake: ShaderMaterial
+var _cups: Array[ShaderMaterial] = []
+var leaves: GPUParticles3D
+var _breeze := Vector2(2, 1)
+const CUP := .078
+const DEEP := .15 ## how deep the cup is
 
 static func shader_mat(name: String, params := {}) -> ShaderMaterial:
 	var m := ShaderMaterial.new()
@@ -47,23 +56,19 @@ func _ready() -> void:
 	_light()
 	_ground()
 	_ridges()
-	var water := shader_mat("lake")
-	var disc := _disc()
-	for l: Array in Course.LAKES:
-		var o := put(disc, water, Vector3(l[0], Course.WATER, l[1]), false)
-		o.rotation.y = -l[4]
-		o.scale = Vector3(l[2] * 1.46, 1, l[3] * 1.46)
+	_lakes()
 	_plants()
 	_grass()
 	_flags()
 	_house()
+	_leaves()
 
 func _light() -> void:
 	var dir := SUN.normalized()
 	sun = DirectionalLight3D.new()
 	sun.basis = Basis.looking_at(-dir)
-	sun.light_color = Color(1.0, .80, .56)
-	sun.light_energy = 1.55
+	sun.light_color = Color(1.0, .83, .60)
+	sun.light_energy = 2.5
 	sun.light_angular_distance = .5
 	sun.shadow_enabled = true
 	sun.directional_shadow_mode = DirectionalLight3D.SHADOW_PARALLEL_4_SPLITS
@@ -83,25 +88,25 @@ func _light() -> void:
 	env.background_mode = Environment.BG_SKY
 	env.sky = sky
 	env.ambient_light_source = Environment.AMBIENT_SOURCE_SKY
-	env.ambient_light_energy = .75
-	env.tonemap_mode = Environment.TONE_MAPPER_FILMIC
-	env.tonemap_white = 2.2
-	env.tonemap_exposure = .92
+	env.ambient_light_energy = .85
+	env.tonemap_mode = Environment.TONE_MAPPER_ACES
+	env.tonemap_white = 6.0
+	env.tonemap_exposure = .9
 	env.fog_enabled = true
-	env.fog_light_color = Color(.70, .64, .52).linear_to_srgb()
-	env.fog_density = .0017
+	env.fog_light_color = Color(.50, .56, .60).linear_to_srgb()
+	env.fog_density = .0007
 	env.fog_sky_affect = 0.0
-	env.fog_aerial_perspective = .35
-	env.fog_sun_scatter = .12
+	env.fog_aerial_perspective = .5
+	env.fog_sun_scatter = .25
 	env.ssao_enabled = true
-	env.ssao_radius = .8
-	env.ssao_intensity = 1.6
+	env.ssao_radius = 1.4
+	env.ssao_intensity = 2.2
 	env.ssr_enabled = true
 	env.ssr_max_steps = 96
 	env.ssr_fade_out = 1.0
 	env.adjustment_enabled = true
-	env.adjustment_contrast = 1.12
-	env.adjustment_saturation = .98
+	env.adjustment_contrast = 1.04
+	env.adjustment_saturation = 1.04
 	env.glow_enabled = true
 	env.glow_intensity = .35
 	env.glow_bloom = .02
@@ -124,16 +129,8 @@ func _ground() -> void:
 	var nrm := PackedVector3Array()
 	nrm.resize(pts.size())
 	nrm.fill(Vector3.UP)
-	var arr := []
-	arr.resize(Mesh.ARRAY_MAX)
-	arr[Mesh.ARRAY_VERTEX] = pts
-	arr[Mesh.ARRAY_NORMAL] = nrm
-	arr[Mesh.ARRAY_INDEX] = idx
-	var m := ArrayMesh.new()
-	m.add_surface_from_arrays(Mesh.PRIMITIVE_TRIANGLES, arr)
-	var pins := PackedVector2Array()
-	for h in Course.holes: pins.append(h.pin)
-	ground_mat = shader_mat("ground", {mown = tex("turf_mown"), long_t = tex("turf_long"), sun_dir = SUN.normalized(), dvt = divots, heights = _heights, field = _field, pins = pins})
+	var m := _cells(pts, nrm, idx)
+	ground_mat = shader_mat("ground", {mown = tex("turf_mown"), long_t = tex("turf_long"), sun_dir = SUN.normalized(), dvt = divots, heights = _heights, field = _field})
 	for j in Course.NZ / N:
 		for i in Course.NX / N:
 			var low := 1e9
@@ -143,8 +140,172 @@ func _ground() -> void:
 					var y := Course.grid[(j * N + b) * (Course.NX + 1) + i * N + a]
 					low = minf(low, y)
 					high = maxf(high, y)
-			var o := put(m, ground_mat, Vector3(Course.X0 + i * N * Course.CELL, 0, Course.Z0 + j * N * Course.CELL))
+			# the four cells round a pin are drawn apart, with the cup cut out of them
+			var mine: Mesh = m
+			for h: Dictionary in Course.holes:
+				var c := Vector2i(((h.pin - Vector2(Course.X0, Course.Z0)) / Course.CELL).round()) - Vector2i(1, 1) - Vector2i(i * N, j * N)
+				if c.x < -1 or c.y < -1 or c.x >= N or c.y >= N: continue
+				var out := PackedInt32Array()
+				var cut := PackedInt32Array()
+				for y in 2:
+					for x in 2:
+						var e := c + Vector2i(x, y)
+						if e.x < 0 or e.y < 0 or e.x >= N or e.y >= N: continue
+						var k := e.y * (N + 1) + e.x
+						cut.append((e.y * N + e.x) * 6)
+						out.append_array([k, k + 1, k + N + 1, k + 1, k + N + 2, k + N + 1])
+				if cut.is_empty(): continue
+				var rest: PackedInt32Array = mine.surface_get_arrays(0)[Mesh.ARRAY_INDEX]
+				for k in cut:
+					for t in 6: rest[k + t] = rest[k] # flattened to nothing
+				mine = _cells(pts, nrm, rest)
+				var cm := shader_mat("ground_cup", {mown = tex("turf_mown"), long_t = tex("turf_long"), sun_dir = SUN.normalized(), dvt = divots, heights = _heights, field = _field, pin = h.pin})
+				_cups.append(cm)
+				var near := put(_cells(pts, nrm, out), cm, Vector3(Course.X0 + i * N * Course.CELL, 0, Course.Z0 + j * N * Course.CELL), false)
+				near.custom_aabb = AABB(Vector3(c.x * Course.CELL, Course.ground(h.pin.x, h.pin.y) - 1, c.y * Course.CELL), Vector3(4, 2, 4))
+			var o := put(mine, ground_mat, Vector3(Course.X0 + i * N * Course.CELL, 0, Course.Z0 + j * N * Course.CELL))
 			o.custom_aabb = AABB(Vector3(0, low - 1, 0), Vector3(N * Course.CELL, high - low + 2, N * Course.CELL))
+
+func _cells(pts: PackedVector3Array, nrm: PackedVector3Array, idx: PackedInt32Array) -> ArrayMesh:
+	var arr := []
+	arr.resize(Mesh.ARRAY_MAX)
+	arr[Mesh.ARRAY_VERTEX] = pts
+	arr[Mesh.ARRAY_NORMAL] = nrm
+	arr[Mesh.ARRAY_INDEX] = idx
+	var m := ArrayMesh.new()
+	m.add_surface_from_arrays(Mesh.PRIMITIVE_TRIANGLES, arr)
+	return m
+
+func _lakes() -> void:
+	var n := FastNoiseLite.new()
+	n.frequency = .02
+	n.fractal_octaves = 4
+	var t := NoiseTexture2D.new()
+	t.width = 256; t.height = 256
+	t.seamless = true
+	t.as_normal_map = true
+	t.bump_strength = 6
+	t.generate_mipmaps = true
+	t.noise = n
+	mirror = SubViewport.new()
+	mirror.use_hdr_2d = true # plain light values, so the main picture does the colouring once
+	mirror.render_target_update_mode = SubViewport.UPDATE_DISABLED
+	mirror.gui_disable_input = true
+	mirror.positional_shadow_atlas_size = 0
+	add_child(mirror)
+	_mirror_cam = Camera3D.new()
+	_mirror_cam.cull_mask = 1
+	var e: Environment = env.duplicate()
+	e.tonemap_mode = Environment.TONE_MAPPER_LINEAR
+	e.tonemap_exposure = 1
+	e.ssao_enabled = false
+	e.ssr_enabled = false
+	e.ssil_enabled = false
+	e.glow_enabled = false
+	e.adjustment_enabled = false
+	_mirror_cam.environment = e
+	mirror.add_child(_mirror_cam)
+	_lake = shader_mat("lake", {heights = _heights, field = _field, ripples = t, sun_dir = SUN.normalized(), mirror = mirror.get_texture()})
+	var disc := _disc()
+	for l: Array in Course.LAKES:
+		var o := put(disc, _lake, Vector3(l[0], Course.WATER, l[1]), false)
+		o.rotation.y = -l[4]
+		o.scale = Vector3(l[2] * 1.46, 1, l[3] * 1.46)
+		o.layers = 2 # not in its own reflection
+
+## Takes the picture the lakes show: the same view, flipped to under the water. Only while a lake is in sight.
+func _reflect(cam: Camera3D) -> void:
+	var seen := false
+	if mirrors and cam.position.y > Course.WATER:
+		for l: Array in Course.LAKES:
+			var c := Vector3(l[0], Course.WATER, l[1])
+			var r: float = maxf(l[2], l[3]) * 1.5
+			if cam.position.distance_to(c) < r + 420 and cam.get_frustum().all(func(p: Plane) -> bool: return p.distance_to(c) < r):
+				seen = true
+				break
+	mirror.render_target_update_mode = SubViewport.UPDATE_ALWAYS if seen else SubViewport.UPDATE_DISABLED
+	_lake.set_shader_parameter("mirrored", 1.0 if mirrors else 0.0)
+	if not seen: return
+	var size := Vector2i(Vector2(get_window().size) * (.75 if mirrors > 1 else .5))
+	if mirror.size != size: mirror.size = size
+	var b := cam.global_basis
+	var flip := func(v: Vector3) -> Vector3: return Vector3(v.x, -v.y, v.z)
+	_mirror_cam.global_transform = Transform3D(Basis(flip.call(b.x), -flip.call(b.y), flip.call(b.z)), Vector3(cam.position.x, 2 * Course.WATER - cam.position.y, cam.position.z))
+	_mirror_cam.fov = cam.fov
+	_mirror_cam.near = .3
+	_mirror_cam.far = cam.far
+
+## A cup in the ground: a cut edge of soil, then the white liner.
+func _cup(at: Vector2) -> void:
+	var st := SurfaceTool.new()
+	st.begin(Mesh.PRIMITIVE_TRIANGLES)
+	var g := Course.ground(at.x, at.y)
+	const N := 40
+	var ring := func(i: int, k: int) -> Vector3:
+		var a := i * TAU / N
+		var p := Vector2(cos(a), sin(a)) * CUP
+		return Vector3(p.x, [Course.ground(at.x + p.x, at.y + p.y) - g + .001, -.022, -.024, -DEEP][k], p.y) * (Vector3(.985, 1, .985) if k > 1 else Vector3.ONE)
+	for q: Array in [[0, 1, Color("4b3524")], [1, 2, Color("cfcabd")], [2, 3, Color("d9d5ca")]]:
+		for i in N:
+			for v: Array in [[i, q[0]], [i + 1, q[0]], [i + 1, q[1]], [i, q[0]], [i + 1, q[1]], [i, q[1]]]:
+				var p: Vector3 = ring.call(v[0], v[1])
+				st.set_color(q[2] if v[1] < 3 else Color("7d7a70"))
+				st.set_normal(Vector3(-p.x, .15, -p.z).normalized())
+				st.add_vertex(p)
+	for i in N:
+		for p: Vector3 in [Vector3(0, -DEEP, 0), ring.call(i, 3), ring.call(i + 1, 3)]:
+			st.set_color(Color("6a675e"))
+			st.set_normal(Vector3.UP)
+			st.add_vertex(p)
+	var m := plain(Color.WHITE, .7)
+	m.vertex_color_use_as_albedo = true
+	m.vertex_color_is_srgb = true
+	m.cull_mode = BaseMaterial3D.CULL_DISABLED
+	var o := put(st.commit(), m, Vector3(at.x, g, at.y), false)
+	o.visibility_range_end = 60
+
+## Leaves on the wind, round wherever you are.
+func _leaves() -> void:
+	leaves = GPUParticles3D.new()
+	leaves.amount = 160
+	leaves.lifetime = 9
+	leaves.preprocess = 9
+	leaves.local_coords = false
+	leaves.visibility_aabb = AABB(Vector3(-60, -20, -60), Vector3(120, 50, 120))
+	var m := ParticleProcessMaterial.new()
+	m.emission_shape = ParticleProcessMaterial.EMISSION_SHAPE_BOX
+	m.emission_box_extents = Vector3(18, 4.5, 18)
+	m.gravity = Vector3(0, -.55, 0)
+	m.damping_min = .1
+	m.damping_max = .3
+	m.particle_flag_rotate_y = false
+	m.scale_min = 1.0
+	m.scale_max = 1.9
+	m.turbulence_enabled = true
+	m.turbulence_noise_strength = 1.6
+	m.turbulence_noise_scale = 3.5
+	m.turbulence_influence_min = .06
+	m.turbulence_influence_max = .16
+	var g := Gradient.new()
+	g.offsets = PackedFloat32Array([0, .3, .6, 1])
+	g.colors = PackedColorArray([Color("7f8a3a"), Color("c29a3c"), Color("b8742c"), Color("8a4f26")])
+	var gt := GradientTexture1D.new()
+	gt.gradient = g
+	m.color_initial_ramp = gt
+	leaves.process_material = m
+	# a leaf: pointed at both ends and folded along the middle
+	var st := SurfaceTool.new()
+	st.begin(Mesh.PRIMITIVE_TRIANGLES)
+	var side := [Vector2(0, -.034), Vector2(.013, -.016), Vector2(.018, .002), Vector2(.012, .020), Vector2(0, .036)]
+	for e: float in [-1, 1]:
+		for i in 4:
+			for p: Vector2 in [Vector2(0, side[i].y), side[i], side[i + 1], Vector2(0, side[i].y), side[i + 1], Vector2(0, side[i + 1].y)]:
+				st.set_normal(Vector3(-e * .35, 1, 0).normalized())
+				st.add_vertex(Vector3(p.x * e, p.x * .45, p.y))
+	leaves.draw_pass_1 = st.commit()
+	leaves.material_override = shader_mat("leaf")
+	leaves.layers = 2
+	add_child(leaves)
 
 func _disc() -> ArrayMesh:
 	var st := SurfaceTool.new()
@@ -252,6 +413,7 @@ func _grass() -> void:
 		o.multimesh = mm
 		o.custom_aabb = AABB(Vector3(-700, -50, -700), Vector3(1400, 200, 1400))
 		o.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
+		o.layers = 2
 		var mat := shader_mat("grass", {heights = _heights, field = _field, size = q[0], wide = q[4], kind = grass.size(), sun_dir = SUN.normalized(), dvt = divots})
 		o.material_override = mat
 		add_child(o)
@@ -281,8 +443,9 @@ func _flags() -> void:
 	var green := plain(Color("26382c"), .7)
 	for h: Dictionary in Course.holes:
 		var y := Course.ground(h.pin.x, h.pin.y)
-		put(pole, white, Vector3(h.pin.x, y + 1.1, h.pin.y))
-		flags.append(put(cloth, red, Vector3(h.pin.x, y + 2.03, h.pin.y)))
+		_cup(h.pin)
+		put(pole, white, Vector3(h.pin.x, y + 1.15 - DEEP, h.pin.y))
+		flags.append(put(cloth, red, Vector3(h.pin.x, y + 2.08 - DEEP, h.pin.y)))
 		var across := Vector2(-h.dz, h.dx)
 		var on := Vector2(h.dx, h.dz)
 		for x: float in [-3.0, 3.0]:
@@ -370,6 +533,16 @@ func set_wind(w: Vector2) -> void:
 	(flags[0].material_override as ShaderMaterial).set_shader_parameter("blow", w.length())
 	for g in grass:
 		g.mat.set_shader_parameter("wind", w * .22)
+		g.mat.set_shader_parameter("drift", w * 1.6)
+	_breeze = w
+	for m: ShaderMaterial in [ground_mat, _lake] + _cups: m.set_shader_parameter("drift", w * 1.6)
+	_lake.set_shader_parameter("blow", w.length())
+	var p: ParticleProcessMaterial = leaves.process_material
+	p.direction = Vector3(w.x, .05, w.y).normalized()
+	p.spread = 14
+	p.initial_velocity_min = w.length() * .55
+	p.initial_velocity_max = w.length() * 1.25
+	leaves.amount_ratio = clampf(w.length() / 4.5, .15, 1)
 
 ## Called every frame: keeps the grass round the camera, a little ahead of where you look.
 func follow(cam: Camera3D, ball: Vector3, contour: float) -> void:
@@ -377,7 +550,10 @@ func follow(cam: Camera3D, ball: Vector3, contour: float) -> void:
 	for g in grass:
 		g.mat.set_shader_parameter("mid", Vector2(cam.position.x + d.x * g.size * .3, cam.position.z + d.z * g.size * .3))
 		g.mat.set_shader_parameter("ball", ball)
-	ground_mat.set_shader_parameter("contour", contour)
+	for m: ShaderMaterial in [ground_mat] + _cups: m.set_shader_parameter("contour", contour)
+	# they start upwind, so they blow past you
+	leaves.position = Vector3(cam.position.x, Course.ground(cam.position.x, cam.position.z) + 6.5, cam.position.z) - Vector3(_breeze.x, 0, _breeze.y) * 3 + Vector3(d.x, 0, d.z) * 11
+	_reflect(cam)
 
 func scar(x: float, z: float, dir: float, length: float) -> void:
 	divots[next_divot] = Vector4(x, z, dir, length)
@@ -390,6 +566,6 @@ func clear_scars() -> void:
 	_show_divots()
 
 func _show_divots() -> void:
-	ground_mat.set_shader_parameter("dvt", divots)
+	for m: ShaderMaterial in [ground_mat] + _cups: m.set_shader_parameter("dvt", divots)
 	for g in grass:
 		g.mat.set_shader_parameter("dvt", divots)

@@ -1,0 +1,140 @@
+#!/usr/bin/env python3
+"""Makes every sound in the game. Nothing is recorded: struck things are built from the notes they ring at and how fast those die away,
+and wind, water, sand and grass from shaped noise. Needs numpy, scipy and ffmpeg. Usage: python3 tools/sounds.py [names]"""
+import subprocess, sys, pathlib
+import numpy as np
+from scipy.signal import butter, sosfilt, sosfiltfilt, fftconvolve
+SR = 44100
+OUT = pathlib.Path(__file__).resolve().parent.parent / "assets/sounds"
+R = np.random.default_rng(11)
+
+def noise(n): return R.standard_normal(n)
+def t(s): return np.arange(int(s * SR)) / SR
+def band(x, lo, hi, order=2):
+    lo, hi = max(lo, 12), min(hi, SR * .47)
+    return sosfilt(butter(order, [lo, hi], "band", fs=SR, output="sos"), x)
+def low(x, f, order=2): return sosfilt(butter(order, f, "low", fs=SR, output="sos"), x)
+def high(x, f, order=2): return sosfilt(butter(order, f, "high", fs=SR, output="sos"), x)
+def ring(s, modes):
+    """modes: [pitch, seconds to fade to a thousandth, loudness]"""
+    x = t(s); y = np.zeros(len(x))
+    for f, d, a in modes: y += a * np.sin(2 * np.pi * f * x * (1 + .004 * np.exp(-x * 60)) + R.uniform(0, .5)) * np.exp(-6.9 * x / d)
+    return y * np.minimum(1, x / .0004)
+def puff(s, lo, hi, fade, rise=.0005, order=2):
+    x = t(s); return band(noise(len(x)), lo, hi, order) * np.minimum(1, x / rise) * np.exp(-6.9 * x / fade)
+def norm(x): return x / (np.sqrt(np.mean(np.sort(np.abs(x))[-max(200, len(x) // 50):] ** 2)) + 1e-9)
+def add(*parts):
+    """parts: (sound, loudness[, seconds late])"""
+    n = max(len(p[0]) + int((p[2] if len(p) > 2 else 0) * SR) for p in parts); y = np.zeros(n)
+    for p in parts:
+        i = int((p[2] if len(p) > 2 else 0) * SR); y[i:i + len(p[0])] += norm(p[0]) * p[1]
+    return y
+def outdoors(x, wet=.05):
+    """Open air: a faint slap back from the trees, no room."""
+    n = int(.55 * SR); ir = low(noise(n), 2600) * np.exp(-6.9 * np.arange(n) / SR / .5) * (np.arange(n) > .035 * SR); ir /= np.sqrt(np.sum(ir ** 2))
+    y = np.concatenate([x, np.zeros(n)]); w = fftconvolve(x, ir); y[:len(w)] += wet * w[:len(y)]; return y
+def grass(s, loud=1.0): # blades brushing past: many tiny ticks inside a hiss
+    n = int(s * SR); g = high(noise(n), 1800) * (.35 + low(np.abs(noise(n)), 60) * 1.2); x = np.arange(n) / SR
+    return g * np.minimum(1, x / .008) * np.exp(-5.5 * x / s) * loud
+def grains(s, rate, lo, hi): # sand or leaves: thousands of separate little hits
+    n = int(s * SR); x = np.zeros(n); k = R.integers(0, n, int(rate * s)); x[k] = R.standard_normal(len(k)) * R.random(len(k)) ** 2
+    return band(x, lo, hi)
+def loop(x, over=1.5):
+    n = int(over * SR); a = np.linspace(0, np.pi / 2, n); y = x[:-n].copy(); y[:n] = x[:n] * np.sin(a) + x[-n:] * np.cos(a); return y
+def slow(n, period): # a smooth wander between 0 and 1
+    k = int(n / SR / period) + 4; p = R.random(k); i = np.arange(n) / SR / period; j = i.astype(int); f = i - j; f = f * f * (3 - 2 * f); return p[j] * (1 - f) + p[j + 1] * f
+
+def driver(v): # hollow titanium: a hard crack, then a short bright ring over a boxy thump
+    f = 1 + v * .012
+    return outdoors(add((puff(.012, 1500, 14000, .006), .9), (ring(.32, [[3150 * f, .10, 1], [4230 * f, .13, .8], [5480 * f, .08, .55], [6900 * f, .06, .35], [1870 * f, .05, .7]]), .62),
+        (ring(.2, [[410 * f, .06, 1], [880 * f, .045, .7], [230, .07, .8]]), .55), (puff(.1, 300, 2600, .05), .30), (low(puff(.12, 40, 190, .09), 200), .35)), .07)
+def wood(v):
+    f = 1 + v * .014
+    return outdoors(add((puff(.011, 1200, 11000, .006), .85), (ring(.24, [[2480 * f, .07, 1], [3370 * f, .08, .7], [4700 * f, .05, .4], [1420 * f, .045, .8]]), .55),
+        (ring(.2, [[360 * f, .06, 1], [760 * f, .04, .7]]), .55), (puff(.12, 200, 1800, .06), .35), (low(puff(.14, 40, 170, .10), 180), .45), (grass(.16), .10, .006)), .06)
+def iron(v): # forged steel: a short click as the ball squashes on the face, the thud of turf just after, and a swish of cut grass
+    f = 1 + v * .015
+    return outdoors(add((puff(.010, 1800, 12000, .0045), 1.0), (ring(.12, [[1320 * f, .022, 1], [2150 * f, .030, .8], [3480 * f, .035, .5], [5650 * f, .025, .25]]), .62),
+        (ring(.12, [[540 * f, .035, 1], [290 * f, .05, .8]]), .42), (low(puff(.17, 35, 230, .11, .002), 260), .62, .004), (puff(.13, 250, 1500, .07, .002), .26, .004), (grass(.24), .16, .012)), .05)
+def wedge(v): # softer and lower, with more turf
+    f = 1 + v * .015
+    return outdoors(add((puff(.010, 1300, 9000, .005), .75), (ring(.1, [[1050 * f, .022, 1], [1760 * f, .026, .7], [2900 * f, .022, .3]]), .52),
+        (low(puff(.2, 35, 210, .13, .002), 240), .72, .003), (puff(.16, 220, 1300, .09, .002), .34, .004), (grass(.3), .24, .010)), .045)
+def thin(v): # caught off the middle: harsh, clanky, no thump
+    f = 1 + v * .02
+    return outdoors(add((puff(.010, 2500, 14000, .004), .8), (ring(.3, [[2870 * f, .14, 1], [4390 * f, .12, .8], [6120 * f, .07, .5], [1190 * f, .05, .8]]), .75), (puff(.09, 300, 1500, .05), .3), (grass(.2), .2, .01)), .05)
+def putt(v): # a milled putter: a soft, low tock
+    f = 1 + v * .012
+    return add((puff(.006, 900, 5000, .003), .30), (ring(.12, [[1130 * f, .030, 1], [2260 * f, .022, .45], [3420 * f, .016, .18], [610 * f, .035, .7]]), .9), (puff(.03, 150, 700, .02), .18))
+def sand(v): # the club thumps into the bunker, then sand showers down
+    s = .75; x = t(s); spray = grains(s, 26000, 900, 9000) * np.minimum(1, x / .012) * np.exp(-6.9 * x / .55)
+    return outdoors(add((low(puff(.2, 35, 170, .13, .003), 190), 1.0), (puff(.22, 180, 1500, .13, .003), .62), (spray, .40, .010), (grains(.7, 1500, 1800, 9000) * np.exp(-5 * t(.7) / .7), .14, .22), (puff(.006, 1200, 6000, .003), .22)), .03)
+def rough(v): # grass ripping round the club
+    x = t(.42); return add((grass(.42) * (1 + .8 * np.sin(np.pi * np.minimum(1, x / .12))), .8), (grains(.3, 5000, 500, 4000) * np.exp(-6.9 * t(.3) / .22), .5), (low(puff(.16, 40, 220, .10, .003), 240), .5))
+def land(v): # a ball landing on turf
+    return add((low(puff(.13, 45, 260 + 25 * v, .07, .0015), 330), 1.0), (puff(.05, 260, 1100, .025), .30), (grass(.09), .12, .004))
+def plug(v): return add((low(puff(.12, 45, 220, .06, .0015), 260), .9), (grains(.3, 14000, 900, 7000) * np.exp(-6.9 * t(.3) / .2), .42, .004))
+def cup(v): # the ball drops in, knocks from side to side and settles
+    out, at, gap, loud = [], .0, .085, 1.0
+    for i in range(6 + v % 2):
+        f = R.uniform(.94, 1.06)
+        out.append((add((ring(.12, [[690 * f, .045, 1], [1240 * f, .035, .8], [2130 * f, .022, .5], [330 * f, .05, .6]]), .9), (puff(.008, 900, 6000, .004), .4)), loud, at)); at += gap * R.uniform(.85, 1.15); gap *= .74; loud *= .66
+    return add(*out)
+def pole(v): return outdoors(add((puff(.006, 1500, 9000, .003), .5), (ring(.7, [[1480, .35, 1], [2790, .28, .7], [4610, .2, .4], [620, .3, .5]]), .8)), .04)
+def leaves(v):
+    x = t(.8); return add((grains(.8, 9000, 1500, 9000) * np.minimum(1, x / .02) * np.exp(-6.9 * x / .7), .9), (high(noise(len(x)), 2200) * np.exp(-6.9 * x / .5), .25), (ring(.06, [[420 + 60 * v, .04, 1]]), .25))
+def trunk(v): f = 1 + v * .05; return outdoors(add((puff(.007, 700, 5000, .004), .5), (ring(.2, [[310 * f, .07, 1], [540 * f, .055, .8], [930 * f, .035, .5], [1610 * f, .02, .3]]), 1)), .07)
+def splash(v): # a slap, a burst of spray, then bubbles closing over
+    x = t(1.3); y = [(puff(.05, 200, 2500, .03), .8), (band(noise(len(x)), 500, 7000) * np.minimum(1, x / .02) * np.exp(-6.9 * x / .75), .55), (grains(1.2, 900, 1500, 8000) * np.exp(-6.9 * t(1.2)), .25, .15)]
+    for i in range(9):
+        b = t(.09); f = R.uniform(260, 900); y.append((np.sin(2 * np.pi * np.cumsum(f * (1 + b * R.uniform(3, 8))) / SR) * np.sin(np.pi * b / .09) ** 2, R.uniform(.12, .4), .05 + .55 * R.random() ** 1.3))
+    return outdoors(add(*y), .04)
+def step(v): x = t(.2); return add((grass(.2) * np.sin(np.pi * np.minimum(1, x / .16)), .5), (low(puff(.1, 40, 180, .06, .006), 200), .5), (grass(.12), .3, .05))
+def stepsand(v): return add((grains(.24, 9000, 700, 6000) * np.sin(np.pi * t(.24) / .24), .8), (low(puff(.1, 40, 200, .06, .006), 220), .4))
+def bump(v): return add((low(puff(.25, 40, 260, .14, .002), 300), 1), (ring(.25, [[180, .1, 1], [410, .07, .6], [760, .05, .35]]), .5), (puff(.05, 500, 3000, .03), .22))
+def paper(v): x = t(.22); return add((high(noise(len(x)), 2500) * low(np.abs(noise(len(x))), 45) * np.sin(np.pi * x / .22), 1), (puff(.02, 1500, 7000, .012), .3, .09))
+def click(v): return add((puff(.006, 1500, 8000, .003), .6), (ring(.03, [[2400, .012, 1], [900, .015, .6]]), .6))
+def chime(v): # somebody has holed out: a small wooden bar
+    return add((ring(.5, [[784, .35, 1], [3135, .08, .2]]), .8), (ring(.6, [[1047, .45, 1], [4188, .08, .15]]), .8, .13))
+def bird(v): # five different birds, a little way off
+    notes = []; at = 0
+    if v == 0: song = [(4200, 3100, .10, .13)] * 2 + [(3600, 5200, .07, .09)] * 4 # a chaffinch-like run
+    elif v == 1: song = [(5200, 5000, .16, .24), (4100, 4000, .24, .3)] * 2 # two notes, like a great tit
+    elif v == 2: song = [(R.uniform(2300, 3900), R.uniform(2300, 3900), R.uniform(.07, .2), R.uniform(.09, .3)) for _ in range(8)] # a blackbird, wandering
+    elif v == 3: song = [(6400, 5200, .035, .05)] * 14 # a wren's trill
+    else: song = [(610, 560, .22, .30), (640, 520, .42, .48), (590, 550, .22, .4)] # a wood pigeon
+    for a, b, s, step_ in song:
+        x = t(s); f = np.geomspace(a, b, len(x)) * (1 + .012 * np.sin(2 * np.pi * (28 if v != 4 else 5) * x)); y = np.sin(2 * np.pi * np.cumsum(f) / SR) + .12 * np.sin(4 * np.pi * np.cumsum(f) / SR)
+        notes.append((y * np.sin(np.pi * x / s) ** .7, R.uniform(.7, 1), at)); at += step_
+    return low(outdoors(add(*notes), .5), 7000 if v != 4 else 1500)
+
+# ---- long ones, which run all the time and must not sound like they repeat ----
+def wind(v): # air moving past your ears: no steady hiss, only gusts that swell, brighten and fall away
+    n = int((37 + 1.5) * SR); x = noise(n); g = slow(n, 2.7) * .6 + slow(n, .8) * .25 + slow(n, 7.5) * .55; g = np.clip(g - .28, .03, None) ** 1.5
+    return loop(low(band(x, 28, 160, 1), 220) * g * 1.0 + band(noise(n), 140, 520, 1) * g ** 1.7 * .42 + band(noise(n), 520, 1500, 1) * g ** 2.6 * .10)
+def trees(v): # leaves stirring in the gusts, heard from a distance
+    n = int((29 + 1.5) * SR); g = np.clip(slow(n, 2.1) * .7 + slow(n, 6.1) * .6 - .35, .02, None) ** 1.4
+    return loop(band(noise(n), 1500, 6500, 1) * (.6 + .5 * low(np.abs(noise(n)), 14)) * g + band(noise(n), 500, 1500, 1) * g * .35)
+def whoosh(v): n = int(4.5 * SR); return loop(band(noise(n), 260, 900, 1) + .25 * band(noise(n), 900, 2600, 1), .5)
+def motor(v): # an electric buggy: a soft gear whine over a low hum, with nothing pure enough to beep
+    n = int(5 * SR); x = np.arange(n) / SR; w = np.cumsum(1 + .006 * (slow(n, .13) - .5)) / SR; y = np.zeros(n)
+    for f, a in [(55, .8), (110, 1), (165, .35), (220, .4), (440, .12), (660, .10), (883, .05)]: y += a * np.sin(2 * np.pi * f * w + f)
+    return loop(low(y * (1 + .15 * low(noise(n), 25) * 8), 1300) + band(noise(n), 200, 1100, 1) * .55, .5)
+def tyres(v): n = int(7 * SR); return loop(band(noise(n), 90, 700, 1) * (.8 + .4 * slow(n, .11)) + grains(n / SR, 2600, 700, 5000)[:n] * 1.6, .5)
+
+ALL = dict(driver=(driver, 3), wood=(wood, 3), iron=(iron, 4), wedge=(wedge, 3), thin=(thin, 2), putt=(putt, 3), sand=(sand, 3), rough=(rough, 3), land=(land, 4), plug=(plug, 2), cup=(cup, 2), pole=(pole, 1), leaves=(leaves, 2), trunk=(trunk, 2),
+    splash=(splash, 2), step=(step, 4), stepsand=(stepsand, 2), bump=(bump, 2), paper=(paper, 1), click=(click, 1), chime=(chime, 1), bird=(bird, 5), wind=(wind, 1), trees=(trees, 1), whoosh=(whoosh, 1), motor=(motor, 1), tyres=(tyres, 1))
+LONG = ("wind", "trees", "whoosh", "motor", "tyres")
+
+if __name__ == "__main__":
+    OUT.mkdir(parents=True, exist_ok=True)
+    for name, (make, many) in ALL.items():
+        if len(sys.argv) > 1 and name not in sys.argv[1:]: continue
+        for v in range(many):
+            x = np.asarray(make(v)); x = high(x, 25, 1) if name not in LONG else x
+            if name not in LONG: # trim silence, and fade the end
+                k = np.nonzero(np.abs(x) > np.abs(x).max() * .002)[0][-1] + 1; x = x[:k].copy(); f = min(600, k); x[-f:] *= np.linspace(1, 0, f)
+            k = 2.6 if name in ("driver", "wood", "iron", "wedge", "thin", "rough", "sand", "cup") else 1.15 # squash the first click a little, so the body of the strike is heard
+            x = np.tanh(x / np.abs(x).max() * k) / np.tanh(k) * .89
+            subprocess.run(["ffmpeg", "-y", "-loglevel", "error", "-f", "f32le", "-ar", str(SR), "-ac", "1", "-i", "-", "-c:a", "libvorbis", "-q:a", "5" if name in ("driver", "iron", "wood", "wedge", "putt") else "3", str(OUT / f"{name}_{v}.ogg")], input=x.astype("<f4").tobytes(), check=True)
+        print(name, round(len(x) / SR, 2), "s")

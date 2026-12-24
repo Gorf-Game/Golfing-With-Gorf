@@ -1,12 +1,13 @@
 extends Node
-## All sound is made here from noise and tones, so there are no sound files.
-const RATE := 32000
-var _noise := PackedFloat32Array()
-var _cache := {}
-var _whoosh: AudioStreamPlayer
-var _motor: AudioStreamPlayer
-var _tyres: AudioStreamPlayer
-var _bird := 3.0
+## Plays the sounds in assets/sounds, which tools/sounds.py makes. Most have a few versions, and no two plays are at quite the same pitch.
+const LONG := ["wind", "trees", "whoosh", "motor", "tyres"]
+var _all := {} ## name: the versions of it
+var _last := {}
+var _run := {} ## the ones that run all the time
+var _bird := 4.0
+var _blow := 2.0
+var _near := 0.0 ## how close the trees are, 0 to 1
+var _near_now := 0.0
 var muted := false:
 	set(v):
 		muted = v
@@ -14,139 +15,79 @@ var muted := false:
 
 func _ready() -> void:
 	process_mode = PROCESS_MODE_ALWAYS
-	var r := RandomNumberGenerator.new()
-	r.seed = 3
-	_noise.resize(RATE * 2)
-	for i in _noise.size():
-		_noise[i] = r.randf_range(-1, 1)
-	_loop(260, .3, true, .16)
-	_whoosh = _loop(420, .9, false, 0.0)
-	_tyres = _loop(420, .4, true, 0.0)
-	var hum := PackedFloat32Array()
-	hum.resize(RATE) # whole waves, so it loops without a click
-	for i in RATE:
-		var t := fposmod(i * 100.0 / RATE, 1)
-		hum[i] = absf(t * 4 - 2) - 1
-	_motor = AudioStreamPlayer.new()
-	_motor.stream = _wav(hum, true)
-	_motor.volume_linear = 0
-	add_child(_motor)
-	_motor.play()
-	# the ones used in a swing are made now, so the first shot does not stutter
-	for q: Array in [[3200, 1.3, .05], [950, 2.0, .09], [420, 1.0, .09], [260, 1.0, .09]]:
-		_burst(q[0], q[1], q[2])
+	for f in ResourceLoader.list_directory("res://assets/sounds"):
+		if not f.ends_with(".ogg"): continue
+		_all.get_or_add(f.get_slice("_", 0), []).append(load("res://assets/sounds/" + f))
+	for n: String in LONG:
+		var p := AudioStreamPlayer.new()
+		(_all[n][0] as AudioStreamOggVorbis).loop = true
+		p.stream = _all[n][0]
+		p.volume_linear = 0
+		add_child(p)
+		p.play(randf() * p.stream.get_length() * .9)
+		_run[n] = p
 
-func _band(f: float, q: float, n: int, low := false) -> PackedFloat32Array:
-	var w := TAU * f / RATE
-	var al := sin(w) / (2 * q)
-	var c := cos(w)
-	var a0 := 1 + al
-	var b0 := (1 - c) / 2 / a0 if low else al / a0
-	var b1 := (1 - c) / a0 if low else 0.0
-	var b2 := b0 if low else -al / a0
-	var a1 := -2 * c / a0
-	var a2 := (1 - al) / a0
-	var x1 := 0.0; var x2 := 0.0; var y1 := 0.0; var y2 := 0.0
-	var out := PackedFloat32Array()
-	out.resize(n)
-	for i in n:
-		var x := _noise[i % _noise.size()]
-		var y := b0 * x + b1 * x1 + b2 * x2 - a1 * y1 - a2 * y2
-		x2 = x1; x1 = x; y2 = y1; y1 = y
-		out[i] = y
-	return out
-
-func _wav(d: PackedFloat32Array, loop := false) -> AudioStreamWAV:
-	var peak := .001
-	for v in d: peak = maxf(peak, absf(v))
-	var b := PackedByteArray()
-	b.resize(d.size() * 2)
-	for i in d.size(): b.encode_s16(i * 2, int(d[i] / peak * 32000))
-	var s := AudioStreamWAV.new()
-	s.format = AudioStreamWAV.FORMAT_16_BITS
-	s.mix_rate = RATE
-	s.data = b
-	s.set_meta("peak", peak)
-	if loop:
-		s.loop_mode = AudioStreamWAV.LOOP_FORWARD
-		s.loop_end = d.size()
-	return s
-
-func _loop(f: float, q: float, low: bool, vol: float) -> AudioStreamPlayer:
+## Plays one of the versions of a sound, never the same one twice running.
+func play(name: String, vol := 1.0, pitch := 1.0) -> void:
+	if muted or vol < .004: return
+	var l: Array = _all[name]
+	var i := randi() % l.size()
+	if l.size() > 1 and i == _last.get(name, -1): i = (i + 1) % l.size()
+	_last[name] = i
 	var p := AudioStreamPlayer.new()
-	var d := _band(f, q, RATE * 2, low)
-	for i in 3200: # blend the ends together
-		d[d.size() - 1 - i] = lerpf(d[3200 - i], d[d.size() - 1 - i], i / 3200.0)
-	p.stream = _wav(d, true)
-	p.volume_linear = vol
-	add_child(p)
-	p.play()
-	return p
-
-func _play(s: AudioStream, vol: float) -> void:
-	if muted or vol < .001: return
-	var p := AudioStreamPlayer.new()
-	p.stream = s
-	p.volume_linear = minf(vol * float(s.get_meta("peak")), 1)
+	p.stream = l[i]
+	p.volume_linear = minf(vol, 1)
+	p.pitch_scale = pitch * randf_range(.97, 1.03)
 	p.finished.connect(p.queue_free)
 	add_child(p)
 	p.play()
 
-func _burst(f: float, q: float, length: float) -> AudioStreamWAV:
-	var key := [f, q, length]
-	if not _cache.has(key):
-		var n := int(length * RATE)
-		var d := _band(f, q, n)
-		for i in n: d[i] *= pow(.0006, float(i) / n)
-		_cache[key] = _wav(d)
-	return _cache[key]
+## Club on ball. power runs from 0 to about 1, miss from 0 for the middle of the face to 1 for its edge.
+func strike(club: Dictionary, power: float, lie: String, miss: float, vol := 1.0) -> void:
+	if club.putt:
+		play("putt", (.10 + .55 * power) * vol, .97 + power * .06)
+		return
+	var hard := clampf(.16 + .84 * power, 0, 1) * vol
+	var deadened: float = {"rough": .75, "deep": .45, "sand": .25}.get(lie, 1.0) # grass or sand gets between the club and the ball
+	var kind := "driver" if club.l < 13 else "wood" if club.h == "wood" else "wedge" if club.l > 26 else "iron"
+	play(kind, hard * deadened * (1 - miss * .55), (.93 + .09 * power) * (1 - miss * .05))
+	if miss > .3: play("thin", hard * deadened * miss * .7)
+	if lie == "sand": play("sand", hard)
+	elif lie in ["rough", "deep"]: play("rough", hard * (.6 if lie == "rough" else 1.0), 1.0 if lie == "rough" else .85)
 
-## A burst of filtered noise.
-func hit(f: float, q: float, vol: float, length: float) -> void:
-	_play(_burst(f, q, length), vol)
-
-## A tone that slides from one pitch to another.
-func tone(from: float, to: float, vol: float, length: float) -> void:
-	var key := [from, to, length, "t"]
-	if not _cache.has(key):
-		var n := int(length * RATE)
-		var d := PackedFloat32Array()
-		d.resize(n)
-		var ph := 0.0
-		for i in n:
-			var t := float(i) / n
-			ph += TAU * from * pow(to / from, t) / RATE
-			d[i] = sin(ph) * pow(.002, t)
-		if from > 2000: return _play(_wav(d), vol)
-		_cache[key] = _wav(d)
-	_play(_cache[key], vol)
-
-func strike(p: float) -> void:
-	hit(3200, 1.3, .9 * p + .1, .05)
-	hit(950, 2.0, .8 * p + .08, .09)
-	tone(170, 70, .45 * p, .13)
+func land(on: String, v: float, vol := 1.0) -> void:
+	var k := clampf(v / 24, .02, 1)
+	play("plug" if on == "sand" else "land", k * vol * (.6 if on in ["rough", "deep"] else 1.0), 1.12 - k * .2)
 
 ## Leaves the player alone when nothing has changed: every change costs the sound system some work.
-func _tune(p: AudioStreamPlayer, what: StringName, v: float) -> void:
-	if absf(p.get(what) - v) > .0004: p.set(what, v)
+func _tune(n: String, vol: float, pitch := 1.0) -> void:
+	var p: AudioStreamPlayer = _run[n]
+	if absf(p.volume_linear - vol) > .002 or vol == 0 and p.volume_linear > 0: p.volume_linear = vol
+	if absf(p.pitch_scale - pitch) > .004: p.pitch_scale = pitch
 
 func swing(speed: float) -> void:
 	var s := clampf(speed / 17, 0, 1)
-	_tune(_whoosh, &"volume_linear", s * s * .55)
-	_tune(_whoosh, &"pitch_scale", .55 + s * 1.9)
+	_tune("whoosh", s * s * .5, .6 + s * 1.5)
 
 ## The buggy's motor and tyres.
 func motor(v: float, boost: bool, air: bool, drift: bool) -> void:
-	_tune(_motor, &"pitch_scale", (70 + v * 21 + (90 if boost else 0) + (60 if air else 0)) / 100)
-	_tune(_motor, &"volume_linear", .012 + minf(v, 15) * .0022 if v > .1 else 0.0)
-	_tune(_tyres, &"volume_linear", 0.0 if air else minf(v, 15) * .016 * (2.2 if drift else 1.0))
-	_tune(_tyres, &"pitch_scale", clampf(((900 if drift else 220) + v * 45) / 700, .3, 3))
+	var k := minf(v, 16) / 16
+	_tune("motor", 0.0 if v < .1 else .03 + k * .07, .55 + k * 1.05 + (.12 if boost else 0.0))
+	_tune("tyres", 0.0 if air else k * (.42 if drift else .22), .7 + k * .55 + (.25 if drift else 0.0))
+
+func breeze(speed: float) -> void:
+	_blow = speed
+
+## near: how close you are to trees, 0 to 1.
+func woods(near: float) -> void:
+	_near = near
 
 func _process(dt: float) -> void:
+	_near_now += (_near - _near_now) * (1 - exp(-dt * .8))
+	var w := clampf(_blow / 5, 0, 1)
+	_tune("wind", .05 + .30 * w * w)
+	_tune("trees", (.03 + .16 * w) * (.35 + .65 * _near_now))
 	_bird -= dt
 	if _bird < 0:
-		_bird = randf_range(3, 11)
-		var f := randf_range(2600, 4100)
-		for i in randi_range(2, 5):
-			tone(f * randf_range(1, 1.15), f * randf_range(.8, 1.2), .02, .09)
-			await get_tree().create_timer(.14).timeout
+		_bird = randf_range(5, 17)
+		play("bird", randf_range(.015, .06), randf_range(.95, 1.05))

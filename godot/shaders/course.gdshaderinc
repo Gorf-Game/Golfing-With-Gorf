@@ -5,12 +5,20 @@ uniform sampler2D field : filter_linear, repeat_disable;
 const vec2 CORNER = vec2(-575.0, -576.0);
 const vec2 CELLS = vec2(768.0, 704.0);
 const float CELL = 1.5;
+const float WATER = -1.3;
+uniform vec2 drift = vec2(3.0, 1.5); // how the clouds move, metres a second
 
 float hs(vec2 p) { return fract(sin(dot(p, vec2(12.98, 78.23))) * 43758.5); }
 float ns(vec2 p) {
 	vec2 i = floor(p), f = fract(p);
 	f = f * f * (3.0 - 2.0 * f);
 	return mix(mix(hs(i), hs(i + vec2(1, 0)), f.x), mix(hs(i + vec2(0, 1)), hs(i + vec2(1, 1)), f.x), f.y);
+}
+// The shade of passing clouds.
+float cloud(vec2 q) {
+	vec2 p = (q - drift * TIME) / 190.0;
+	float n = ns(p) * 0.62 + ns(p * 2.3 + 5.0) * 0.28 + ns(p * 5.1) * 0.10;
+	return mix(1.0, 0.60, smoothstep(0.50, 0.70, n));
 }
 float divot(vec2 q, float wob, out float sandy) {
 	float o = 0.0;

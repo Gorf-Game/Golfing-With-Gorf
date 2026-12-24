@@ -94,7 +94,6 @@ func drive(dt: float, th: float, st: float, space: bool) -> void:
 			var lv := 2 if charge > BOOST[1] else 1 if charge > BOOST[0] else 0
 			if lv:
 				boost = 1.5 if lv == 2 else .75
-				Sfx.hit(1300, .6, .3, .4)
 			drift = 0
 			charge = 0
 		elif not air:
@@ -137,7 +136,7 @@ func drive(dt: float, th: float, st: float, space: bool) -> void:
 		if d < 1.95 and d < Course.hyp(x - o.x, z - o.z): stop = true
 	if stop:
 		if absf(v) > 1.2:
-			Sfx.hit(180, .8, clampf(absf(v) * .06, .1, .7), .16)
+			Sfx.play("bump", clampf(absf(v) * .07, .1, .8))
 			bumped.emit(clampf(absf(v) * .08, 0, 1))
 		v *= -.35
 		drift = 0
@@ -172,7 +171,7 @@ func pose(dt: float, driving: bool) -> void:
 			air = to > gy + .06
 		else:
 			if air and ny < -2.2:
-				Sfx.hit(150, .8, clampf(-ny * .08, .1, .6), .14)
+				Sfx.play("bump", clampf(-ny * .08, .1, .6), .85)
 				bumped.emit(clampf(-ny * .09, 0, .9))
 			var up := clampf((gy - y) / dt, -6, 5.5)
 			y = gy
