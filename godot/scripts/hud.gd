@@ -115,10 +115,10 @@ func _ready() -> void:
 	track = ColorRect.new(); track.color = Color(PALE, .33); track.custom_minimum_size = Vector2(320, 3); track.size_flags_horizontal = Control.SIZE_SHRINK_CENTER; low.add_child(track)
 	fill = ColorRect.new(); fill.color = PALE; fill.size = Vector2(0, 3); track.add_child(fill)
 	var gap := Control.new(); gap.custom_minimum_size.y = 14; low.add_child(gap)
-	var row := HBoxContainer.new(); row.alignment = BoxContainer.ALIGNMENT_CENTER; row.add_theme_constant_override("separation", 22); low.add_child(row)
+	var row := HBoxContainer.new(); row.alignment = BoxContainer.ALIGNMENT_CENTER; row.add_theme_constant_override("separation", 8); low.add_child(row)
 	for i in Ball.CLUBS.size():
 		var b := Button.new()
-		b.text = Ball.CLUBS[i].n; b.flat = true; b.focus_mode = Control.FOCUS_NONE
+		b.text = Ball.CLUBS[i].b; b.tooltip_text = Ball.CLUBS[i].n; b.flat = true; b.focus_mode = Control.FOCUS_NONE
 		b.add_theme_font_size_override("font_size", 16)
 		for s: String in ["font_color", "font_hover_color", "font_pressed_color"]: b.add_theme_color_override(s, PALE)
 		b.add_theme_color_override("font_outline_color", Color(INK, .45)); b.add_theme_constant_override("outline_size", 5)
@@ -166,7 +166,7 @@ func _menu() -> void:
 		b.pressed.connect(func() -> void: pressed.emit(q[0]))
 		v.add_child(b); _menu_b[q[0]] = b
 	var keys := _label(15, 500, PALE)
-	keys.text = "\nHold click: step up and swing      Scroll, Q, E: change club\nWASD, Shift: walk, run      F: go to your ball\nTab: scorecard      R: restart      M: sound"
+	keys.text = "\nHold click: step up and swing      Scroll, Q, E: change club\n1, 3 to 9: that club (5 again: 5 wood)      0: wedges      P: putter\nWASD, Shift: walk, run      F: go to your ball\nTab: scorecard      R: restart      M: sound"
 	v.add_child(keys)
 
 func set_option(name: String, text: String) -> void:
@@ -206,6 +206,7 @@ func hush() -> void:
 
 func set_club(i: int) -> void:
 	for k in clubs.size():
+		clubs[k].text = Ball.CLUBS[k].n if k == i else Ball.CLUBS[k].b
 		clubs[k].modulate.a = 1.0 if k == i else .82
 		clubs[k].add_theme_font_override("font", font(700 if k == i else 500))
 

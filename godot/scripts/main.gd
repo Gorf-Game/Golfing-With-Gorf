@@ -208,7 +208,7 @@ func _unhandled_input(e: InputEvent) -> void:
 				_capture(true)
 				press()
 			else: release()
-		elif e.pressed and e.button_index == MOUSE_BUTTON_WHEEL_DOWN: set_club(mini(club + 1, 6))
+		elif e.pressed and e.button_index == MOUSE_BUTTON_WHEEL_DOWN: set_club(mini(club + 1, Ball.PUTTER))
 		elif e.pressed and e.button_index == MOUSE_BUTTON_WHEEL_UP: set_club(maxi(club - 1, 0))
 	elif e is InputEventKey and not e.echo:
 		if e.physical_keycode == KEY_SPACE:
@@ -216,9 +216,15 @@ func _unhandled_input(e: InputEvent) -> void:
 			else: release()
 		elif e.pressed:
 			match e.physical_keycode:
-				KEY_Q: set_club(posmod(club - 1, 7))
-				KEY_E: set_club((club + 1) % 7)
-				KEY_1, KEY_2, KEY_3, KEY_4, KEY_5, KEY_6, KEY_7: set_club(e.physical_keycode - KEY_1)
+				KEY_Q: set_club(posmod(club - 1, Ball.CLUBS.size()))
+				KEY_E: set_club((club + 1) % Ball.CLUBS.size())
+				# the number on the club; 5 again for the 5 wood, 0 again for the next wedge
+				KEY_1: set_club(0)
+				KEY_3: set_club(1)
+				KEY_5: set_club(2 if club == 4 else 4)
+				KEY_4, KEY_6, KEY_7, KEY_8, KEY_9: set_club(e.physical_keycode - KEY_1)
+				KEY_0: set_club(club + 1 if club >= Ball.WEDGE and club < Ball.PUTTER - 1 else Ball.WEDGE)
+				KEY_P: set_club(Ball.PUTTER)
 				KEY_F:
 					if phase == "roam":
 						if near_ball(): line_up()
@@ -325,12 +331,12 @@ func setup() -> void:
 
 func auto_club() -> int:
 	var lie := Course.surface(ball.x, ball.z)
-	if lie == "green": return 6
-	var b := 5
-	for i in range(5, -1, -1):
+	if lie == "green": return Ball.PUTTER
+	var b := Ball.PUTTER - 1
+	for i in range(b, -1, -1):
 		if Ball.CLUBS[i].d * Course.LIE[lie] <= ball.to_pin() * 1.06: b = i
 	if b == 0 and strokes: b = 1
-	return maxi(b, 3) if lie in ["sand", "deep"] else b
+	return maxi(b, Ball.IRON_7) if lie in ["sand", "deep"] else b
 
 func set_club(i: int) -> void:
 	if phase != "aim": return

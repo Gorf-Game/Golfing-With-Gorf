@@ -1,0 +1,7 @@
+const {chromium}=require('/tmp/t/node_modules/playwright-core'),fs=require('fs');(async()=>{
+const b=await chromium.launch({executablePath:'/usr/bin/google-chrome',args:['--no-sandbox','--use-angle=swiftshader','--enable-unsafe-swiftshader','--allow-file-access-from-files']});const p=await b.newPage({viewport:{width:320,height:200}});p.on('pageerror',e=>console.log('ERR',e.message));
+await p.goto('file:///tmp/gd/ex/bag.html');await p.waitForFunction(()=>window.IN&&!document.getElementById('go').disabled,null,{polling:200,timeout:60000});await p.evaluate(()=>golf.stop());
+fs.mkdirSync('bag',{recursive:true});
+const out=await p.evaluate(async()=>{const b64=u=>{let s='';const a=new Uint8Array(u);for(let i=0;i<a.length;i+=32768)s+=String.fromCharCode.apply(null,a.subarray(i,i+32768));return btoa(s)};const R=[];
+for(const o of BAG){o.name='club';o.visible=true;o.traverse(m=>{m.visible=true;if(m.material){m.material=m.material.clone();m.material.envMap=null}});R.push(b64(await new Promise((y,n)=>new GLTFExporter().parse(o,y,n,{binary:true}))))}return R});
+out.forEach((x,i)=>fs.writeFileSync(`bag/club_${i}.glb`,Buffer.from(x,'base64')));console.log(out.length);await b.close()})().catch(e=>{console.log('FAIL',e);process.exit(1)});

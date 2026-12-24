@@ -14,7 +14,7 @@ func _ready() -> void:
 	g.press(); t.call(80); await snap.call("address")
 	for i in 30: g.move(12, 0); t.call(1)
 	t.call(8); await snap.call("back")
-	g.release(); g.phase = "aim"; g.ball.x = 5; g.ball.z = -150; g.setup(); g.set_club(3); t.call(30); g.press(); t.call(80); await snap.call("iron")
+	g.release(); g.phase = "aim"; g.ball.x = 5; g.ball.z = -150; g.setup(); g.set_club(6); t.call(30); g.press(); t.call(80); await snap.call("iron")
 	for i in 30: g.move(12, 0); t.call(1)
 	while not g.sw.done: g.move(-45, 0); t.call(1)
 	t.call(7); await snap.call("struck")
@@ -32,4 +32,9 @@ func _ready() -> void:
 	g.ball.x = 45; g.ball.z = -322; g.setup(); t.call(60); await snap.call("putt")
 	g.press(); t.call(80); await snap.call("putting")
 	g.pause(true); await snap.call("menu"); g.pause(false); g.toggle_card(); await snap.call("card")
+	g.toggle_card()
+	for c: int in [1, 3, 7, 9, 11, 12]:
+		var n := "club%d" % c
+		if a.size() > 1 and not n in a: continue
+		g._timers.clear(); g.phase = "aim"; g.ball.x = 5; g.ball.z = -150; g.setup(); g.set_club(c); g.press(); t.call(100); await snap.call(n)
 	get_tree().quit()

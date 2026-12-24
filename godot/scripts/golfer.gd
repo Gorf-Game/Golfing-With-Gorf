@@ -29,7 +29,7 @@ func _ready() -> void:
 		var h: Node3D = load("res://assets/meshes/%s.scn" % n).instantiate()
 		add_child(h)
 		hands.append(h)
-	for i in 7:
+	for i in Ball.CLUBS.size():
 		var h: Node3D = load("res://assets/meshes/club_%d.scn" % i).instantiate()
 		add_child(h)
 		heads.append(h)
@@ -56,7 +56,7 @@ static func between(o: Node3D, a: Vector3, b: Vector3) -> void:
 	o.transform = Transform3D(along(d) * Basis.from_scale(Vector3(1, d.length(), 1)), a + d * .5)
 
 func show_club(i: int) -> void:
-	for k in 7: heads[k].visible = k == i
+	for k in heads.size(): heads[k].visible = k == i
 	shaft.material_override = _graphite if Ball.CLUBS[i].h == "wood" else _steel
 
 func holding(on: bool) -> void:

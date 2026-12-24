@@ -18,7 +18,9 @@ func _ready() -> void:
 	await click(at, true); await click(at, false); check("tee off button", g.phase == "aim")
 	var mid := Vector2(get_window().size) / 2
 	await click(mid, true); check("hold to step up", g.phase == "swing"); await click(mid, false); check("let go cancels", g.phase in ["back", "aim"])
-	g.setup(); await key(KEY_Q); check("Q changes club", g.club == 6); await key(KEY_Q, false)
+	g.setup(); await key(KEY_Q); check("Q changes club", g.club == Ball.PUTTER); await key(KEY_Q, false)
+	for q: Array in [[KEY_1, 0], [KEY_3, 1], [KEY_5, 4], [KEY_5, 2], [KEY_4, 3], [KEY_6, 5], [KEY_7, 6], [KEY_8, 7], [KEY_9, 8], [KEY_0, 9], [KEY_0, 10], [KEY_0, 11], [KEY_0, 12], [KEY_0, 9], [KEY_P, 13]]:
+		await key(q[0]); check("key gives " + Ball.CLUBS[q[1]].n, g.club == q[1]); await key(q[0], false)
 	await key(KEY_TAB); check("Tab opens card", g.hud.card.visible); await key(KEY_TAB, false)
 	await key(KEY_ESCAPE); check("Esc closes card", not g.hud.card.visible and not g.paused); await key(KEY_ESCAPE, false)
 	await key(KEY_ESCAPE); check("Esc opens menu", g.paused); await key(KEY_ESCAPE, false); await key(KEY_ESCAPE); check("Esc closes menu", not g.paused); await key(KEY_ESCAPE, false)

@@ -5,12 +5,12 @@ func _ready() -> void:
 	var f: Feedback = g.hud.feedback; var bad := 0; var seen := {}
 	if f.visible: bad += 1; print("FAIL shown before a swing")
 	for spot: Vector2 in [Vector2(0, 0), Vector2(5, -150), Vector2(-6, -100), Vector2(45, -322)]:
-		for c: int in ([6] if spot.x == 45 else [0, 3]):
+		for c: int in ([Ball.PUTTER] if spot.x == 45 else [0, 6]):
 			for dy: float in [-6, -1.5, 0, 1.5, 6]:
 				for dx: float in [-18, -32, -60]:
 					g._timers.clear(); g.lined = {}; g.strokes = 1; g.set_wind(Vector2.ZERO); g.ball.x = spot.x; g.ball.z = spot.y; g.setup(); g.set_club(c); g.press()
 					for i in 80: g.tick(1.0 / 60)
-					for i in 30: g.move(12 if c < 6 else 5, 0); g.tick(1.0 / 60)
+					for i in 30: g.move(12 if c < Ball.PUTTER else 5, 0); g.tick(1.0 / 60)
 					var n := 0
 					while not g.sw.done and n < 200: g.move(dx, dy); g.tick(1.0 / 60); n += 1
 					if not g.sw.done: print("no strike"); bad += 1; continue
@@ -20,7 +20,7 @@ func _ready() -> void:
 					var turn := rad_to_deg(v.angle_to(Vector2(g.ball.vx, g.ball.vz))) # right is positive
 					seen[f.title] = seen.get(f.title, 0) + 1
 					var ok := absf(f.speed - g.sw.rate) < 1e-9 and f.struck and f.visible and f.trace.size() > 2
-					if c == 6: ok = ok and (f.title == "On line") == (absf(rad_to_deg(asin(side))) < .5) and (f.title == "On line" or (side > 0) == (f.title == "Pushed right"))
+					if c == Ball.PUTTER: ok = ok and (f.title == "On line") == (absf(rad_to_deg(asin(side))) < .5) and (f.title == "On line" or (side > 0) == (f.title == "Pushed right"))
 					elif f.title in ["Fade", "Slice"]: ok = ok and turn > 0
 					elif f.title in ["Draw", "Hook"]: ok = ok and turn < 0
 					else: ok = ok and absf(turn) < 3
