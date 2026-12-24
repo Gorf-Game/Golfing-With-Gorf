@@ -1,0 +1,39 @@
+{
+  "name": "golfing-with-gorf",
+  "productName": "Golfing With Gorf",
+  "version": "1.1.0",
+  "description": "First-person golf for up to four players",
+  "author": "Golfing With Gorf",
+  "main": "app/main.js",
+  "scripts": {
+    "assets": "node patch.js",
+    "start": "electron .",
+    "dist": "electron-builder --win portable --x64"
+  },
+  "build": {
+    "appId": "golf.gorf.game",
+    "files": [
+      "app/**/*"
+    ],
+    "electronLanguages": [
+      "en-US",
+      "en-GB"
+    ],
+    "win": {
+      "icon": "build/icon.png",
+      "target": "portable"
+    },
+    "portable": {
+      "artifactName": "GolfingWithGorf.exe"
+    },
+    "publish": null
+  },
+  "devDependencies": {
+    "@fontsource-variable/instrument-sans": "^5.3.1",
+    "electron": "^45.8.2",
+    "electron-builder": "^26.18.0",
+    "peer": "^1.0.2",
+    "peerjs": "^1.5.5",
+    "three": "^0.160.0"
+  }
+}
