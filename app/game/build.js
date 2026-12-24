@@ -1,1 +1,1 @@
-window.GOLF_BUILD=1;
+window.GOLF_BUILD=2;
