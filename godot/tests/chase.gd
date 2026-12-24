@@ -38,7 +38,7 @@ func hit(x: float, z: float, hole: int, club: int, share: float, turn: float, na
 			still += 1
 			if still == 50: r.end = c.distance_to(g.ball.pos()); if name: await snap(name + "_end")
 	g.tick(1.0 / 60)
-	fail(not g.chase.on and (g.phase == "fading" or g.cam.position.distance_to(me) < 1.5 or g.in_hand), "the camera comes back to you, in %s" % g.phase)
+	fail(g.phase == "fading" or not g.chase.on and (g.cam.position.distance_to(me) < 1.5 or g.in_hand), "the camera comes back to you, in %s" % g.phase)
 	for i in 60: g.tick(1.0 / 60)
 	fail(not g.dimming and g.hud.fade.modulate.a < .01, "the picture comes back")
 	return r

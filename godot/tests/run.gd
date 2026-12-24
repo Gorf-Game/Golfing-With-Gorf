@@ -6,7 +6,7 @@ class Flat extends Ball: ## a ball on an endless flat field
 	func _surface(_x: float, _z: float) -> String: return on
 	func _slope(_x: float, _z: float) -> Vector2: return Vector2.ZERO
 ## the least and most yards a full shot may run on after it lands
-const REAL := {"0 fairway": [18, 32], "0 rough": [6, 18], "0 deep": [1, 9], "0 sand": [0, 4], "3 fairway": [10, 20], "6 fairway": [5, 12], "6 green": [4, 11], "9 green": [1, 5], "11 green": [-2, 3], "12 green": [-3, 2], "6 deep": [0, 3], "6 sand": [0, 2]}
+const REAL := {"0 fairway": [28, 40], "0 rough": [12, 24], "0 deep": [2, 9], "0 sand": [0, 4], "3 fairway": [17, 30], "6 fairway": [10, 17], "6 green": [10, 18], "9 green": [5, 10], "11 green": [2, 6], "12 green": [0, 4], "6 deep": [0, 3], "6 sand": [0, 2]}
 func _ready() -> void:
 	var bad := 0
 	print("%-15s %-8s carry  first hop  hops  skid+roll  time on ground (yards, seconds)" % ["club", "lands on"])
@@ -29,4 +29,15 @@ func _ready() -> void:
 	var p := Flat.new(); p.on = "green"; p.rolling = true; p.moving = true; p.y = .03; p.vz = -1.83
 	while p.moving: p.step(1.0 / 240)
 	print("green speed (stimp): %.1f feet" % (-p.z * 3.2808)); if -p.z * 3.2808 < 8 or -p.z * 3.2808 > 11: bad += 1
+	# a nearly stopped ball must not trundle off down the fairway
+	seed(4); var away: Array[float] = []; var n := 0
+	while n < 600:
+		var h: Dictionary = Course.holes[n % 18]; var q := Course.along(h, randf() * h.length)
+		var b := Ball.new(); b.x = q[0] + randf_range(-14, 14); b.z = q[1] + randf_range(-14, 14); n += 1
+		if not Course.surface(b.x, b.z) in ["fairway", "rough"]: continue
+		var at := Vector2(b.x, b.z); var to := randf() * TAU; b.y = Course.ground(b.x, b.z) + .03; b.vx = sin(to); b.vz = cos(to); b.rolling = true; b.landed = true; b.moving = true
+		while b.moving: b.step(1.0 / 240)
+		away.append(Vector2(b.x, b.z).distance_to(at))
+	away.sort(); print("slow balls on real slopes: usually stop within %.1f m, 9 in 10 within %.1f m, worst %.1f m" % [away[away.size() / 2], away[away.size() * 9 / 10], away[-1]])
+	if away[away.size() * 9 / 10] > 8: bad += 1; print("FAIL balls run away downhill")
 	print("problems: ", bad); get_tree().quit()

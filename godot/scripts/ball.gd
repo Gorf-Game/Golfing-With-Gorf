@@ -259,6 +259,11 @@ func _roll(dt: float) -> bool:
 	var drag: float = s.a + (s.c * sp if landed or name != "green" else 0.0) # long grass holds a fast ball harder
 	var gx := -7.0 * sl.x
 	var gz := -7.0 * sl.y
+	var pull := Course.hyp(gx, gz)
+	if pull > 0 and vx * gx + vz * gz >= 0: # the grass props a ball up on a gentle downslope, or it would never stop
+		var free := maxf(0, 1 - s.prop / pull)
+		gx *= free
+		gz *= free
 	if sp > .03:
 		var k := minf(drag * dt / sp, 1)
 		vx -= vx * k
