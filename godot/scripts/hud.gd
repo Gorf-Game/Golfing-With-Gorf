@@ -33,6 +33,8 @@ var _msg: VBoxContainer
 var _msg_t := 0.0
 var _menu_b := {}
 var _start_b := {}
+var news: Label ## about updates
+var fetch: Button
 var _bold := font(600)
 
 static func font(weight: int) -> FontVariation:
@@ -168,6 +170,19 @@ func _start() -> void:
 	var row := HBoxContainer.new(); row.add_theme_constant_override("separation", 12); v.add_child(row)
 	for q: Array in [["go", "Tee off"], ["fresh", "New round"]]:
 		var b := _button(q[1], true); b.pressed.connect(func() -> void: pressed.emit(q[0])); row.add_child(b); _start_b[q[0]] = b
+
+	news = _label(17, 600, PALE); news.vertical_alignment = VERTICAL_ALIGNMENT_CENTER; row.add_child(news)
+	fetch = _button("Restart to update", true); fetch.pressed.connect(Update.restart); row.add_child(fetch); fetch.visible = false
+	Update.changed.connect(_news); _news()
+
+## What the updater is doing, next to the buttons on the title screen.
+func _news() -> void:
+	fetch.visible = Update.state == "ready"
+	match Update.state:
+		"getting": news.text = "Getting an update, %d%%" % roundi(Update.share * 100)
+		"ready": news.text = "An update is ready."
+		"exe": news.text = "There is a new version to download."
+		_: news.text = "Build %d" % Update.build
 
 ## Offers to carry on with a round you left.
 func offer(hole: int) -> void:

@@ -10,6 +10,7 @@ boot_splash/bg_color=Color(0.863, 0.847, 0.8, 1)
 boot_splash/show_image=false
 
 [autoload]
+Update="*res://scripts/update.gd"
 Sfx="*res://scripts/sfx.gd"
 Course="*res://scripts/course.gd"
 

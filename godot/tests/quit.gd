@@ -8,4 +8,4 @@ func _ready() -> void:
 		for i in 30: g.move(12, 0); await get_tree().process_frame
 		while not g.sw.done: g.move(-40, 0); await get_tree().process_frame
 		await get_tree().create_timer(2).timeout
-	print("sounds waiting: ", Sfx.get_child_count()); g._menu("quit")
+	print("closing"); g._menu("quit")

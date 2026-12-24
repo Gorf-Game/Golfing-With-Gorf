@@ -102,6 +102,9 @@ func _ready() -> void:
 	setup()
 	phase = "menu"
 	hud.offer(hole)
+	await get_tree().process_frame
+	await get_tree().process_frame
+	Update.started()
 
 func _scale() -> void:
 	get_window().content_scale_factor = clampf(get_window().size.y / 860.0, .8, 3)
