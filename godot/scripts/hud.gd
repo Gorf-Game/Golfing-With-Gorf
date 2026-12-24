@@ -310,6 +310,7 @@ func lobby(p: Party) -> void:
 ## What the updater is doing, next to the buttons on the title screen.
 func _news() -> void:
 	fetch.visible = Update.state == "ready"
+	if _menu_b: _menu_b.update.visible = fetch.visible
 	match Update.state:
 		"getting": news.text = "Getting an update, %d%%" % roundi(Update.share * 100)
 		"ready": news.text = "An update is ready."
@@ -317,9 +318,9 @@ func _news() -> void:
 		_: news.text = "Build %d" % Update.build
 
 ## Offers to carry on with a round you left.
-func offer(hole: int) -> void:
-	_start_b.go.text = "Tee off" if hole == 0 else "Carry on at hole %d" % (hole + 1)
-	_start_b.fresh.visible = hole > 0
+func offer(hole: int, strokes := 0) -> void:
+	_start_b.go.text = "Tee off" if hole == 0 and strokes == 0 else "Carry on at hole %d" % (hole + 1)
+	_start_b.fresh.visible = hole > 0 or strokes > 0
 
 func _menu() -> void:
 	var p := _panel(.72)
@@ -327,10 +328,11 @@ func _menu() -> void:
 	var v: VBoxContainer = p[1]
 	v.add_theme_constant_override("separation", 2)
 	v.add_child(_label(36, 600, PALE)); _paused = v.get_child(0)
-	for q: Array in [["resume", "Resume"], ["restart", "Restart hole"], ["fresh", "Start a new round"], ["pace", ""], ["sens", ""], ["chase", ""], ["quality", ""], ["full", "Full screen (F11)"], ["sound", "Sound settings"], ["leave_game", "Leave this game"], ["quit", "Quit to desktop"]]:
+	for q: Array in [["resume", "Resume"], ["restart", "Restart hole"], ["fresh", "Start a new round"], ["pace", ""], ["sens", ""], ["chase", ""], ["quality", ""], ["full", "Full screen (F11)"], ["sound", "Sound settings"], ["update", "Restart to update"], ["title", "Quit to main menu"], ["quit", "Quit to desktop"]]:
 		var b := _button(q[1]); b.alignment = HORIZONTAL_ALIGNMENT_LEFT
 		b.pressed.connect(func() -> void: pressed.emit(q[0]))
 		v.add_child(b); _menu_b[q[0]] = b
+	_news()
 	var keys := _label(15, 500, PALE)
 	keys.text = "\nHold click: step up and swing      Scroll, Q, E: change club\n1, 3 to 9: that club (5 again: 5 wood)      0: wedges      P: putter\nWASD, Shift: walk, run      Space: jump      F: go to your ball or the next tee\nKeep Space down, hold A or D and turn the same way: every hop gets faster\nE: get in or out of the buggy      B: call it over\nHold Space in a turn to drift the buggy\nRight click or G: rangefinder      Tab: scorecard      N: map\nR: restart hole      M: sound on or off"
 	v.add_child(keys)
@@ -342,7 +344,7 @@ func open_menu(on: bool, p: Party) -> void:
 	menu.visible = on
 	_menu_b.restart.visible = not p.on
 	_menu_b.fresh.visible = not p.on or p.host
-	_menu_b.leave_game.visible = p.on
+	_menu_b.title.text = "Leave the group and quit to main menu" if p.on else "Quit to main menu"
 	_paused.text = "Game %s" % p.code if p.on else "Paused"
 	if on: _menu_b.resume.grab_focus()
 

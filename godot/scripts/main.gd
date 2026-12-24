@@ -27,6 +27,9 @@ var held: Held
 var paused := false
 var party: Party
 var _solo: Array[int] = [] ## your own round, kept while you play with others
+var _solo_mid: Array = []
+var _resume: Array = [] ## a hole you left part way: hole, strokes, and where the ball was
+var _asked := 0.0 ## when an update was last looked for
 var from := Vector2.ZERO ## where the last shot was played from
 var lined := {} ## your line, kept if you walk off and come back
 
@@ -121,20 +124,33 @@ func _ready() -> void:
 		elif v > 5 and s == "sand": fx.burst("sand", 34, at, dir, 1.6, 2.4, .006))
 	hole = scores.size() if scores.size() < 18 else 0
 	new_hole()
+	if _resume and int(_resume[0]) == hole and int(_resume[1]) > 0 and not Course.is_out(_resume[2], _resume[3]) and not Course.is_wet(_resume[2], _resume[3]):
+		strokes = int(_resume[1])
+		ball.x = _resume[2]
+		ball.z = _resume[3]
+		in_hand = false
 	setup()
 	phase = "menu"
-	hud.offer(hole)
+	hud.offer(hole, strokes)
 	hud.why(_goodbye)
 	_goodbye = ""
 	await get_tree().process_frame
 	await get_tree().process_frame
 	Update.started()
+	_started = true
+	if _again: look_for_update(0) # back from a round: it only asks by itself the first time
+	else: _asked = Time.get_ticks_msec() / 1000.0
+	_again = true
 
 # ---------- playing with others ----------
+var _started := false
+static var _again := false
 static var _goodbye := "" ## shown on the title screen after you leave a game
 
 func _begin() -> void:
-	if phase == "menu": _solo = scores.duplicate()
+	if phase == "menu":
+		_solo = scores.duplicate()
+		_solo_mid = _part_way()
 	pause(false)
 	hud.start.visible = false
 	hud.play.visible = true
@@ -199,11 +215,20 @@ func _load() -> void:
 	for n: Variant in c.get_value("game", "totals", []): totals.append(int(n))
 	for n: Variant in c.get_value("game", "scores", []): scores.append(int(n))
 	if scores.size() >= 18: scores.clear()
+	var mid: Variant = c.get_value("game", "mid", [])
+	if mid is Array and mid.size() == 4 and mid.all(func(q: Variant) -> bool: return (q is float or q is int) and is_finite(q)): _resume = mid
 	hud.nick.text = Party.tidy(c.get_value("game", "name", ""))
 	_options()
 
+## The hole you are on, so that you can leave and carry on from the same ball.
+func _part_way() -> Array:
+	if strokes == 0 or scores.size() != hole: return []
+	var lost := ball.moving or phase == "wait" and (Course.is_wet(ball.x, ball.z) or Course.is_out(ball.x, ball.z)) # leaving with the ball in the air: the stroke counts, and you play it again
+	return [hole, strokes, from.x, from.y] if lost else [hole, strokes, ball.x, ball.z]
+
 func _save() -> void:
 	var c := ConfigFile.new()
+	c.set_value("game", "mid", _solo_mid if party.on else _part_way())
 	c.set_value("game", "sensitivity", sens); c.set_value("game", "pace", sw.pace); c.set_value("game", "quality", quality); c.set_value("game", "chase", chasing)
 	c.set_value("game", "muted", Sfx.muted); c.set_value("game", "totals", totals); c.set_value("game", "scores", _solo if party.on else scores); c.set_value("game", "name", hud.nick.text)
 	for k: String in Sfx.KINDS: c.set_value("sound", k, Sfx.level[k])
@@ -261,7 +286,18 @@ func _menu(what: String) -> void:
 		"mute": Sfx.muted = not Sfx.muted
 		"start_game": party.play()
 		"leave_game": party.leave()
+		"title":
+			_save()
+			if party.net: party.leave() # which ends on the title screen as well
+			else: _left("")
+		"update":
+			_save()
+			if party.net:
+				party.net.quit()
+				await get_tree().create_timer(.3).timeout
+			Update.restart()
 		"quit":
+			_save()
 			if party.net: # say goodbye first
 				party.net.quit()
 				await get_tree().create_timer(.3).timeout
@@ -269,6 +305,14 @@ func _menu(what: String) -> void:
 	if what in ["pace", "sens", "quality", "chase", "mute", "levels"]:
 		_options()
 		_save()
+
+## Asks for a newer build again, if the last time was that many seconds ago. The exe's own updater, which only asks once, does the rest.
+func look_for_update(every: float) -> void:
+	var now := Time.get_ticks_msec() / 1000.0
+	if not Update.on or not _started or Update.state in ["getting", "exe"] or now - _asked < every: return
+	_asked = now
+	if is_instance_valid(Update._ask): Update._ask.queue_free()
+	Update.look()
 
 func _fullscreen() -> void:
 	var w := get_window()
@@ -285,9 +329,11 @@ func pause(on: bool) -> void:
 	if on: release()
 	paused = on
 	hud.open_menu(on, party)
+	if on: look_for_update(60)
 	_capture(not on)
 
 func _notification(what: int) -> void:
+	if what == NOTIFICATION_WM_CLOSE_REQUEST and is_node_ready(): _save()
 	if what == NOTIFICATION_APPLICATION_FOCUS_OUT and is_node_ready(): pause(true)
 
 # ---------- input ----------
@@ -984,6 +1030,7 @@ func _drive(dt: float) -> void:
 # ---------- every frame ----------
 func _process(delta: float) -> void:
 	# a slow computer gets simpler graphics by itself
+	if phase == "menu": look_for_update(60)
 	if phase != "menu" and not paused and get_window().has_focus():
 		_slow = _slow + delta if delta > 1.0 / 32 else maxf(0, _slow - delta * 2)
 		if _slow > 4 and quality > 0:
