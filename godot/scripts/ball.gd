@@ -134,6 +134,9 @@ func step(dt: float) -> void:
 	if Course.is_out(x, z) or time > 45:
 		_end(went_out)
 
+func vel() -> Vector3:
+	return Vector3(vx, vy, vz)
+
 func _end(what: Signal) -> void:
 	moving = false
 	what.emit()

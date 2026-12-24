@@ -229,7 +229,7 @@ func _tell() -> void:
 	var walking := how >= 2
 	var o: Vector2 = m.from if b.moving or m.phase in ["wait", "done"] else Vector2(b.x, b.z)
 	var at: Vector3 = m.P if walking else m.eye
-	var v := [at.x, 0, at.z, m.yaw if walking else m.aim, m.tilt if walking else m.pitch, b.x, -50.0 if m.drop > 0 else b.y, b.z, m.buggy.x, m.buggy.y, m.buggy.z, m.buggy.yaw, m.buggy.steer, m.sw.a, m.sw.hand, m.step, m.aim, m.sw.off, o.x, o.y]
+	var v := [at.x, m.lift(), at.z, m.yaw if walking else m.aim, m.tilt if walking else m.pitch, b.x, -50.0 if m.drop > 0 else b.y, b.z, m.buggy.x, m.buggy.y, m.buggy.z, m.buggy.yaw, m.buggy.steer, m.sw.a, m.sw.hand, m.step, m.aim, m.sw.off, o.x, o.y]
 	net.tell({"p": {"r": _round, "h": how, "c": m.club, "s": m.strokes, "d": 1 if m.phase == "done" else 0, "hl": m.hole, "t": 1 if m.in_hand and how >= 2 else 0, "k": hit.map(_short), "o": m.scores, "v": v.map(_short)}})
 
 static func _short(x: float) -> float:
@@ -271,6 +271,9 @@ func _process(dt: float) -> void:
 			o.hear(p)
 		o.tick(dt, main.cam, not main.held.looking() and not main.held.card_up)
 		if not o.v: continue
+		var under: bool = o.ball.visible and o.ball.position.y < Course.WATER and Course.is_wet(o.ball.position.x, o.ball.position.z)
+		if under and not o.sunk: main.splash_at(Vector2(o.ball.position.x, o.ball.position.z), Vector2.ZERO, .7)
+		o.sunk = under
 		spots.append(Vector3(o.buggy.x, o.buggy.y, o.buggy.z))
 		dots.append([Vector2(o.v[Other.X], o.v[Other.Z]), Other.COL[o.slot]])
 	main.buggy.others = spots

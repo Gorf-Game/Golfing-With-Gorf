@@ -1,6 +1,10 @@
 extends Node
 ## Plays the sounds in assets/sounds, which tools/sounds.py makes. Most have a few versions, and no two plays are at quite the same pitch.
 const LONG := ["wind", "trees", "whoosh", "motor", "tyres"]
+## Each kind of sound has a volume of its own. Anything not named here counts as a shot.
+const KINDS := ["Master", "Nature", "Shots", "Buggy", "Steps"]
+const KIND := {"wind": "Nature", "trees": "Nature", "bird": "Nature", "motor": "Buggy", "tyres": "Buggy", "bump": "Buggy", "step": "Steps", "stepsand": "Steps", "paper": "Steps", "click": "Steps", "chime": "Steps"}
+var level := {"Master": 1.0, "Nature": 1.0, "Shots": 1.0, "Buggy": 1.0, "Steps": 1.0} ## where the sliders are, 0 to 1
 var _all := {} ## name: the versions of it
 var _last := {}
 var _run := {} ## the ones that run all the time
@@ -15,6 +19,11 @@ var muted := false:
 
 func _ready() -> void:
 	process_mode = PROCESS_MODE_ALWAYS
+	for k: String in KINDS:
+		if AudioServer.get_bus_index(k) >= 0: continue
+		AudioServer.add_bus()
+		AudioServer.set_bus_name(AudioServer.bus_count - 1, k)
+		AudioServer.set_bus_send(AudioServer.bus_count - 1, "Master")
 	for f in ResourceLoader.list_directory("res://assets/sounds"):
 		if not f.ends_with(".ogg"): continue
 		_all.get_or_add(f.get_slice("_", 0), []).append(load("res://assets/sounds/" + f))
@@ -23,9 +32,35 @@ func _ready() -> void:
 		(_all[n][0] as AudioStreamOggVorbis).loop = true
 		p.stream = _all[n][0]
 		p.volume_linear = 0
+		p.bus = KIND.get(n, "Shots")
 		add_child(p)
 		p.play(randf() * p.stream.get_length() * .9)
 		_run[n] = p
+
+## Loudness goes with the square of the slider, so that halfway sounds about half as loud.
+func set_level(kind: String, v: float) -> void:
+	level[kind] = clampf(v, 0, 1)
+	AudioServer.set_bus_volume_linear(AudioServer.get_bus_index(kind), level[kind] * level[kind])
+
+## Lets you hear what a slider does.
+func sample(kind: String) -> void:
+	match kind:
+		"Nature": play("bird", .3)
+		"Buggy":
+			var p := AudioStreamPlayer.new()
+			p.stream = _all.motor[0]
+			p.bus = "Buggy"
+			p.volume_linear = .09
+			add_child(p)
+			p.play()
+			var t := p.create_tween()
+			t.tween_interval(.7)
+			t.tween_property(p, "volume_linear", 0.0, .3)
+			t.tween_callback(p.queue_free)
+		"Steps":
+			play("step", .15)
+			get_tree().create_timer(.45).timeout.connect(play.bind("step", .15))
+		_: play("iron", .8)
 
 ## Plays one of the versions of a sound, never the same one twice running.
 func play(name: String, vol := 1.0, pitch := 1.0) -> void:
@@ -36,6 +71,7 @@ func play(name: String, vol := 1.0, pitch := 1.0) -> void:
 	_last[name] = i
 	var p := AudioStreamPlayer.new()
 	p.stream = l[i]
+	p.bus = KIND.get(name, "Shots")
 	p.volume_linear = minf(vol, 1)
 	p.pitch_scale = pitch * randf_range(.97, 1.03)
 	p.finished.connect(p.queue_free)

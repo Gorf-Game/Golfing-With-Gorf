@@ -18,6 +18,12 @@ var clubs: Array[Button] = []
 var play: Control
 var start: Control
 var menu: Control
+var mixer: Control ## the sound settings
+var sliders := {} ## kind of sound: its slider
+var _percent := {}
+var _mute: Button
+var _try := "" ## the slider that moved last
+var _trying: Timer
 var map: CourseMap ## the small one, in the corner
 var chart: Control ## the large one
 var big_map: CourseMap
@@ -164,7 +170,7 @@ func _ready() -> void:
 	scope = _full(Scope.new(), self)
 	fade = _full(ColorRect.new(), self)
 	fade.color = Color("dcd8cc"); fade.modulate.a = 0; fade.mouse_filter = Control.MOUSE_FILTER_IGNORE
-	_start(); _menu(); _chart()
+	_start(); _menu(); _chart(); _mixer()
 	_let_through(play)
 	_let_through(chart)
 
@@ -183,7 +189,7 @@ func _start() -> void:
 	var box := PanelContainer.new()
 	var st := StyleBoxFlat.new(); st.bg_color = Color(INK, .78); st.set_content_margin_all(18); box.add_theme_stylebox_override("panel", st)
 	var how := _label(17, 500, PALE); how.autowrap_mode = TextServer.AUTOWRAP_WORD_SMART; how.custom_minimum_size.x = 600
-	how.text = "Aim with the mouse and scroll to change club. Hold the left button or Space to step up to the ball, sweep right to take the club back, then left to swing. How far back you go and how fast you swipe through set the power. Stay level to hit it straight: drift down and it draws, drift up and it fades. The panel in the bottom right shows your speed, path and shot shape. Walk with WASD, or press E by the buggy to drive. Hold right click for the rangefinder, Tab for your scorecard, and N for the map. Play the holes in order: the arrow leads you to the next tee."
+	how.text = "Aim with the mouse and scroll to change club. Hold the left button or Space to step up to the ball, sweep right to take the club back, then left to swing. How far back you go and how fast you swipe through set the power. Stay level to hit it straight: drift down and it draws, drift up and it fades. The panel in the bottom right shows your speed, path and shot shape. Walk with WASD, jump with Space, or press E by the buggy to drive. Hold right click for the rangefinder, Tab for your scorecard, and N for the map. Play the holes in order: the arrow leads you to the next tee."
 	box.add_child(how); v.add_child(box)
 	var g := Control.new(); g.custom_minimum_size.y = 10; v.add_child(g)
 	var row := HBoxContainer.new(); row.add_theme_constant_override("separation", 12); v.add_child(row)
@@ -193,6 +199,8 @@ func _start() -> void:
 	news = _label(17, 600, PALE); news.vertical_alignment = VERTICAL_ALIGNMENT_CENTER; row.add_child(news)
 	fetch = _button("Restart to update", true); fetch.pressed.connect(Update.restart); row.add_child(fetch); fetch.visible = false
 	Update.changed.connect(_news); _news()
+
+	var sound := _button("Sound", true); sound.pressed.connect(func() -> void: pressed.emit("sound")); row.add_child(sound); _start_b.sound = sound
 
 	_solo_row = row
 	_play_together(v)
@@ -319,12 +327,12 @@ func _menu() -> void:
 	var v: VBoxContainer = p[1]
 	v.add_theme_constant_override("separation", 2)
 	v.add_child(_label(36, 600, PALE)); _paused = v.get_child(0)
-	for q: Array in [["resume", "Resume"], ["restart", "Restart hole"], ["fresh", "Start a new round"], ["pace", ""], ["sens", ""], ["quality", ""], ["full", "Full screen (F11)"], ["sound", ""], ["leave_game", "Leave this game"], ["quit", "Quit to desktop"]]:
+	for q: Array in [["resume", "Resume"], ["restart", "Restart hole"], ["fresh", "Start a new round"], ["pace", ""], ["sens", ""], ["quality", ""], ["full", "Full screen (F11)"], ["sound", "Sound settings"], ["leave_game", "Leave this game"], ["quit", "Quit to desktop"]]:
 		var b := _button(q[1]); b.alignment = HORIZONTAL_ALIGNMENT_LEFT
 		b.pressed.connect(func() -> void: pressed.emit(q[0]))
 		v.add_child(b); _menu_b[q[0]] = b
 	var keys := _label(15, 500, PALE)
-	keys.text = "\nHold click: step up and swing      Scroll, Q, E: change club\n1, 3 to 9: that club (5 again: 5 wood)      0: wedges      P: putter\nWASD, Shift: walk, run      F: go to your ball or the next tee\nE: get in or out of the buggy      B: call it over\nHold Space in a turn to drift the buggy\nRight click or G: rangefinder      Tab: scorecard      N: map\nR: restart hole      M: sound"
+	keys.text = "\nHold click: step up and swing      Scroll, Q, E: change club\n1, 3 to 9: that club (5 again: 5 wood)      0: wedges      P: putter\nWASD, Shift: walk, run      Space: jump      F: go to your ball or the next tee\nKeep Space down, hold A or D and turn the same way: every hop gets faster\nE: get in or out of the buggy      B: call it over\nHold Space in a turn to drift the buggy\nRight click or G: rangefinder      Tab: scorecard      N: map\nR: restart hole      M: sound on or off"
 	v.add_child(keys)
 
 func set_option(name: String, text: String) -> void:
@@ -337,6 +345,55 @@ func open_menu(on: bool, p: Party) -> void:
 	_menu_b.leave_game.visible = p.on
 	_paused.text = "Game %s" % p.code if p.on else "Paused"
 	if on: _menu_b.resume.grab_focus()
+
+func _mixer() -> void:
+	var p := _panel(.97)
+	mixer = p[0]
+	var v: VBoxContainer = p[1]
+	v.custom_minimum_size.x = 560
+	v.add_theme_constant_override("separation", 14)
+	var head := _label(36, 600, PALE); head.text = "Sound"; v.add_child(head)
+	_trying = Timer.new(); _trying.one_shot = true; _trying.wait_time = .2; add_child(_trying)
+	_trying.timeout.connect(func() -> void:
+		pressed.emit("levels")
+		Sfx.sample(_try))
+	for q: Array in [["Master", "Everything"], ["Nature", "Wind and birds"], ["Shots", "Golf shots"], ["Buggy", "Buggy"], ["Steps", "Footsteps and clicks"]]:
+		var r := HBoxContainer.new(); r.add_theme_constant_override("separation", 16); v.add_child(r)
+		var l := _label(18, 600, PALE); l.text = q[1]; l.custom_minimum_size.x = 200; r.add_child(l)
+		var s := HSlider.new()
+		s.max_value = 100; s.step = 5
+		s.custom_minimum_size = Vector2(270, 32)
+		s.size_flags_horizontal = Control.SIZE_EXPAND_FILL
+		for n: String in ["slider", "grabber_area", "grabber_area_highlight"]:
+			var x := StyleBoxFlat.new()
+			x.bg_color = Color(PALE, .25) if n == "slider" else PALE
+			x.set_corner_radius_all(3)
+			x.content_margin_top = 3; x.content_margin_bottom = 3
+			s.add_theme_stylebox_override(n, x)
+		r.add_child(s); sliders[q[0]] = s
+		var n := _label(18, 600, PALE); n.custom_minimum_size.x = 56; n.horizontal_alignment = HORIZONTAL_ALIGNMENT_RIGHT; r.add_child(n); _percent[q[0]] = n
+		s.focus_entered.connect(func() -> void: l.modulate = Color("e8c069"))
+		s.focus_exited.connect(func() -> void: l.modulate = Color.WHITE)
+		s.value_changed.connect(func(to: float) -> void:
+			Sfx.set_level(q[0], to / 100)
+			Sfx.muted = false
+			show_sound()
+			_try = q[0]
+			_trying.start())
+	var b := HBoxContainer.new(); b.add_theme_constant_override("separation", 12); v.add_child(b)
+	_mute = _button(""); _mute.pressed.connect(func() -> void: pressed.emit("mute")); b.add_child(_mute)
+	var done := _button("Done"); done.pressed.connect(func() -> void: open_mixer(false)); b.add_child(done)
+
+func show_sound() -> void:
+	for k: String in sliders:
+		sliders[k].set_value_no_signal(roundf(Sfx.level[k] * 100))
+		_percent[k].text = "%d%%" % roundi(Sfx.level[k] * 100)
+	_mute.text = "Turn sound on" if Sfx.muted else "Turn sound off"
+
+func open_mixer(on: bool) -> void:
+	mixer.visible = on
+	if on: sliders.Master.grab_focus()
+	elif menu.visible: _menu_b.sound.grab_focus()
 
 ## The whole course, on a sheet over the screen.
 func _chart() -> void:

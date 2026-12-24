@@ -54,6 +54,12 @@ var yaw := 0.0
 var tilt := 0.0
 var vel := Vector2.ZERO
 var bob := 0.0
+var hopping := false ## Space is down
+var airborne := false
+var feet := 0.0 ## how high they are, in the air
+var rise := 0.0
+var dip := 0.0 ## knees bending as you land
+var _yaw_was := 0.0
 
 var sens := 1.0
 var quality := 1
@@ -101,6 +107,7 @@ func _ready() -> void:
 	ball.stopped.connect(_rest)
 	ball.holed.connect(_holed)
 	ball.splashed.connect(_splash)
+	fx.touched.connect(func(p: Vector3) -> void: world.ring(Vector2(p.x, p.z), .12))
 	ball.went_out.connect(_out)
 	ball.hit_pole.connect(func() -> void: Sfx.play("pole", .6))
 	ball.hit_tree.connect(func(leaves: bool) -> void: Sfx.play("leaves", .4) if leaves else Sfx.play("trunk", .8))
@@ -184,6 +191,7 @@ func _load() -> void:
 	sw.pace = clampi(int(c.get_value("game", "pace", 1)), 0, 2)
 	quality = clampi(int(c.get_value("game", "quality", 1)), 0, 2)
 	Sfx.muted = bool(c.get_value("game", "muted", false))
+	for k: String in Sfx.KINDS: Sfx.set_level(k, float(c.get_value("sound", k, 1.0)))
 	for n: Variant in c.get_value("game", "totals", []): totals.append(int(n))
 	for n: Variant in c.get_value("game", "scores", []): scores.append(int(n))
 	if scores.size() >= 18: scores.clear()
@@ -194,13 +202,14 @@ func _save() -> void:
 	var c := ConfigFile.new()
 	c.set_value("game", "sensitivity", sens); c.set_value("game", "pace", sw.pace); c.set_value("game", "quality", quality)
 	c.set_value("game", "muted", Sfx.muted); c.set_value("game", "totals", totals); c.set_value("game", "scores", _solo if party.on else scores); c.set_value("game", "name", hud.nick.text)
+	for k: String in Sfx.KINDS: c.set_value("sound", k, Sfx.level[k])
 	c.save("user://settings.cfg")
 
 func _options() -> void:
 	hud.set_option("pace", "Full power swipe: " + Swing.PACE[sw.pace][0])
 	hud.set_option("sens", "Mouse sensitivity: %d%%" % roundi(sens * 100))
 	hud.set_option("quality", "Graphics: " + ["low", "medium", "high"][quality])
-	hud.set_option("sound", "Sound: " + ("off" if Sfx.muted else "on"))
+	hud.show_sound()
 	for i in world.grass.size():
 		var o: MultiMeshInstance3D = world.grass[i].node
 		o.multimesh.visible_instance_count = int(o.multimesh.instance_count * [.4, .75, 1.0][quality])
@@ -242,7 +251,8 @@ func _menu(what: String) -> void:
 			sens = all[i % all.size()]
 		"quality": quality = (quality + 1) % 3
 		"full": _fullscreen()
-		"sound": Sfx.muted = not Sfx.muted
+		"sound": hud.open_mixer(true)
+		"mute": Sfx.muted = not Sfx.muted
 		"start_game": party.play()
 		"leave_game": party.leave()
 		"quit":
@@ -250,7 +260,7 @@ func _menu(what: String) -> void:
 				party.net.quit()
 				await get_tree().create_timer(.3).timeout
 			get_tree().quit()
-	if what in ["pace", "sens", "quality", "sound"]:
+	if what in ["pace", "sens", "quality", "mute", "levels"]:
 		_options()
 		_save()
 
@@ -279,6 +289,10 @@ func _unhandled_input(e: InputEvent) -> void:
 	if e is InputEventKey and e.pressed and not e.echo and e.keycode == KEY_F11:
 		_fullscreen()
 		return
+	if e.is_action_pressed("ui_cancel") and hud.mixer.visible:
+		hud.open_mixer(false)
+		get_viewport().set_input_as_handled()
+		return
 	if phase == "menu": return
 	if e.is_action_pressed("ui_cancel"):
 		if hud.chart.visible: hud.chart.visible = false
@@ -303,7 +317,9 @@ func _unhandled_input(e: InputEvent) -> void:
 	elif e is InputEventKey and not e.echo:
 		if e.physical_keycode == KEY_SPACE and phase == "drive": pass
 		elif e.physical_keycode == KEY_SPACE:
-			if e.pressed: press()
+			if e.pressed:
+				if phase == "roam" and (airborne or vel.length() > 1 or not near_ball()): hopping = true
+				else: press()
 			else: release()
 		elif e.pressed:
 			match e.physical_keycode:
@@ -327,7 +343,9 @@ func _unhandled_input(e: InputEvent) -> void:
 				KEY_R:
 					if phase in ["aim", "roam", "drive"] and not party.on: restart()
 				KEY_TAB: toggle_card()
-				KEY_M: _menu("sound")
+				KEY_M:
+					_menu("mute")
+					hud.say("Sound off" if Sfx.muted else "Sound on")
 
 func move(dx: float, dy: float) -> void:
 	if held.scope_up:
@@ -349,6 +367,10 @@ func move(dx: float, dy: float) -> void:
 		aids()
 	elif phase == "swing" and sw.held and step >= .75:
 		sw.move(dx, dy)
+
+## How far your feet are off the ground.
+func lift() -> float:
+	return maxf(0, feet - Course.ground(P.x, P.z)) if airborne else 0.0
 
 func press() -> void:
 	if held.scope_up: return
@@ -383,6 +405,7 @@ func may_play() -> bool:
 	return false
 
 func release() -> void:
+	hopping = false
 	if phase != "swing" or not sw.held: return
 	sw.release()
 	if not sw.committed and not sw.done: phase = "back"
@@ -609,8 +632,7 @@ func _penalty(title: String, text: String) -> void:
 	hud.say(title, text)
 
 func _splash() -> void:
-	fx.burst("water", 110, Vector3(ball.x, Course.WATER, ball.z), 0, 1.7, 5.2, .016)
-	Sfx.play("splash", clampf(1.2 - ball.pos().distance_to(eye) / 220, .15, 1))
+	splash_at(Vector2(ball.x, ball.z), Vector2(ball.vx, ball.vz), clampf(ball.vel().length() / 28, .2, 1))
 	_log("Water")
 	_penalty("In the water", "One penalty stroke")
 	later(func() -> void:
@@ -624,7 +646,14 @@ func _splash() -> void:
 		ball.x = x
 		ball.z = z
 		ball.y = Course.ground(x, z) + Ball.RADIUS
-		roam(true), 1.7)
+		roam(true), 2.6)
+
+## how: from a ball that rolls in, .2, to a full shot, 1.
+func splash_at(at: Vector2, going: Vector2, how: float) -> void:
+	var p := Vector3(at.x, Course.WATER, at.y)
+	fx.splash(p, going, how)
+	world.ring(at, .45 + how * .75)
+	Sfx.play("splash", clampf(1.2 - p.distance_to(eye) / 220, .15, 1) * (.45 + .55 * how), 1.2 - .25 * how)
 
 func _out() -> void:
 	_log("Out of bounds")
@@ -773,6 +802,7 @@ func roam(face: bool) -> void:
 	vel = Vector2.ZERO
 	yaw = atan2(ball.x - P.x, -(ball.z - P.z)) if face else aim
 	tilt = -.04 if face else pitch
+	_land()
 	phase = "roam"
 
 func line_up() -> void:
@@ -785,15 +815,42 @@ func _key(a: Key, b: Key) -> float:
 	if paused: return 0.0
 	return float(Input.is_physical_key_pressed(a)) - float(Input.is_physical_key_pressed(b))
 
+## Jumping works as in Counter-Strike. In the air you can only push up to a small speed in the direction you ask for. Turn with the mouse while holding A or D,
+## and that push is always a little to one side of the way you are going, so it adds to your speed. The ground takes the extra speed away unless you jump again at once.
+const HOP := 6.0 ## metres a second, upwards
+const FALL := 17.0
+const PUSH := .95 ## the most the air lets you push, metres a second
+const GRIP := 60.0 ## how quickly, metres a second each second
+const FASTEST := 21.0
+
 func _stroll(dt: float) -> void:
+	var turned := yaw - _yaw_was
+	_yaw_was = yaw
+	var n := maxi(1, ceili(dt / .01))
+	for i in n: _stride(dt / n, yaw - turned * (1 - float(i + 1) / n))
+	_where()
+
+func _stride(dt: float, face: float) -> void:
 	var d := Vector2(_key(KEY_D, KEY_A), _key(KEY_W, KEY_S)).limit_length(1)
 	var v := 7.2 if Input.is_physical_key_pressed(KEY_SHIFT) else 3.9
 	v *= {"sand": .6, "deep": .85}.get(Course.surface(P.x, P.z), 1.0)
-	var s := sin(yaw)
-	var c := cos(yaw)
-	vel += (Vector2(s * d.y + c * d.x, -c * d.y + s * d.x) * v - vel) * (1 - exp(-dt * 7))
+	var s := sin(face)
+	var c := cos(face)
+	var to := Vector2(s * d.y + c * d.x, -c * d.y + s * d.x)
+	if hopping and not airborne:
+		airborne = true
+		feet = maxf(Course.ground(P.x, P.z), Course.WATER)
+		rise = HOP
+		Sfx.play("step", .12, 1.2)
+	if airborne:
+		if to != Vector2.ZERO:
+			var short := PUSH - vel.dot(to.normalized())
+			if short > 0: vel += to.normalized() * minf(short, GRIP * dt)
+			vel = vel.limit_length(FASTEST)
+	else: vel += (to * v - vel) * (1 - exp(-dt * 7))
 	var x := P.x + vel.x * dt
 	var z := P.z + vel.y * dt
+	var free := Vector2(x, z)
 	if Course.is_out(x, z):
 		x = P.x
 		z = P.z
@@ -823,14 +880,35 @@ func _stroll(dt: float) -> void:
 		else:
 			x = P.x
 			z = P.z
-	var b := bob
-	bob += Vector2(x - P.x, z - P.z).length() / (1.25 if v > 6 else .8)
+	var went := Vector2(x - P.x, z - P.z)
+	if not free.is_equal_approx(Vector2(x, z)): vel = (went / maxf(dt, .0001)).limit_length(vel.length()) # whatever you ran into takes your speed
 	P.x = x
 	P.z = z
-	if floorf(b) != floorf(bob):
-		var g := Course.surface(x, z)
-		Sfx.play("stepsand" if g == "sand" else "step", {"green": .05, "fairway": .08, "path": .07}.get(g, .15), 1.15 if g == "path" else 1.0)
-	_where()
+	if airborne:
+		rise -= FALL * dt
+		feet += rise * dt
+		var ground := maxf(Course.ground(x, z), Course.WATER)
+		if feet <= ground:
+			feet = ground
+			airborne = false
+			if not hopping:
+				dip = clampf(-rise * .016, 0, .16)
+				_footstep(1.8, .85)
+		return
+	var b := bob
+	bob += went.length() / (1.25 if v > 6 else .8)
+	if floorf(b) != floorf(bob): _footstep(1, 1)
+
+func _footstep(vol: float, pitch: float) -> void:
+	var g := Course.surface(P.x, P.z)
+	Sfx.play("stepsand" if g == "sand" else "step", {"green": .05, "fairway": .08, "path": .07}.get(g, .15) * vol, pitch * (1.15 if g == "path" else 1.0))
+
+func _land() -> void:
+	airborne = false
+	hopping = false
+	rise = 0
+	dip = 0
+	_yaw_was = yaw
 
 ## What the top left says while you are getting about.
 func _where() -> void:
@@ -849,6 +927,7 @@ func ride() -> void:
 			hud.say("", "Press B to call the buggy over", 1.6)
 			return
 		held.card_up = false
+		_land()
 		phase = "drive"
 		buggy.halt()
 	elif phase == "drive":
@@ -860,6 +939,7 @@ func _step_out() -> void:
 	buggy.halt()
 	P = Vector3(buggy.x - cos(buggy.yaw) * 1.35, eye.y, buggy.z - sin(buggy.yaw) * 1.35)
 	vel = Vector2.ZERO
+	_land()
 	phase = "roam"
 
 func call_buggy() -> void:
@@ -926,6 +1006,7 @@ func tick(dt: float) -> void:
 		hud.pin.text = Course.dist_text(ball.to_pin()) + " to the pin"
 		if not ball.rolling and not Ball.CLUBS[club].putt and _path.size() < 900: _path.append(ball.pos())
 	fx.tick(dt)
+	world.water(dt, eye)
 	_view(dt)
 	_show(dt)
 
@@ -960,8 +1041,11 @@ func _view(dt: float) -> void:
 	else: follow = 0
 	var walking := phase in ["roam", "drive"]
 	if phase == "roam":
-		P.y += (maxf(Course.ground(P.x, P.z), Course.WATER) + 1.66 - P.y) * (1 - exp(-dt * 12))
-		at = P + Vector3(0, absf(sin(bob * PI)) * .05 * clampf(vel.length() / 7, 0, 1), 0)
+		if airborne: P.y = feet + 1.66
+		else: P.y += (maxf(Course.ground(P.x, P.z), Course.WATER) + 1.66 - P.y) * (1 - exp(-dt * 12))
+		dip *= exp(-dt * 8)
+		at = P + Vector3(0, absf(sin(bob * PI)) * .05 * clampf(vel.length() / 7, 0, 1) - dip, 0)
+		want += clampf((vel.length() - 7.2) / 12, 0, 1) * 12
 		q = Quaternion(Basis.looking_at(Vector3(sin(yaw) * cos(tilt), sin(tilt), -cos(yaw) * cos(tilt))))
 	elif phase == "drive":
 		at = buggy.transform * Vector3(-.27, 1.5, .36)
@@ -990,12 +1074,12 @@ func _view(dt: float) -> void:
 		shake *= exp(-dt * 9)
 	cam.fov = fov
 	me.visible = walking or over and step > .03
-	held.follow(cam, dt, vel.length() if phase == "roam" else absf(buggy.v) * .3 if phase == "drive" else 0.0)
+	held.follow(cam, dt, minf(vel.length(), 7.2) * (0.0 if airborne else 1.0) if phase == "roam" else absf(buggy.v) * .3 if phase == "drive" else 0.0)
 	hud.scope.visible = held.looking()
 	hud.play.visible = phase != "menu" and not held.looking()
 	if held.looking(): _measure()
 	if phase == "drive": me.sit(buggy, not held.card_up and not held.scope_up)
-	elif walking: me.stand(P.x, P.z, yaw)
+	elif walking: me.stand(P.x, P.z, yaw, lift())
 	elif me.visible: me.pose(club, sw, org, above, F, R, e)
 
 func _show(dt: float) -> void:
@@ -1058,6 +1142,7 @@ func _show(dt: float) -> void:
 		hud.track.modulate.a = 1.0 if b.drift else 0.0
 		hud.set_fill(b.charge / Buggy.BOOST[1])
 		hud.gauge.text = ("Let go for a big boost" if b.charge > Buggy.BOOST[1] else "Let go to boost" if b.charge > Buggy.BOOST[0] else "Drifting") if b.drift else "WASD to drive, E to get out" if absf(b.v) < .5 else "%d mph" % roundi(absf(b.v) * 2.237)
+	elif walking and (airborne or vel.length() > 7.6): hud.gauge.text = "%d mph" % roundi(vel.length() * 2.237)
 	elif walking: hud.gauge.text = (("Click to tee off" if party.open(hole) else "Waiting for the others") if in_hand else "Click to line up") if near_ball() else "E to drive" if buggy.gap(P.x, P.z) < 4 else "F to go to %s, B for the buggy" % ("the tee" if in_hand else "your ball")
 	elif swinging: hud.gauge.text = "About " + Course.dist_text(metres(top)) if top > .03 else "Take the club back"
 	elif phase == "aim": hud.gauge.text = "Drops run downhill" if putt else "Full swing %s carry" % Course.dist_text(metres(sw.max_back()))

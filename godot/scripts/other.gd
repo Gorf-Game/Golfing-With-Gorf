@@ -1,7 +1,7 @@
 class_name Other extends Node3D
 ## Another golfer as you see them: the body, the club, their ball, their buggy and a name tag, all posed from the news they send.
 const COL := [Color("c2903f"), Color("4f7391"), Color("8a5570"), Color("ddd5c3")]
-enum {X, PEYE, Z, YAW, PITCH, BX, BY, BZ, CX, CY, CZ, CYAW, STEER, A, HAND, STEP, AIM, OFF, OX, OZ, SIZE} ## what v holds
+enum {X, LIFT, Z, YAW, PITCH, BX, BY, BZ, CX, CY, CZ, CYAW, STEER, A, HAND, STEP, AIM, OFF, OX, OZ, SIZE} ## what v holds
 const ANGLES := [YAW, CYAW, AIM]
 const LATE := .13 ## seconds behind, so there is always a next position to move towards
 var slot := 0
@@ -9,6 +9,7 @@ var title := ""
 var news := {} ## the last news, checked: r h c s d hl hand o
 var raw: Variant ## the same news as it came
 var hits := -1
+var sunk := false ## their ball is in the water
 var v: Array = []
 var buggy := Buggy.new()
 var ball: MeshInstance3D
@@ -287,21 +288,23 @@ func _pose(dt: float) -> void:
 		var k := clampf(_speed / 3.2, 0, 1)
 		var run := clampf((_speed - 4.5) / 3, 0, 1)
 		_walk += moved * (1.9 if run > .5 else 2.35)
-		hip = Vector3(px, g0 + .925 - .035 * k - run * .03 + absf(sin(_walk)) * .03 * k, pz)
+		var off := clampf(v[LIFT], 0, 6) # in the air: legs tucked, not stepping
+		if off > .05: _walk = .9
+		hip = Vector3(px, g0 + off + .925 - .035 * k - run * .03 + absf(sin(_walk)) * .03 * k, pz)
 		lean = (up + f * (.04 * k + .16 * run)).normalized()
 		var s := hip + lean * .47
 		for i in 2:
 			var e := -1.0 if i == 0 else 1.0
 			var w := _walk + i * PI
 			var p := Vector3(px, 0, pz) + x * e * .095 + f * sin(w) * (.33 + run * .13) * k
-			p.y = ground.call(p.x, p.z) + .075 + maxf(0, cos(w)) * (.09 + run * .16) * k
+			p.y = ground.call(p.x, p.z) + off + .075 + maxf(0, cos(w)) * (.09 + run * .16) * k + minf(off, .22) * (.6 if i == 0 else 1.0)
 			feet.append(p)
 			var sw := -sin(w) * (.24 + run * .1) * k
 			hands.append(s + x * e * .27 + up * (-.50 + run * .2 + absf(sw) * .12) + f * (.07 + sw + run * .1))
 		held = hands[1]
 		_dir = (f * .42 - up).normalized()
 		_right = x
-		tip = held + _dir * minf(.92, (held.y - g0 - .03) / -_dir.y)
+		tip = held + _dir * minf(.92, (held.y - g0 - off - .03) / -_dir.y)
 	_trunk.transform = Transform3D(_frame(x, lean), hip)
 	var s := hip + lean * .485
 	for i in 2:

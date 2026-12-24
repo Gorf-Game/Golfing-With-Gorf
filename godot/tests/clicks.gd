@@ -9,6 +9,7 @@ func key(k: Key, down := true) -> void:
 	var e := InputEventKey.new(); e.physical_keycode = k; e.keycode = k; e.pressed = down; await ev(e)
 func check(n: String, ok: bool) -> void: print("ok   " if ok else "FAIL ", n)
 func _ready() -> void:
+	RenderingServer.render_loop_enabled = false # nothing here looks at the picture
 	g = load("res://main.tscn").instantiate(); add_child(g)
 	if OS.get_cmdline_user_args(): g.quality = 0; g._options(); g.world.visible = false
 	for i in 5: await get_tree().process_frame
@@ -24,6 +25,18 @@ func _ready() -> void:
 	await key(KEY_TAB); check("Tab opens card", g.held.card_up); await key(KEY_TAB, false)
 	await key(KEY_ESCAPE); check("Esc closes card", not g.held.card_up and not g.paused); await key(KEY_ESCAPE, false)
 	await key(KEY_ESCAPE); check("Esc opens menu", g.paused); await key(KEY_ESCAPE, false); await key(KEY_ESCAPE); check("Esc closes menu", not g.paused); await key(KEY_ESCAPE, false)
+	await key(KEY_ESCAPE); await key(KEY_ESCAPE, false); g._menu("sound"); await get_tree().process_frame; await get_tree().process_frame
+	var s: HSlider = g.hud.sliders.Shots
+	at = (s.global_position + s.size * Vector2(.3, .5)) * k; await click(at, true); await click(at, false)
+	var bus := AudioServer.get_bus_index("Shots")
+	check("slider turns the shots down (%d%%)" % s.value, s.value > 20 and s.value < 40 and absf(AudioServer.get_bus_volume_linear(bus) - pow(s.value / 100, 2)) < .001 and g.paused)
+	await key(KEY_RIGHT); await key(KEY_RIGHT, false); check("arrow keys move it", is_equal_approx(Sfx.level.Shots * 100, s.value))
+	await get_tree().create_timer(.4).timeout
+	var c := ConfigFile.new(); c.load("user://settings.cfg"); check("levels are saved", is_equal_approx(c.get_value("sound", "Shots"), Sfx.level.Shots) and Sfx.level.Shots < .5)
+	Sfx.set_level("Shots", 1); g._load(); check("and come back", s.value < 50)
+	await key(KEY_ESCAPE); check("Esc leaves the sound screen, not the menu", not g.hud.mixer.visible and g.paused); await key(KEY_ESCAPE, false); await key(KEY_ESCAPE); check("then the menu", not g.paused); await key(KEY_ESCAPE, false)
+	Sfx.set_level("Shots", 1); g._save()
+	await key(KEY_M); check("M mutes", Sfx.muted); await key(KEY_M, false); await key(KEY_M); check("M unmutes", not Sfx.muted); await key(KEY_M, false)
 	await key(KEY_W); for i in 20: g.tick(.016)
 	check("W walks", g.phase == "roam" and Vector2(g.vel).length() > 1); await key(KEY_W, false)
 	await key(KEY_N); check("N opens the map", g.hud.chart.visible); await key(KEY_N, false); await key(KEY_N); await key(KEY_N, false)

@@ -7,6 +7,7 @@ uniform sampler2D ripples : hint_normal, filter_linear_mipmap_anisotropic, repea
 uniform float mirrored = 0.0;
 uniform float blow = 2.0;
 uniform vec3 sun_dir;
+uniform vec4 rings[16]; // x, z, age, size
 varying vec3 w;
 
 void vertex() { w = (MODEL_MATRIX * vec4(VERTEX, 1.0)).xyz; }
@@ -15,6 +16,24 @@ float bed(vec2 q) {
 	vec2 u = (q - CORNER) / CELL, f = fract(u);
 	ivec2 i = ivec2(floor(u));
 	return mix(mix(texelFetch(heights, i, 0).r, texelFetch(heights, i + ivec2(1, 0), 0).r, f.x), mix(texelFetch(heights, i + ivec2(0, 1), 0).r, texelFetch(heights, i + ivec2(1, 1), 0).r, f.x), f.y);
+}
+
+// The slope of the rings spreading from whatever fell in, and the foam in the middle of the big ones.
+vec3 spread(vec2 q, float px) {
+	vec3 o = vec3(0.0);
+	for (int i = 0; i < 16; i++) {
+		vec4 g = rings[i];
+		if (g.w == 0.0) continue;
+		vec2 d = q - g.xy;
+		float r = length(d) + 0.0001, c = 0.55 + 0.75 * g.w, front = c * g.z;
+		if (r > front + 1.0) continue;
+		float k = 6.2832 / (0.16 + 0.50 * g.w);
+		float wide = 0.10 + front * 0.32, e = (r - front * 0.72) / wide;
+		float a = 0.42 * min(1.0, 0.35 + g.w) * exp(-e * e) * exp(-g.z * 0.42 / (0.4 + g.w)) * clamp(1.6 - px * k * 0.5, 0.0, 1.0);
+		o.xy += d / r * cos((r - front) * k) * a;
+		if (g.w > 0.4) o.z += (1.0 - smoothstep(0.2, 1.0, r / (g.w * (0.35 + g.z * 0.55)))) * exp(-g.z * 1.1) * smoothstep(0.25, 0.75, ns(q * 9.0 + g.z) * 0.6 + ns(q * 23.0) * 0.4 + 0.35 * exp(-g.z * 2.0));
+	}
+	return o;
 }
 
 void fragment() {
@@ -28,7 +47,9 @@ void fragment() {
 	vec2 b = texture(ripples, q / 1.35 - go * TIME * 0.21).xy - 0.5;
 	float gust = smoothstep(0.30, 0.75, ns(q / 21.0 - go * TIME * 0.12)), chop = clamp(blow / 4.5, 0.12, 1.0);
 	float calm = smoothstep(0.0, 0.5, deep);
-	vec2 s = (a * 0.10 + b * 0.10 * exp(-ds * 0.03)) * chop * mix(0.35, 1.0, gust) * mix(0.4, 1.0, calm);
+	vec2 s = (a * 0.13 + b * 0.13 * exp(-ds * 0.03)) * chop * mix(0.35, 1.0, gust) * mix(0.4, 1.0, calm);
+	vec3 hit = spread(q, 0.7 * min(length(dFdx(q)) + length(dFdy(q)), 4.0 * length(dFdx(q))));
+	s += hit.xy;
 	vec3 n = normalize(vec3(s.x, 1.0, s.y));
 	float f = 0.02 + 0.98 * pow(1.0 - max(dot(n, to), 0.0), 5.0);
 	vec3 r = reflect(-to, n);
@@ -44,6 +65,7 @@ void fragment() {
 	float edge = smoothstep(0.0, 0.05, deep + (ns(q * 5.0 + TIME * 0.2) - 0.5) * 0.03);
 	ALBEDO = under * (1.0 - f) * mix(0.6, 1.0, edge);
 	EMISSION = look * f * edge + under * 0.10;
+	ALBEDO = mix(ALBEDO, vec3(0.80, 0.84, 0.85), min(hit.z, 0.9));
 	ROUGHNESS = 0.09;
 	SPECULAR = 0.5;
 	NORMAL = normalize((VIEW_MATRIX * vec4(n, 0.0)).xyz);

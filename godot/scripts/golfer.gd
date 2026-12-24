@@ -66,9 +66,9 @@ func holding(on: bool) -> void:
 		for h in heads: h.visible = false
 
 ## Only the shadow is visible while you walk.
-func stand(x: float, z: float, yaw: float) -> void:
+func stand(x: float, z: float, yaw: float, up := 0.0) -> void:
 	holding(false)
-	_body(Vector3(x - sin(yaw) * .12, Course.ground(x, z), z + cos(yaw) * .12), Vector3.ZERO)
+	_body(Vector3(x - sin(yaw) * .12, Course.ground(x, z) + up, z + cos(yaw) * .12), Vector3.ZERO)
 
 ## At the wheel: hands on it, arms back to your shoulders.
 func sit(b: Buggy, steering: bool) -> void:

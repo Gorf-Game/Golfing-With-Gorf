@@ -15,6 +15,10 @@ var next_divot := 0
 var mirror: SubViewport ## what the lakes reflect
 var _mirror_cam: Camera3D
 var _lake: ShaderMaterial
+const RINGS := 16
+var _rings: PackedVector4Array = [] ## x, z, age, size
+var _next_ring := 0
+var _fish := 1.0
 var _cups: Array[ShaderMaterial] = []
 var leaves: GPUParticles3D
 var _breeze := Vector2(2, 1)
@@ -187,6 +191,7 @@ func _lakes() -> void:
 	t.bump_strength = 6
 	t.generate_mipmaps = true
 	t.noise = n
+	_rings.resize(RINGS)
 	mirror = SubViewport.new()
 	mirror.use_hdr_2d = true # plain light values, so the main picture does the colouring once
 	mirror.render_target_update_mode = SubViewport.UPDATE_DISABLED
@@ -212,6 +217,26 @@ func _lakes() -> void:
 		o.rotation.y = -l[4]
 		o.scale = Vector3(l[2] * 1.46, 1, l[3] * 1.46)
 		o.layers = 2 # not in its own reflection
+
+## Rings on the water, from something that lands in it. size: a drop is .1, a well hit ball about 1.
+func ring(at: Vector2, size: float) -> void:
+	if size < .3 and _rings[_next_ring].w > .3: _next_ring = (_next_ring + 1) % RINGS # a drop must not wipe out the big ring
+	_rings[_next_ring] = Vector4(at.x, at.y, 0, size)
+	_next_ring = (_next_ring + 1) % RINGS
+
+## Lets the rings spread. Now and then a fish or a fly makes one near you.
+func water(dt: float, eye: Vector3) -> void:
+	_fish -= dt
+	if _fish < 0:
+		_fish = randf_range(.5, 2.2)
+		var a := randf() * TAU
+		var p := Vector2(eye.x + cos(a) * randf_range(5, 45), eye.z + sin(a) * randf_range(5, 45))
+		if Course.is_wet(p.x, p.y): ring(p, randf_range(.12, .28))
+	for i in RINGS:
+		if _rings[i].w == 0: continue
+		_rings[i].z += dt
+		if _rings[i].z > 3 + 5 * _rings[i].w: _rings[i] = Vector4.ZERO
+	_lake.set_shader_parameter("rings", _rings)
 
 ## Takes the picture the lakes show: the same view, flipped to under the water. Only while a lake is in sight.
 func _reflect(cam: Camera3D) -> void:
