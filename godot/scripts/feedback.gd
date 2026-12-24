@@ -1,0 +1,135 @@
+class_name Feedback extends Control
+## The swing panel in the bottom right: how fast you swing, where the club head travels, and how the ball will curve.
+## It follows the swing live, then keeps the last shot until you step up again.
+
+const SIZE := Vector2(272, 268)
+const INK := Color("20281f")
+const PALE := Color("f4f1e8")
+const GOOD := Color("a9d67c")
+const WARN := Color("ff9d5c")
+const TOP_SPEED := 1.6 ## the dial's end, as a share of full speed
+const LANE := .0146 ## metres off line before a shot starts to curve
+const BEND := .038 ## metres off line where a draw becomes a hook
+
+var putt := false
+var speed := 0.0
+var at := Vector2.ZERO ## the club head: angle from the ball, and metres off line
+var trace: PackedVector2Array = []
+var struck := false
+var curve := 0.0 ## -1 hook to 1 slice
+var start := 0.0 ## degrees right of the aim
+var hit_off := 0.0
+var title := ""
+var reason := ""
+var _bold := Hud.font(600)
+var _text := Hud.font(500)
+
+func _init() -> void:
+	mouse_filter = Control.MOUSE_FILTER_IGNORE
+	custom_minimum_size = SIZE
+	size = SIZE
+	visible = false
+
+func clear() -> void:
+	speed = 0; at = Vector2.ZERO; trace.clear(); struck = false; curve = 0; start = 0; hit_off = 0; title = ""; reason = ""
+
+## Called every frame while the club is in hand.
+func follow(sw: Swing) -> void:
+	putt = sw.club.putt
+	at = Vector2(sw.a, sw.off)
+	if not struck:
+		var full := sw.ref_speed()
+		speed = sw.pk / full if full > .01 and sw.top > .03 else 0.0
+	if sw.w < -.25:
+		if trace.size() < 400: trace.append(at)
+	elif not struck: trace.clear()
+	queue_redraw()
+
+## Called when the ball is struck, with what Swing.strike returned.
+func result(sw: Swing, r: Dictionary) -> void:
+	putt = sw.club.putt
+	struck = true
+	speed = sw.rate
+	hit_off = sw.off
+	start = r.start
+	curve = 0.0 if putt else clampf(r.tilt / (48.0 if sw.club.h == "wood" else 40.0), -1, 1)
+	if putt:
+		title = "On line" if absf(start) < .5 else "Pushed right" if start > 0 else "Pulled left"
+		reason = "Club too far out" if start >= .5 else "Club pulled in" if start <= -.5 else "Straight through the ball"
+	else:
+		title = "Straight" if absf(curve) < .12 else ["Draw", "Hook", "Fade", "Slice"][(2 if curve > 0 else 0) + (0 if absf(curve) < .55 else 1)]
+		reason = "Straight through the ball"
+		# name whatever bent it most, as long as it bent it the way the ball goes
+		var most := 0.0
+		for q: Array in [[r.path_tilt, "Club too far out" if r.path_tilt > 0 else "Club pulled in"], [r.hard_tilt, "Swung too hard, face open"], [r.slope_tilt, "Curved by the slope"]]:
+			var push: float = q[0] * signf(curve)
+			if absf(curve) >= .12 and push > most: most = push; reason = q[1]
+		if absf(curve) < .12 and r.hard_tilt > 4: reason = "Swung too hard, so it starts right"
+		elif absf(curve) < .12 and absf(hit_off) > LANE: reason = "Off line, but the slope evened it out"
+	queue_redraw()
+
+func _speed_colour() -> Color:
+	if putt: return GOOD if speed >= .9 and speed <= 1.1 else PALE if speed < .9 else WARN
+	return PALE if speed < .95 else GOOD if speed <= 1.3 else WARN
+
+func _word(text: String, mid: Vector2, px: int, bold := false, colour := PALE) -> void:
+	var f := _bold if bold else _text
+	draw_string(f, mid - Vector2(f.get_string_size(text, HORIZONTAL_ALIGNMENT_LEFT, -1, px).x / 2, 0), text, HORIZONTAL_ALIGNMENT_LEFT, -1, px, colour)
+
+func _draw() -> void:
+	draw_rect(Rect2(Vector2.ZERO, SIZE), Color(INK, .72))
+	_dial(Vector2(74, 72))
+	_shape(Vector2(200, 72))
+	_strip(Rect2(14, 134, SIZE.x - 28, 78))
+	_word(reason if struck else "Target on the left", Vector2(SIZE.x / 2, SIZE.y - 13), 15)
+
+func _dial(c: Vector2) -> void:
+	const R := 48.0
+	var turn := func(v: float) -> float: return PI + PI * clampf(v / TOP_SPEED, 0, 1)
+	var lo := .9 if putt else .95
+	var hi := 1.1 if putt else 1.3
+	draw_arc(c, R, PI, TAU, 48, Color(PALE, .25), 7, true)
+	draw_arc(c, R + 7, turn.call(lo), turn.call(hi), 24, GOOD, 3, true)
+	if speed > .01: draw_arc(c, R, PI, turn.call(speed), 48, _speed_colour(), 7, true)
+	_word("%d%%" % roundi(speed * 100) if speed > .01 else "0%", c + Vector2(0, -2), 25, true)
+	_word("Swing speed", c + Vector2(0, 24), 15)
+
+## The ball's curve seen from above, flying up the panel.
+func _shape(c: Vector2) -> void:
+	var foot := c + Vector2(0, 2)
+	for i in 6: draw_line(foot - Vector2(0, i * 10), foot - Vector2(0, i * 10 + 5), Color(PALE, .35), 1.5, true)
+	draw_circle(foot, 3.5, PALE, true, -1, true)
+	if struck:
+		var p: PackedVector2Array = []
+		for i in 21:
+			var t := i / 20.0
+			var side := t * clampf(start / 4, -1, 1) * 34 if putt else t * clampf(start / 6, -1, 1) * 12 + t * t * curve * 34
+			p.append(foot + Vector2(side, -t * 54))
+		var colour := GOOD if title in ["Straight", "On line"] else WARN if title in ["Hook", "Slice"] else PALE
+		draw_polyline(p, colour, 3, true)
+		var d := (p[20] - p[18]).normalized() * 9
+		for s: float in [-2.5, 2.5]: draw_line(p[20], p[20] + d.rotated(s), colour, 3, true)
+	_word(title if struck else "Putt line" if putt else "Shot shape", c + Vector2(0, 24), 15, struck)
+
+## The club head seen from above, the same way round as your mouse: it comes in from the right and goes through to the left.
+func _strip(r: Rect2) -> void:
+	var c := r.get_center()
+	var tall := r.size.y / 2 / .075
+	var spot := func(q: Vector2) -> Vector2:
+		return c + Vector2(clampf(q.x / 1.5, -1, 1) * (r.size.x / 2 - 8), clampf(-q.y * tall, -r.size.y / 2 + 6, r.size.y / 2 - 6))
+	draw_rect(r, Color(PALE, .07))
+	draw_rect(Rect2(r.position.x, c.y - LANE * tall, r.size.x, LANE * tall * 2), Color(GOOD, .22))
+	if not putt:
+		for s: float in [-1, 1]: draw_dashed_line(Vector2(r.position.x, c.y + s * BEND * tall), Vector2(r.end.x, c.y + s * BEND * tall), Color(PALE, .3), 1, 5)
+	draw_string(_text, r.position + Vector2(0, -5), "Out: goes right" if putt else "Out: fade", HORIZONTAL_ALIGNMENT_LEFT, -1, 14, Color(PALE, .85))
+	draw_string(_text, Vector2(r.position.x, r.end.y + 16), "In: goes left" if putt else "In: draw", HORIZONTAL_ALIGNMENT_LEFT, -1, 14, Color(PALE, .85))
+	draw_circle(c, 5, PALE, true, -1, true)
+	var p: PackedVector2Array = []
+	for q in trace:
+		if absf(q.x) <= 1.5: p.append(spot.call(q))
+	if p.size() > 1: draw_polyline(p, PALE, 2.5, true)
+	if struck:
+		draw_arc(spot.call(Vector2(0, hit_off)), 9, 0, TAU, 32, GOOD if absf(hit_off) <= LANE else WARN, 2.5, true)
+	else:
+		var h: Vector2 = spot.call(at)
+		draw_rect(Rect2(h - Vector2(3, 8), Vector2(6, 16)), GOOD if absf(at.y) <= LANE else WARN)

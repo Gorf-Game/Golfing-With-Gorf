@@ -251,6 +251,8 @@ func press() -> void:
 			phase = "swing"
 			sw.reset()
 			sw.held = true
+			hud.feedback.clear()
+			hud.feedback.visible = true
 			hud.hush()
 
 func release() -> void:
@@ -268,6 +270,7 @@ func new_hole() -> void:
 	lined = {}
 	strokes = 0
 	shots.clear()
+	hud.feedback.visible = false
 	world.clear_scars()
 	ball.moving = false
 	ball.x = 0
@@ -394,6 +397,7 @@ func _impact() -> void:
 	var r := sw.strike(ball, aim, s.x, s.y, lie, randf() - .5)
 	eff = r.eff
 	note = r.note
+	hud.feedback.result(sw, r)
 	if not c.putt: _tear(c, lie)
 	if peg: ball.y += PEG
 	from = Vector2(ball.x, ball.z)
@@ -574,7 +578,9 @@ func tick(dt: float) -> void:
 	while acc >= H:
 		acc -= H
 		if phase == "swing" or phase == "wait" and sw.done: sw.step(H)
-		elif phase == "back" and sw.relax(H): phase = "aim"
+		elif phase == "back" and sw.relax(H):
+			phase = "aim"
+			hud.feedback.visible = false
 		if ball.moving: ball.step(H)
 	if phase == "aim":
 		var k := _key(KEY_RIGHT, KEY_LEFT)
@@ -670,6 +676,7 @@ func _show(dt: float) -> void:
 	contour += ((1.0 if read else 0.0) - contour) * (1 - exp(-dt * 5))
 	_flow(dt)
 	world.follow(cam, at, contour)
+	if phase in ["swing", "back"] or phase == "wait" and sw.done: hud.feedback.follow(sw)
 	Sfx.swing(sw.w if phase == "swing" else 0.0)
 	# words and the power line
 	hud.arrow_angle = atan2(ball.wind.x, -ball.wind.y) - (yaw if walking else aim)

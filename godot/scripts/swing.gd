@@ -99,7 +99,7 @@ func step(dt: float) -> void:
 		if top < .12:
 			raw = maxf(raw, 0)
 
-## Sends the ball off. Returns what happened: {eff, note, u}. mess is the random part of a bad lie, -0.5 to 0.5.
+## Sends the ball off. Returns what happened: power, a note, and in degrees where it starts and what tilts its spin (positive curves right). mess is the random part of a bad lie, -0.5 to 0.5.
 func strike(ball: Ball, aim: float, uphill: float, across: float, lie: String, mess: float) -> Dictionary:
 	# low (pulled in) draws then hooks, high (pushed out) fades then slices
 	var q := signf(off) * clampf((absf(off) - .008) / .055, 0, 1)
@@ -110,7 +110,11 @@ func strike(ball: Ball, aim: float, uphill: float, across: float, lie: String, m
 	var wild := mess * 3 if lie in ["deep", "rough"] else 0.0
 	const D := PI / 180
 	var dir := aim + (late * .8 + wild + (off * 60 if putt else q * 1.5)) * D
-	var tilt := clampf(late * 2.6 + (0.0 if putt else q * (48 if club.h == "wood" else 40) - across * .9), -55, 55) * D
+	var hard_tilt := late * 2.6
+	var path_tilt := 0.0 if putt else q * (48 if club.h == "wood" else 40)
+	var slope_tilt := 0.0 if putt else -across * .9
+	var lean := clampf(hard_tilt + (path_tilt + slope_tilt), -55, 55)
+	var tilt := lean * D
 	var sp: float = club.v * (eff if putt else pow(eff, .82)) * (1.0 if putt else Course.LIE[lie]) * (1 - (.12 if putt else .16) * u)
 	var la := 0.0 if putt else maxf(club.l * (1 - .14 * u) + uphill * .75, 3) * D
 	ball.vx = sin(dir) * cos(la) * sp
@@ -135,4 +139,4 @@ func strike(ball: Ball, aim: float, uphill: float, across: float, lie: String, m
 		else:
 			note = "Swung too hard, so the face was left open" if late > 1.5 else "Square face"
 		note = "Swing speed %d%%. %s" % [roundi(rate * 100), note]
-	return {eff = eff, u = u, note = note}
+	return {eff = eff, u = u, note = note, start = rad_to_deg(dir - aim), tilt = lean, path_tilt = path_tilt, hard_tilt = hard_tilt, slope_tilt = slope_tilt}

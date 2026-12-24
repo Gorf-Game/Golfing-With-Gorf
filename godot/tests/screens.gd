@@ -20,6 +20,15 @@ func _ready() -> void:
 	t.call(7); await snap.call("struck")
 	t.call(110); await snap.call("flight")
 	while g.phase != "roam" and g.phase != "aim": t.call(1)
+	for q: Array in [["draw", 1.5, -30], ["slice", -7, -34]]:
+		if a.size() > 1 and not q[0] in a: continue
+		get_window().size = Vector2i(1440, 810); g._scale()
+		g._timers.clear(); g.ball.moving = false; g.ball.x = 0; g.ball.z = 0; g.setup(); g.set_club(0); g.press(); t.call(80)
+		for i in 30: g.move(12, 0); t.call(1)
+		while not g.sw.done: g.move(q[2], q[1]); t.call(1)
+		t.call(40); await snap.call(q[0])
+		while g.phase != "roam" and g.phase != "aim": t.call(1)
+	get_window().size = Vector2i(960, 576); g._scale()
 	g.ball.x = 45; g.ball.z = -322; g.setup(); t.call(60); await snap.call("putt")
 	g.press(); t.call(80); await snap.call("putting")
 	g.pause(true); await snap.call("menu"); g.pause(false); g.toggle_card(); await snap.call("card")

@@ -21,6 +21,7 @@ var fade: ColorRect
 var arrow: Control
 var arrow_angle := 0.0
 var mark := Vector2(-1, -1)
+var feedback: Feedback
 var _dot: Control
 var _msg: VBoxContainer
 var _msg_t := 0.0
@@ -123,6 +124,7 @@ func _ready() -> void:
 		b.add_theme_color_override("font_outline_color", Color(INK, .45)); b.add_theme_constant_override("outline_size", 5)
 		b.pressed.connect(func() -> void: club_picked.emit(i))
 		row.add_child(b); clubs.append(b)
+	feedback = Feedback.new(); play.add_child(feedback)
 	_dot = _full(Control.new(), play)
 	_dot.mouse_filter = Control.MOUSE_FILTER_IGNORE
 	_dot.draw.connect(func() -> void:
@@ -148,7 +150,7 @@ func _start() -> void:
 	var box := PanelContainer.new()
 	var st := StyleBoxFlat.new(); st.bg_color = Color(INK, .78); st.set_content_margin_all(18); box.add_theme_stylebox_override("panel", st)
 	var how := _label(17, 500, PALE); how.autowrap_mode = TextServer.AUTOWRAP_WORD_SMART; how.custom_minimum_size.x = 600
-	how.text = "Aim with the mouse and scroll to change club. Hold the left button or Space to step up to the ball, sweep right to take the club back, then left to swing. How far back you go and how fast you swipe through set the power. Stay level to hit it straight: drift down and it draws, drift up and it fades. Walk with WASD, and press F to go straight to your ball."
+	how.text = "Aim with the mouse and scroll to change club. Hold the left button or Space to step up to the ball, sweep right to take the club back, then left to swing. How far back you go and how fast you swipe through set the power. Stay level to hit it straight: drift down and it draws, drift up and it fades. The panel in the bottom right shows your speed, path and shot shape. Walk with WASD, and press F to go straight to your ball."
 	box.add_child(how); v.add_child(box)
 	var g := Control.new(); g.custom_minimum_size.y = 10; v.add_child(g)
 	var go := _button("Tee off", true); go.size_flags_horizontal = Control.SIZE_SHRINK_BEGIN; go.pressed.connect(func() -> void: pressed.emit("go")); v.add_child(go)
@@ -214,4 +216,6 @@ func _process(dt: float) -> void:
 	_msg_t -= dt
 	if _msg_t <= 0: _msg.modulate.a = move_toward(_msg.modulate.a, 0, dt * 3)
 	arrow.queue_redraw()
+	# bottom right, lifted above the club names when the window is narrow
+	feedback.position = play.size - Feedback.SIZE - Vector2(22, 22 if play.size.x > 1300 else 100)
 	_dot.queue_redraw()
