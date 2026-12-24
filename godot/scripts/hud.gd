@@ -3,6 +3,7 @@ const INK := Color("20281f")
 const PALE := Color("f4f1e8")
 signal club_picked(i: int)
 signal pressed(what: String)
+signal join_game(code: String, host: bool)
 
 var pin: Label
 var sub: Label
@@ -33,8 +34,21 @@ var _msg: VBoxContainer
 var _msg_t := 0.0
 var _menu_b := {}
 var _start_b := {}
+var _paused: Label
 var news: Label ## about updates
 var fetch: Button
+var nick: LineEdit
+var _code: LineEdit
+var _friends: Control ## the form to host or join
+var _lobby: Control ## the players, once you are in a game
+var _lobby_text: Label
+var _lobby_code: Label
+var _lobby_go: Button
+var _lobby_who: VBoxContainer
+var _why: Label
+var _solo_row: Control
+var _group: VBoxContainer
+var _group_box: PanelContainer
 var _bold := font(600)
 
 static func font(weight: int) -> FontVariation:
@@ -95,6 +109,11 @@ func _ready() -> void:
 	play.add_child(info)
 	pin = _label(36, 600); sub = _label(17)
 	info.add_child(pin); info.add_child(sub)
+	_group = VBoxContainer.new(); _group.add_theme_constant_override("separation", 2); 
+	_group_box = PanelContainer.new(); _group_box.size_flags_horizontal = Control.SIZE_SHRINK_BEGIN; _group_box.visible = false
+	var gs := StyleBoxFlat.new(); gs.bg_color = Color(INK, .72); gs.set_content_margin_all(8); gs.content_margin_right = 12; _group_box.add_theme_stylebox_override("panel", gs)
+	var air := Control.new(); air.custom_minimum_size.y = 8; info.add_child(air)
+	info.add_child(_group_box); _group_box.add_child(_group)
 	var wr := HBoxContainer.new()
 	var wb := PanelContainer.new()
 	var ws := StyleBoxFlat.new(); ws.bg_color = Color(INK, .72); ws.set_content_margin_all(4); ws.content_margin_left = 12; wb.add_theme_stylebox_override("panel", ws)
@@ -175,6 +194,111 @@ func _start() -> void:
 	fetch = _button("Restart to update", true); fetch.pressed.connect(Update.restart); row.add_child(fetch); fetch.visible = false
 	Update.changed.connect(_news); _news()
 
+	_solo_row = row
+	_play_together(v)
+
+func _entry(hint: String, width: float, most: int) -> LineEdit:
+	var e := LineEdit.new()
+	e.placeholder_text = hint
+	e.max_length = most
+	e.custom_minimum_size.x = width
+	e.add_theme_font_override("font", font(600))
+	e.add_theme_font_size_override("font_size", 18)
+	for q: String in ["normal", "focus"]:
+		var x := StyleBoxFlat.new()
+		x.bg_color = PALE
+		x.set_content_margin_all(10)
+		if q == "focus": x.border_color = Color("c2903f"); x.set_border_width_all(2)
+		e.add_theme_stylebox_override(q, x)
+	e.add_theme_color_override("font_color", INK)
+	e.add_theme_color_override("caret_color", INK)
+	e.add_theme_color_override("font_placeholder_color", Color(INK, .55))
+	return e
+
+## Host or join a game, and the list of players once you are in one.
+func _play_together(v: VBoxContainer) -> void:
+	var gap := Control.new(); gap.custom_minimum_size.y = 6; v.add_child(gap)
+	var f := HBoxContainer.new(); f.add_theme_constant_override("separation", 12); v.add_child(f)
+	_friends = f
+	nick = _entry("Your name", 170, 14); f.add_child(nick)
+	var h := _button("Host a game", true); f.add_child(h)
+	h.pressed.connect(func() -> void: join_game.emit("", true))
+	_code = _entry("Code", 90, 4); f.add_child(_code)
+	var j := _button("Join with code", true); f.add_child(j)
+	_code.text_changed.connect(func(t: String) -> void:
+		var c := Party.tidy_code(t)
+		if c != t:
+			_code.text = c
+			_code.caret_column = c.length())
+	var go := func(_t := "") -> void:
+		if _code.text.length() == 4: join_game.emit(_code.text, false)
+		else: why("Type the four letters the host gives you.")
+	j.pressed.connect(go)
+	_code.text_submitted.connect(go)
+	_why = _label(17, 600, PALE); v.add_child(_why); _why.visible = false
+	var box := PanelContainer.new()
+	var st := StyleBoxFlat.new(); st.bg_color = Color(INK, .78); st.set_content_margin_all(18); box.add_theme_stylebox_override("panel", st)
+	box.size_flags_horizontal = Control.SIZE_SHRINK_BEGIN
+	box.custom_minimum_size.x = 600
+	v.add_child(box)
+	_lobby = box
+	var l := VBoxContainer.new(); l.add_theme_constant_override("separation", 8); box.add_child(l)
+	_lobby_code = _label(44, 700, PALE); l.add_child(_lobby_code)
+	_lobby_who = VBoxContainer.new(); l.add_child(_lobby_who)
+	_lobby_text = _label(17, 500, PALE); l.add_child(_lobby_text)
+	var row := HBoxContainer.new(); row.add_theme_constant_override("separation", 12); l.add_child(row)
+	_lobby_go = _button("Start the round"); row.add_child(_lobby_go)
+	_lobby_go.pressed.connect(func() -> void: pressed.emit("start_game"))
+	var x := _button("Leave"); row.add_child(x)
+	x.pressed.connect(func() -> void: pressed.emit("leave_game"))
+	box.visible = false
+
+func why(text: String) -> void:
+	_why.text = text
+	_why.visible = text != ""
+
+func _dot_line(col: Color, text: String, px: int) -> Control:
+	var r := HBoxContainer.new()
+	r.mouse_filter = Control.MOUSE_FILTER_IGNORE
+	var d := Control.new()
+	d.custom_minimum_size = Vector2(18, 0)
+	d.mouse_filter = Control.MOUSE_FILTER_IGNORE
+	d.draw.connect(func() -> void: d.draw_circle(Vector2(7, d.size.y / 2), 6, col, true, -1, true))
+	r.add_child(d)
+	var l := _label(px, 600, PALE)
+	l.text = text
+	r.add_child(l)
+	return r
+
+func _list(to: Control, lines: Array, px: int) -> void:
+	if to.get_meta("lines", []) == lines: return
+	to.set_meta("lines", lines)
+	for c in to.get_children(): c.free()
+	for q: Array in lines: to.add_child(_dot_line(q[0], q[1], px))
+
+## Who is where, under the distance to the pin.
+func show_group(lines: Array) -> void:
+	_group_box.visible = lines.size() > 1
+	_list(_group, lines, 15)
+	_group_box.reset_size()
+
+func lobby(p: Party) -> void:
+	var inside := p.net != null
+	_lobby.visible = inside
+	_friends.visible = not inside
+	_solo_row.visible = not inside
+	(start.get_child(0).get_child(3) as Control).visible = not inside
+	if not inside: return
+	why("")
+	var ready := p.net.up and not p.g.is_empty()
+	_lobby_code.text = "Code: " + p.code if ready else "Connecting to " + p.code if not p.host and not p.net._hosting else "Setting up the game"
+	var lines := []
+	if ready:
+		for i in p.g.pl.size(): lines.append([Other.COL[i], p.named(p.g.pl[i]) + (" (you)" if p.g.pl[i] == p.net.me else "")])
+	_list(_lobby_who, lines, 20)
+	_lobby_go.visible = ready and p.host
+	_lobby_text.text = "This can take a few seconds." if not ready else ("Give this code to your friends. They type it in and press Join with code." if p.g.pl.size() < 2 else "Start when everyone is here. People can still join later.") if p.host else "Joining the round" if p.g.st == "play" else "Waiting for the host to start"
+
 ## What the updater is doing, next to the buttons on the title screen.
 func _news() -> void:
 	fetch.visible = Update.state == "ready"
@@ -194,20 +318,24 @@ func _menu() -> void:
 	menu = p[0]
 	var v: VBoxContainer = p[1]
 	v.add_theme_constant_override("separation", 2)
-	v.add_child(_label(36, 600, PALE)); (v.get_child(0) as Label).text = "Paused"
-	for q: Array in [["resume", "Resume"], ["restart", "Restart hole"], ["fresh", "Start a new round"], ["pace", ""], ["sens", ""], ["quality", ""], ["full", "Full screen (F11)"], ["sound", ""], ["quit", "Quit to desktop"]]:
+	v.add_child(_label(36, 600, PALE)); _paused = v.get_child(0)
+	for q: Array in [["resume", "Resume"], ["restart", "Restart hole"], ["fresh", "Start a new round"], ["pace", ""], ["sens", ""], ["quality", ""], ["full", "Full screen (F11)"], ["sound", ""], ["leave_game", "Leave this game"], ["quit", "Quit to desktop"]]:
 		var b := _button(q[1]); b.alignment = HORIZONTAL_ALIGNMENT_LEFT
 		b.pressed.connect(func() -> void: pressed.emit(q[0]))
 		v.add_child(b); _menu_b[q[0]] = b
 	var keys := _label(15, 500, PALE)
-	keys.text = "\nHold click: step up and swing      Scroll, Q, E: change club\n1, 3 to 9: that club (5 again: 5 wood)      0: wedges      P: putter\nWASD, Shift: walk, run      F: go to your ball or the next tee\nE: get in or out of the buggy      B: call it over\nSpace in the buggy: hop, or hold in a turn to drift\nRight click or G: rangefinder      Tab: scorecard      N: map\nR: restart hole      M: sound"
+	keys.text = "\nHold click: step up and swing      Scroll, Q, E: change club\n1, 3 to 9: that club (5 again: 5 wood)      0: wedges      P: putter\nWASD, Shift: walk, run      F: go to your ball or the next tee\nE: get in or out of the buggy      B: call it over\nHold Space in a turn to drift the buggy\nRight click or G: rangefinder      Tab: scorecard      N: map\nR: restart hole      M: sound"
 	v.add_child(keys)
 
 func set_option(name: String, text: String) -> void:
 	_menu_b[name].text = text
 
-func open_menu(on: bool) -> void:
+func open_menu(on: bool, p: Party) -> void:
 	menu.visible = on
+	_menu_b.restart.visible = not p.on
+	_menu_b.fresh.visible = not p.on or p.host
+	_menu_b.leave_game.visible = p.on
+	_paused.text = "Game %s" % p.code if p.on else "Paused"
 	if on: _menu_b.resume.grab_focus()
 
 ## The whole course, on a sheet over the screen.

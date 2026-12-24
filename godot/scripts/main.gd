@@ -25,6 +25,8 @@ var totals: Array[int] = [] ## finished rounds
 var buggy: Buggy
 var held: Held
 var paused := false
+var party: Party
+var _solo: Array[int] = [] ## your own round, kept while you play with others
 var from := Vector2.ZERO ## where the last shot was played from
 var lined := {} ## your line, kept if you walk off and come back
 
@@ -76,6 +78,10 @@ func _ready() -> void:
 	buggy = Buggy.new(); add_child(buggy)
 	cam = Camera3D.new(); cam.near = .06; cam.far = 2500; add_child(cam)
 	held = Held.new(); add_child(held)
+	party = Party.new(); party.main = self; add_child(party)
+	party.changed.connect(func() -> void: hud.lobby(party))
+	party.began.connect(_begin)
+	party.over.connect(_left)
 	buggy.keep_off.connect(func() -> void: hud.say("", "Keep the buggy off the green", 1.5))
 	buggy.bumped.connect(func(v: float) -> void: shake = maxf(shake, v))
 	buggy.stepped_out.connect(_step_out)
@@ -86,6 +92,9 @@ func _ready() -> void:
 	_scale()
 	hud.pressed.connect(_menu)
 	hud.club_picked.connect(set_club)
+	hud.join_game.connect(func(code: String, host: bool) -> void:
+		_save()
+		party.start(hud.nick.text, code, host))
 	sw.impact.connect(_impact)
 	ball.stopped.connect(_rest)
 	ball.holed.connect(_holed)
@@ -102,9 +111,46 @@ func _ready() -> void:
 	setup()
 	phase = "menu"
 	hud.offer(hole)
+	hud.why(_goodbye)
+	_goodbye = ""
 	await get_tree().process_frame
 	await get_tree().process_frame
 	Update.started()
+
+# ---------- playing with others ----------
+static var _goodbye := "" ## shown on the title screen after you leave a game
+
+func _begin() -> void:
+	if phase == "menu": _solo = scores.duplicate()
+	pause(false)
+	hud.start.visible = false
+	hud.play.visible = true
+	buggy.paint(Other.COL[party.slot])
+	if DisplayServer.window_is_focused(): _capture(true)
+	scores.clear()
+	hole = party.g.h
+	for i in hole: scores.append(0) # holes you were not here for stay blank
+	restart()
+	later(func() -> void:
+		buggy.park(ball.x, ball.z, aim, party.slot)
+		hud.say("Play away" if hole == 0 else "The group is on the %s" % nth(hole), "Everyone plays at the same time", 3.5), .8)
+
+## Back to the title screen.
+func _left(why: String) -> void:
+	if phase == "menu":
+		hud.lobby(party)
+		hud.why(why)
+		return
+	_goodbye = why
+	_capture(false)
+	get_tree().reload_current_scene()
+
+## Someone else has played a shot: their divot, and the sound of it if they are near.
+func others_shot(x: float, z: float, dir: float, c: int, power: float) -> void:
+	var d := Course.hyp(x - eye.x, z - eye.z)
+	if d > 250: return
+	if not Ball.CLUBS[c].putt: _tear(Ball.CLUBS[c], Course.surface(x, z), x, z, dir, power)
+	Sfx.hit(2600, 1.4, clampf(.7 - d / 200, .03, .6), .06)
 
 func _scale() -> void:
 	get_window().content_scale_factor = clampf(get_window().size.y / 860.0, .8, 3)
@@ -139,12 +185,13 @@ func _load() -> void:
 	for n: Variant in c.get_value("game", "totals", []): totals.append(int(n))
 	for n: Variant in c.get_value("game", "scores", []): scores.append(int(n))
 	if scores.size() >= 18: scores.clear()
+	hud.nick.text = Party.tidy(c.get_value("game", "name", ""))
 	_options()
 
 func _save() -> void:
 	var c := ConfigFile.new()
 	c.set_value("game", "sensitivity", sens); c.set_value("game", "pace", sw.pace); c.set_value("game", "quality", quality)
-	c.set_value("game", "muted", Sfx.muted); c.set_value("game", "totals", totals); c.set_value("game", "scores", scores)
+	c.set_value("game", "muted", Sfx.muted); c.set_value("game", "totals", totals); c.set_value("game", "scores", _solo if party.on else scores); c.set_value("game", "name", hud.nick.text)
 	c.save("user://settings.cfg")
 
 func _options() -> void:
@@ -171,6 +218,9 @@ func _menu(what: String) -> void:
 			buggy.park(ball.x, ball.z, aim)
 		"fresh":
 			pause(false)
+			if party.on:
+				if party.host: party.play()
+				return
 			if phase == "menu":
 				scores.clear()
 				hole = 0
@@ -180,7 +230,7 @@ func _menu(what: String) -> void:
 		"resume": pause(false)
 		"restart":
 			pause(false)
-			restart()
+			if not party.on: restart()
 		"pace": sw.pace = (sw.pace + 1) % 3
 		"sens":
 			var all := [.5, .6, .7, .8, .9, 1.0, 1.15, 1.3, 1.5, 1.75, 2.0]
@@ -190,7 +240,13 @@ func _menu(what: String) -> void:
 		"quality": quality = (quality + 1) % 3
 		"full": _fullscreen()
 		"sound": Sfx.muted = not Sfx.muted
-		"quit": get_tree().quit()
+		"start_game": party.play()
+		"leave_game": party.leave()
+		"quit":
+			if party.net: # say goodbye first
+				party.net.quit()
+				await get_tree().create_timer(.3).timeout
+			get_tree().quit()
 	if what in ["pace", "sens", "quality", "sound"]:
 		_options()
 		_save()
@@ -209,7 +265,7 @@ func pause(on: bool) -> void:
 	scope(false)
 	if on: release()
 	paused = on
-	hud.open_menu(on)
+	hud.open_menu(on, party)
 	_capture(not on)
 
 func _notification(what: int) -> void:
@@ -262,10 +318,11 @@ func _unhandled_input(e: InputEvent) -> void:
 				KEY_0: set_club(club + 1 if club >= Ball.WEDGE and club < Ball.PUTTER - 1 else Ball.WEDGE)
 				KEY_P: set_club(Ball.PUTTER)
 				KEY_F:
-					if phase == "roam" and near_ball(): line_up()
-					elif phase in ["roam", "drive"]: walk(Callable())
+					if phase == "roam" and near_ball():
+						if may_play(): line_up()
+					elif phase in ["roam", "drive"] and may_play(): walk(Callable())
 				KEY_R:
-					if phase in ["aim", "roam", "drive"]: restart()
+					if phase in ["aim", "roam", "drive"] and not party.on: restart()
 				KEY_TAB: toggle_card()
 				KEY_M: _menu("sound")
 
@@ -296,10 +353,15 @@ func press() -> void:
 		held.card_up = false
 		return
 	match phase:
-		"done": new_round()
+		"done":
+			if not party.on: new_round()
+			elif not party.all_in(): hud.say("", "Waiting for the others to finish", 2)
+			elif party.host: party.play()
+			else: hud.say("", "Waiting for the host to start the next round", 2)
 		"roam":
 			var tee := Course.tee_here(P.x, P.z)
-			if near_ball(): line_up()
+			if near_ball():
+				if may_play(): line_up()
 			elif in_hand and tee >= 0: hud.say("This is the %s tee" % nth(tee), "You play the %s next. Follow the arrow, or press F to go there." % nth(hole), 3)
 			elif in_hand: hud.say("", "Go to the %s tee to play. Follow the arrow, or press F." % nth(hole), 2.2)
 			else: hud.say("", "Go to your ball. Follow the arrow, or press F.", 2)
@@ -310,6 +372,12 @@ func press() -> void:
 			hud.feedback.clear()
 			hud.feedback.visible = true
 			hud.hush()
+
+## In a group you wait on the tee until everyone has finished the last hole.
+func may_play() -> bool:
+	if not in_hand or party.open(hole): return true
+	hud.say("", "Waiting for %s to finish the %s" % [" and ".join(party.behind(hole)), nth(hole - 1)], 2.5)
+	return false
 
 func release() -> void:
 	if phase != "swing" or not sw.held: return
@@ -339,14 +407,15 @@ func new_hole() -> void:
 	world.clear_scars()
 	Course.pin = here().pin
 	ball.moving = false
-	ball.x = here().tx
-	ball.z = here().tz
+	var side := (party.slot - 1.5) * 1.5 if party.on else 0.0 # side by side on the tee
+	ball.x = here().tx - here().dz * side
+	ball.z = here().tz + here().dx * side
 	ball.y = Course.ground(ball.x, ball.z) + Ball.RADIUS
 	hud.map.hole = hole
 	hud.big_map.hole = hole
 	var a := randf() * TAU
 	var s := 1 + randf() * 3.5
-	set_wind(Vector2(cos(a), sin(a)) * s)
+	set_wind(party.wind(hole) if party.on else Vector2(cos(a), sin(a)) * s)
 
 func new_round() -> void:
 	scores.clear()
@@ -374,7 +443,7 @@ func walk(then: Callable) -> void:
 	later(func() -> void:
 		if then.is_valid(): then.call()
 		setup()
-		if buggy.gap(ball.x, ball.z) > 14: buggy.park(ball.x, ball.z, aim), .4)
+		if buggy.gap(ball.x, ball.z) > 14: buggy.park(ball.x, ball.z, aim, party.slot if party.on else 0), .4)
 
 func setup() -> void:
 	dirs()
@@ -483,7 +552,8 @@ func _impact() -> void:
 	in_hand = false
 	note = r.note
 	hud.feedback.result(sw, r)
-	if not c.putt: _tear(c, lie)
+	if not c.putt: _tear(c, lie, ball.x, ball.z, aim, eff)
+	party.struck(ball.x, ball.z, aim, club, eff)
 	if peg: ball.y += PEG
 	from = Vector2(ball.x, ball.z)
 	ball.dry = from
@@ -507,20 +577,21 @@ func _impact() -> void:
 		Sfx.hit(320, .7, .3 if lie == "rough" else .6, .13)
 		shake = maxf(shake, eff * (1.1 if lie == "rough" else 1.6))
 
-func _tear(c: Dictionary, lie: String) -> void:
-	var at := Vector3(ball.x, Course.ground(ball.x, ball.z), ball.z)
+func _tear(c: Dictionary, lie: String, x: float, z: float, dir: float, power: float) -> void:
+	var at := Vector3(x, Course.ground(x, z), z)
+	var f := Vector3(sin(dir), 0, -cos(dir))
 	if lie == "sand":
-		world.scar(at.x - F.x * .06, at.z - F.z * .06, aim, -(.26 + .16 * eff))
-		fx.burst("sand", 210, at, aim, 3.6 + 3.4 * eff, 3.4 + 2.6 * eff, .0085)
+		world.scar(at.x - f.x * .06, at.z - f.z * .06, dir, -(.26 + .16 * power))
+		fx.burst("sand", 210, at, dir, 3.6 + 3.4 * power, 3.4 + 2.6 * power, .0085)
 	elif c.h == "wood":
 		if Course.d_tee(at.x, at.z) < 0: return
-		world.scar(at.x, at.z, aim, .10)
-		fx.burst("grass", 26, at, aim, 2.6, 1.8, .004)
+		world.scar(at.x, at.z, dir, .10)
+		fx.burst("grass", 26, at, dir, 2.6, 1.8, .004)
 	else: # a good iron strikes the ball first, so the turf goes from just in front of it
-		world.scar(at.x + F.x * .012, at.z + F.z * .012, aim, (.12 + .12 * eff) * (.8 if lie == "deep" else 1.0))
-		fx.burst("soil", int(46 * eff + 10), at + F * .08, aim, 2.2 + 3.2 * eff, 1.8 + 1.8 * eff, .0068)
-		if lie in ["rough", "deep"]: fx.burst("grass", 60 if lie == "rough" else 130, at, aim, 2.2 + 3 * eff, 2.4 + 2 * eff, .0062)
-		fx.burst("grass", 34, at + F * .08, aim, 1.8 + 2.8 * eff, 1.8 + 1.6 * eff, .0042)
+		world.scar(at.x + f.x * .012, at.z + f.z * .012, dir, (.12 + .12 * power) * (.8 if lie == "deep" else 1.0))
+		fx.burst("soil", int(46 * power + 10), at + f * .08, dir, 2.2 + 3.2 * power, 1.8 + 1.8 * power, .0068)
+		if lie in ["rough", "deep"]: fx.burst("grass", 60 if lie == "rough" else 130, at, dir, 2.2 + 3 * power, 2.4 + 2 * power, .0062)
+		fx.burst("grass", 34, at + f * .08, dir, 1.8 + 2.8 * power, 1.8 + 1.6 * power, .0042)
 
 func _log(to: String) -> void:
 	if shots: shots[-1].merge({d = Course.hyp(ball.x - from.x, ball.z - from.y), to = to}, true)
@@ -571,7 +642,8 @@ func _holed() -> void:
 	phase = "wait"
 	_log("In the hole")
 	scores.append(strokes)
-	if scores.size() == 18:
+	party.finished_hole()
+	if scores.size() == 18 and not 0 in scores:
 		totals.append(total())
 		if totals.size() > 200: totals = totals.slice(-200)
 	_save()
@@ -588,13 +660,13 @@ func _finish() -> void:
 	var over: int = strokes - here().par
 	var n : String = "Hole in one" if strokes == 1 else {-3: "Albatross", -2: "Eagle", -1: "Birdie", 0: "Par", 1: "Bogey", 2: "Double bogey"}.get(over, "%d over par" % over)
 	var par := 0
-	for i in scores.size(): par += Course.holes[i].par
+	for i in scores.size(): par += Course.holes[i].par if scores[i] else 0
 	var so := "level par" if total() == par else "%d %s par" % [absi(total() - par), "over" if total() > par else "under"]
 	if scores.size() >= 18:
 		phase = "done"
 		hud.pin.text = "Round finished"
 		hud.sub.text = "%d strokes, %s" % [total(), so]
-		hud.say(n, "Round finished in %d, %s. Click to play again." % [total(), so], 0)
+		hud.say(n, "Round finished in %d, %s. %s" % [total(), so, "Click to play again." if not party.on else "Click for the next round once everyone is in." if party.host else "The host starts the next round."], 0)
 		show_card(true)
 		return
 	hole += 1
@@ -626,7 +698,7 @@ func show_card(on: bool) -> void:
 
 ## Whose scores go on the card.
 func _rows() -> Array:
-	return [{n = "You", s = scores, now = strokes}]
+	return party.rows() if party.on else [{n = "You", s = scores, now = strokes}]
 
 # ---------- rangefinder ----------
 func scope(on: bool) -> void:
@@ -716,6 +788,7 @@ func line_up() -> void:
 	look_from = was
 
 func _key(a: Key, b: Key) -> float:
+	if paused: return 0.0
 	return float(Input.is_physical_key_pressed(a)) - float(Input.is_physical_key_pressed(b))
 
 func _stroll(dt: float) -> void:
@@ -770,7 +843,7 @@ func _where() -> void:
 	if in_hand:
 		var on := Course.tee_here(P.x, P.z)
 		hud.pin.text = "%s tee" % nth(hole)
-		hud.sub.text = "Par %d, %d yd. " % [here().par, Course.yards(hole)] + ("Click to tee off" if near_ball() else "This is the %s tee. You play the %s next" % [nth(on), nth(hole)] if on >= 0 else Course.dist_text(Course.hyp(P.x - here().tx, P.z - here().tz)) + " away")
+		hud.sub.text = "Par %d, %d yd. " % [here().par, Course.yards(hole)] + (("Click to tee off" if party.open(hole) else "Waiting for %s" % " and ".join(party.behind(hole))) if near_ball() else "This is the %s tee. You play the %s next" % [nth(on), nth(hole)] if on >= 0 else Course.dist_text(Course.hyp(P.x - here().tx, P.z - here().tz)) + " away")
 	else:
 		hud.pin.text = Course.dist_text(Course.hyp(P.x - Course.pin.x, P.z - Course.pin.y)) + " to the pin"
 		hud.sub.text = "Hole %d. " % (hole + 1) + ("At your ball" if near_ball() else "Ball %s away" % Course.dist_text(Vector2(P.x - ball.x, P.z - ball.z).length()))
@@ -801,11 +874,10 @@ func call_buggy() -> void:
 		hud.say("", "The buggy is right beside you", 1.4)
 		return
 	buggy.park(P.x, P.z, yaw)
-	Sfx.tone(520, 660, .1, .09)
 
 func _drive(dt: float) -> void:
 	var was := buggy.yaw
-	buggy.drive(dt, clampf(_key(KEY_W, KEY_S) + _key(KEY_UP, KEY_DOWN), -1, 1), clampf(_key(KEY_D, KEY_A) + _key(KEY_RIGHT, KEY_LEFT), -1, 1), Input.is_physical_key_pressed(KEY_SPACE))
+	buggy.drive(dt, clampf(_key(KEY_W, KEY_S) + _key(KEY_UP, KEY_DOWN), -1, 1), clampf(_key(KEY_D, KEY_A) + _key(KEY_RIGHT, KEY_LEFT), -1, 1), not paused and Input.is_physical_key_pressed(KEY_SPACE))
 	if phase != "drive": return
 	yaw += buggy.yaw - was
 	# the view settles towards where you are heading once you stop looking around
@@ -829,7 +901,7 @@ func _process(delta: float) -> void:
 			_options()
 			_save()
 			hud.say("", "Graphics lowered to keep the game smooth. You can change this in the Esc menu.", 4)
-	if not paused: tick(minf(delta, .05))
+	if not paused or party.on: tick(minf(delta, .05)) # a game with others goes on behind the menu
 
 func tick(dt: float) -> void:
 	time += dt
@@ -990,9 +1062,12 @@ func _show(dt: float) -> void:
 		hud.track.modulate.a = 1.0 if b.drift else 0.0
 		hud.set_fill(b.charge / Buggy.BOOST[1])
 		hud.gauge.text = ("Let go for a big boost" if b.charge > Buggy.BOOST[1] else "Let go to boost" if b.charge > Buggy.BOOST[0] else "Drifting") if b.drift else "WASD to drive, E to get out" if absf(b.v) < .5 else "%d mph" % roundi(absf(b.v) * 2.237)
-	elif walking: hud.gauge.text = ("Click to tee off" if in_hand else "Click to line up") if near_ball() else "E to drive" if buggy.gap(P.x, P.z) < 4 else "F to go to %s, B for the buggy" % ("the tee" if in_hand else "your ball")
+	elif walking: hud.gauge.text = (("Click to tee off" if party.open(hole) else "Waiting for the others") if in_hand else "Click to line up") if near_ball() else "E to drive" if buggy.gap(P.x, P.z) < 4 else "F to go to %s, B for the buggy" % ("the tee" if in_hand else "your ball")
 	elif swinging: hud.gauge.text = "About " + Course.dist_text(metres(top)) if top > .03 else "Take the club back"
 	elif phase == "aim": hud.gauge.text = "Drops run downhill" if putt else "Full swing %s carry" % Course.dist_text(metres(sw.max_back()))
+	if held.card_up and party.on and fmod(time, 1) < dt: # the others play on while you read it
+		held.card.players = _rows()
+		held.refresh()
 	hud.fade.modulate.a = move_toward(hud.fade.modulate.a, 1.0 if phase == "fading" else 0.0, dt / .36)
 
 func _draw_trail() -> void:

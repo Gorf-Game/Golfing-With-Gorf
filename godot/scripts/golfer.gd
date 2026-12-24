@@ -81,6 +81,10 @@ func sit(b: Buggy, steering: bool) -> void:
 		hands[i].global_transform = b.wheel.global_transform.orthonormalized() * Transform3D(Basis.IDENTITY, Vector3(e * .165, .02, .012))
 		between(arms[i], b.transform * Vector3(-.27 + e * .27, 1.0, .62), hands[i].global_position)
 
+## How far the face has turned open (or shut, after the ball) with the club this far round.
+static func open(a: float, putt: bool) -> float:
+	return -1.8 * sin(clampf(a * 1.35, -PI / 2, PI / 2)) * (.04 if putt else 1.0)
+
 func _body(at: Vector3, lean: Vector3) -> void:
 	ghosts[0].position = at + Vector3(0, 1.12, 0)
 	ghosts[1].position = at + Vector3(0, .5, 0)
@@ -126,9 +130,9 @@ func pose(club: int, sw: Swing, org: Vector3, eye: Vector3, F: Vector3, R: Vecto
 	var held := Basis(x, up, x.cross(up))
 	var flat := Basis(R, Vector3.UP, -F)
 	# the forearms turn as the club goes back, so the toe points up at waist height, square at the ball, and turns over after it
-	var roll := -1.5 * sin(clampf(sw.a, -1.6, 1.6) * .98) * (.06 if putt else 1.0)
+	var roll := Golfer.open(sw.a, putt)
 	held = Basis(up, roll) * held
 	hands[0].basis = Basis(up, roll * .8) * hands[0].basis
 	hands[1].basis = Basis(up, roll * .8) * hands[1].basis
-	heads[club].transform = Transform3D(held.slerp(flat, clampf(1 - absf(sw.a) * 5, 0, 1)), tip)
+	heads[club].transform = Transform3D(held.slerp(flat, clampf(1 - absf(sw.a) * 7, 0, 1)), tip)
 	_body(Vector3(eye.x - R.x * .12, org.y, eye.z - R.z * .12), R * .12)

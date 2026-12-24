@@ -22,8 +22,6 @@ var idle := 0.0
 var drift := 0.0
 var charge := 0.0
 var boost := 0.0
-var climb := 0.0
-var hopped := false
 var stopping := false ## braking so you can step out
 var snap := true
 var lean := Vector3.UP
@@ -86,13 +84,7 @@ func drive(dt: float, th: float, st: float, space: bool) -> void:
 			stopping = false
 			stepped_out.emit()
 			return
-	# Space: a hop, and a drift if you are steering
-	if space and not hopped and not air:
-		vy = 2.9
-		air = true
-		hopped = true
-		Sfx.hit(300, 1, .18, .07)
-	if not space: hopped = false
+	# hold Space in a turn to drift
 	if space and drift == 0 and absf(st) > .3 and v > 6: drift = signf(st)
 	if drift:
 		if v < 4.5:
@@ -102,15 +94,11 @@ func drive(dt: float, th: float, st: float, space: bool) -> void:
 			var lv := 2 if charge > BOOST[1] else 1 if charge > BOOST[0] else 0
 			if lv:
 				boost = 1.5 if lv == 2 else .75
-				Sfx.tone(220, 980 if lv == 2 else 620, .16, .35)
 				Sfx.hit(1300, .6, .3, .4)
 			drift = 0
 			charge = 0
 		elif not air:
-			var g := charge
 			charge += dt * (.75 + .45 * maxf(0, st * drift))
-			for q: float in BOOST:
-				if g < q and charge >= q: Sfx.tone(880 if q > 1 else 620, 1180 if q > 1 else 760, .12, .12)
 	boost = maxf(0, boost - dt)
 	var top: float = TOP.get(sf, 9.0) + (6.5 if boost else 0.0)
 	if not air:
@@ -190,15 +178,6 @@ func pose(dt: float, driving: bool) -> void:
 			y = gy
 			air = false
 			vy = up
-			# humps: climb one at speed and the crest throws you
-			if up > climb: climb = up
-			elif climb > .5 and up < climb * .5 and v > 8:
-				vy = minf(climb * 2.2 + 1.4, 7)
-				y += .08
-				air = true
-				climb = 0
-				Sfx.tone(300, 520, .05, .18)
-			else: climb *= exp(-dt * 1.2)
 	else:
 		y += (gy - y) * s
 		vy = 0
