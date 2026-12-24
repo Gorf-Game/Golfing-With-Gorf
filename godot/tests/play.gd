@@ -1,5 +1,5 @@
 extends Node
-## Plays rounds by itself through the real controls, and checks nothing gets stuck. godot --headless tests/play.tscn
+## Plays all eighteen holes by itself through the real controls, tries the wrong tee, and checks nothing gets stuck. godot --headless tests/play.tscn
 var g: Node3D
 var seen := {}
 func t(n: int) -> void:
@@ -15,30 +15,45 @@ func shot(share: float, dy := 0.0) -> void:
 		if g.sw.done: break
 		g.move(-g.sw.ref_speed() * 1.02 / 60 / (.0036 if g.sw.club.putt else .0098), dy); t(1)
 	key(KEY_SPACE, false)
+func wait_for(list: Array) -> bool:
+	for w in 5000:
+		if g.phase in list: return true
+		t(1)
+	print("STUCK in ", g.phase, " on hole ", g.hole + 1); bad += 1
+	return false
+var bad := 0
+func fail(ok: bool, what: String) -> void:
+	if not ok: bad += 1; print("FAIL ", what)
+
 func _ready() -> void:
-	seed(5); g = load("res://main.tscn").instantiate(); add_child(g); g.set_process(false); g._menu("go")
-	var scores := []; var bad := 0
-	for r in 6:
+	seed(5); g = load("res://main.tscn").instantiate(); add_child(g); g.set_process(false); g.scores.clear(); g.hole = 0; g.new_hole(); g._menu("go")
+	var lies := {}; var wrong := 0
+	var most := 18 if not OS.get_cmdline_user_args() else int(OS.get_cmdline_user_args()[0])
+	while g.scores.size() < most and bad < 5:
+		var hole: int = g.hole; var h: Dictionary = Course.holes[hole]
+		fail(g.in_hand and g.strokes == 0, "hole %d starts clean" % (hole + 1))
+		if g.phase == "roam": # stand on every other tee: none of them may let you play
+			for i in 18:
+				g.P = Vector3(Course.holes[i].tx, 0, Course.holes[i].tz); g.vel = Vector2.ZERO; key(KEY_SPACE); key(KEY_SPACE, false)
+				if i != hole: fail(g.phase == "roam" and g.strokes == 0, "tee %d let you play hole %d" % [i + 1, hole + 1]); wrong += 1
+				else: fail(g.phase == "aim", "tee %d is open" % (i + 1)); g.roam(false)
+			g.line_up()
+			fail(absf(g.ball.x - h.tx) < .01 and absf(g.ball.z - h.tz) < .01, "ball on tee %d" % (hole + 1))
 		for n in 40:
-			var w := 0
-			while not g.phase in ["aim", "roam", "done"] and w < 4000: t(1); w += 1
-			if w >= 4000: print("STUCK in ", g.phase); bad += 1; break
-			if g.phase == "done": break
-			if g.phase == "roam":
-				t(10); key(KEY_F); t(60); continue
-			var d: float = g.ball.to_pin()
-			g.aim = atan2(48 - g.ball.x, -(-333 - g.ball.z)) if d < 215 else g.aim
+			if not wait_for(["aim", "roam", "done"]) or g.hole != hole or g.phase == "done": break
+			if g.phase == "roam": t(10); key(KEY_F); t(60); continue
+			var d: float = g.ball.to_pin(); var lie := Course.surface(g.ball.x, g.ball.z); lies[lie] = lies.get(lie, 0) + 1
+			if d < 215: g.aim = atan2(Course.pin.x - g.ball.x, -(Course.pin.y - g.ball.z))
 			g.dirs(); var full: float = g.metres(g.sw.max_back())
-			var share := clampf(d * 1.12 / full if g.sw.club.putt else pow(clampf(d * .95 / full, 0, 1), 1 / .78), .1, 1)
-			shot(share, 8.0 if r == 2 and n == 0 else 0.0)
-		scores.append(g.strokes)
-		if g.phase == "done": key(KEY_TAB); key(KEY_TAB); key(KEY_SPACE); key(KEY_SPACE, false); t(60)
-	# cancelling a swing, walking into the lake and a tree, restarting while the ball flies, and the menu
-	g.restart(); t(60); key(KEY_SPACE); t(70); g.move(60, 0); t(5); key(KEY_SPACE, false); t(120)
-	if g.phase != "aim" or g.strokes != 0: print("cancel failed ", g.phase); bad += 1
-	g.roam(false); g.P = Vector3(66, 0, -205 + 70); g.yaw = 0; Input.parse_input_event(InputEventKey.new())
-	shot(1); t(30); g.pause(true); if not g.paused: bad += 1
-	g._menu("restart"); t(60)
-	if g.phase != "aim" or g.strokes != 0 or g.ball.moving: print("restart failed ", g.phase, g.strokes); bad += 1
-	print("scores ", scores, " phases seen ", seen.keys(), " penalties ok; problems: ", bad)
-	get_tree().quit(bad)
+			shot(clampf(d * 1.12 / full if g.sw.club.putt else pow(clampf(d * .95 / full, 0, 1), 1 / .78), .1, 1))
+		if g.scores.size() <= hole and not g.phase == "done": print("gave up on hole ", hole + 1, " at ", g.ball.pos()); bad += 1; break
+	print("scores ", g.scores, " total ", g.total(), "; shots from ", lies, "; wrong tees refused ", wrong)
+	if most == 18:
+		fail(g.phase == "done" and g.held.card_up, "round ends with the card up"); key(KEY_SPACE); key(KEY_SPACE, false); t(60)
+		fail(g.hole == 0 and g.scores.is_empty() and g.phase == "aim", "a click starts a new round")
+	# cancelling a swing, restarting while the ball flies, and the menu
+	g.hole = 0; g.restart(); t(60); key(KEY_SPACE); t(70); g.move(60, 0); t(5); key(KEY_SPACE, false); t(120)
+	fail(g.phase == "aim" and g.strokes == 0, "cancel a swing")
+	shot(1); t(30); g.pause(true); fail(g.paused, "pause"); g._menu("restart"); t(60)
+	fail(g.phase == "aim" and g.strokes == 0 and not g.ball.moving, "restart")
+	print("phases seen ", seen.keys(), " problems: ", bad); get_tree().quit(bad)

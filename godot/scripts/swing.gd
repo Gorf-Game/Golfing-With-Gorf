@@ -22,6 +22,7 @@ var reach := 0.0 ## how far out from the ball line the mouse asks the head to be
 var off := 0.0 ## where the heavy head really is
 var ov := 0.0
 var pk := 0.0 ## fastest hand speed of the downswing
+var drag := 1.0 ## how much of its speed the club keeps through the ground
 var rate := 0.0 ## that speed as a share of full power
 
 func reset() -> void:
@@ -71,6 +72,8 @@ func step(dt: float) -> void:
 	if not done and held:
 		pk = 0.0 if hv > .4 else maxf(pk, -hv)
 	var limit: float
+	if done and drag < 1: # digging through sand or long grass
+		w *= exp(-dt * 9 * (1 - drag))
 	if hand < a:
 		limit = pull() * (1.0 if club.putt else clampf(.65 + .55 * pk / ref_speed(), .8, 1.5))
 	else:
@@ -93,6 +96,8 @@ func step(dt: float) -> void:
 		rate = pk / ref_speed()
 		done = true
 		impact.emit()
+		w *= drag
+		hv *= drag
 	elif a < 0:
 		a = 0
 		w = 0
@@ -107,20 +112,29 @@ func strike(ball: Ball, aim: float, uphill: float, across: float, lie: String, m
 	var putt: bool = club.putt
 	var eff := pred(top) / pred(max_back()) * clampf(pow(rate, .8), .22, 1.3 if putt else 1.08)
 	var late := 0.0 if putt else clampf((rate - 1.3) * 10, 0, 6) # past 130% the hands outrun the club and the face stays open
-	var wild := mess * 3 if lie in ["deep", "rough"] else 0.0
+	# grass and sand: some power goes, how much is never certain, and long grass grabs the club and turns the face shut
+	var bad: float = {"rough": 1.0, "deep": 2.0, "sand": 1.3}.get(lie, 0.0) if not putt else 0.0
+	var luck := mess + .5
+	var wild := mess * 4.5 * bad
+	var grab := 0.0 if lie == "sand" else -bad * (.4 + luck) * (4.0 + 5.0 * clampf((31 - float(club.l)) / 18.5, 0, 1))
+	var lost := 1 - bad * .11 * (1 - luck)
+	if lie == "sand": lost *= clampf(.35 + .75 * eff, 0, 1) # a timid swing leaves it in the bunker
 	const D := PI / 180
 	var dir := aim + (late * .8 + wild + (off * 60 if putt else q * 1.5)) * D
 	var hard_tilt := late * 2.6
 	var path_tilt := 0.0 if putt else q * (48 if club.h == "wood" else 40)
 	var slope_tilt := 0.0 if putt else -across * .9
-	var lean := clampf(hard_tilt + (path_tilt + slope_tilt), -55, 55)
+	var lean := clampf(hard_tilt + (path_tilt + slope_tilt) + grab, -55, 55)
 	var tilt := lean * D
-	var sp: float = club.v * (eff if putt else pow(eff, .82)) * (1.0 if putt else Course.LIE[lie]) * (1 - (.12 if putt else .16) * u)
-	var la := 0.0 if putt else maxf(club.l * (1 - .14 * u) + uphill * .75, 3) * D
+	var sp: float = club.v * (eff if putt else pow(eff, .82)) * (1.0 if putt else pow(Course.share(lie, club.l) * lost, .6)) * (1 - (.12 if putt else .16) * u)
+	var loft: float = club.l * (1 - .14 * u)
+	if lie == "deep": loft *= .88 # it comes out low and hot
+	elif lie == "sand": loft += 5 if club.l >= 30 else -2 # a wedge splashes it up on a cushion of sand
+	var la := 0.0 if putt else maxf(loft + uphill * .75, 3) * D
 	ball.vx = sin(dir) * cos(la) * sp
 	ball.vy = sin(la) * sp
 	ball.vz = -cos(dir) * cos(la) * sp
-	var s: float = club.s * PI / 30 * (.65 if lie == "rough" else .45 if lie == "deep" else 1.0) * sqrt(eff)
+	var s: float = club.s * PI / 30 * (.65 if lie == "rough" else .4 if lie == "deep" else .8 if lie == "sand" else 1.0) * sqrt(eff)
 	ball.wx = cos(dir) * cos(tilt) * s
 	ball.wy = -sin(tilt) * s
 	ball.wz = sin(dir) * cos(tilt) * s
@@ -138,5 +152,8 @@ func strike(ball: Ball, aim: float, uphill: float, across: float, lie: String, m
 			note = shape + (", swung too hard" if late > 1.5 else ", the club was too far out" if q > 0 else ", you pulled the club in")
 		else:
 			note = "Swung too hard, so the face was left open" if late > 1.5 else "Square face"
+		if bad > 0:
+			var gone := roundi((1 - Course.share(lie, club.l) * lost) * 100)
+			note = {"rough": "The rough took %d%%", "deep": "The long grass grabbed the club and took %d%%", "sand": "The sand took %d%%"}[lie] % gone + ("" if note == "Square face" else ". " + note)
 		note = "Swing speed %d%%. %s" % [roundi(rate * 100), note]
-	return {eff = eff, u = u, note = note, start = rad_to_deg(dir - aim), tilt = lean, path_tilt = path_tilt, hard_tilt = hard_tilt, slope_tilt = slope_tilt}
+	return {eff = eff, u = u, note = note, start = rad_to_deg(dir - aim), tilt = lean, path_tilt = path_tilt, hard_tilt = hard_tilt, slope_tilt = slope_tilt, lie_tilt = grab}

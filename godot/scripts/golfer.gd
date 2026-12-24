@@ -61,6 +61,7 @@ func show_club(i: int) -> void:
 
 func holding(on: bool) -> void:
 	for o: Node3D in arms + hands + [shaft, grip]: o.visible = on
+	for g in ghosts: g.visible = true
 	if not on:
 		for h in heads: h.visible = false
 
@@ -68,6 +69,17 @@ func holding(on: bool) -> void:
 func stand(x: float, z: float, yaw: float) -> void:
 	holding(false)
 	_body(Vector3(x - sin(yaw) * .12, Course.ground(x, z), z + cos(yaw) * .12), Vector3.ZERO)
+
+## At the wheel: hands on it, arms back to your shoulders.
+func sit(b: Buggy, steering: bool) -> void:
+	holding(false)
+	for g in ghosts: g.visible = false
+	for i in 2:
+		var e := -1.0 if i == 0 else 1.0
+		hands[i].visible = steering
+		arms[i].visible = steering
+		hands[i].global_transform = b.wheel.global_transform.orthonormalized() * Transform3D(Basis.IDENTITY, Vector3(e * .165, .02, .012))
+		between(arms[i], b.transform * Vector3(-.27 + e * .27, 1.0, .62), hands[i].global_position)
 
 func _body(at: Vector3, lean: Vector3) -> void:
 	ghosts[0].position = at + Vector3(0, 1.12, 0)
@@ -113,5 +125,10 @@ func pose(club: int, sw: Swing, org: Vector3, eye: Vector3, F: Vector3, R: Vecto
 	var x := (R - up * R.dot(up)).normalized()
 	var held := Basis(x, up, x.cross(up))
 	var flat := Basis(R, Vector3.UP, -F)
-	heads[club].transform = Transform3D(held.slerp(flat, clampf(1 - absf(sw.a) * 2, 0, 1)), tip)
+	# the forearms turn as the club goes back, so the toe points up at waist height, square at the ball, and turns over after it
+	var roll := -1.5 * sin(clampf(sw.a, -1.6, 1.6) * .98) * (.06 if putt else 1.0)
+	held = Basis(up, roll) * held
+	hands[0].basis = Basis(up, roll * .8) * hands[0].basis
+	hands[1].basis = Basis(up, roll * .8) * hands[1].basis
+	heads[club].transform = Transform3D(held.slerp(flat, clampf(1 - absf(sw.a) * 5, 0, 1)), tip)
 	_body(Vector3(eye.x - R.x * .12, org.y, eye.z - R.z * .12), R * .12)

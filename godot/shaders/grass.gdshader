@@ -1,8 +1,7 @@
 shader_type spatial;
 render_mode cull_disabled, diffuse_lambert, specular_disabled;
-// Blades live on patches that wrap round the camera. The map holds ground height, and distance to short grass, green and sand.
+// Blades live on patches that wrap round the camera. 
 #include "course.gdshaderinc"
-uniform sampler2D map : filter_nearest, repeat_disable;
 uniform vec2 mid;
 uniform vec2 wind;
 uniform vec3 ball;
@@ -14,12 +13,16 @@ varying vec3 gc;
 varying float sd;
 varying vec3 vn;
 
+vec4 spot(ivec2 i) { // height, and distance to short grass, green, and bare ground
+	vec4 d = texelFetch(field, i, 0);
+	return vec4(texelFetch(heights, i, 0).r, d.r, d.g, min(d.b, d.a));
+}
 vec4 course(vec2 w, out vec2 sl) {
-	vec2 u = clamp((w - vec2(-230.0, -480.0)) / 1.5, vec2(0.0), vec2(339.0, 365.0));
+	vec2 u = clamp((w - CORNER) / CELL, vec2(0.0), CELLS - 1.0);
 	ivec2 i = ivec2(floor(u));
 	vec2 f = fract(u);
-	vec4 p = texelFetch(map, i, 0), q = texelFetch(map, i + ivec2(1, 0), 0), r = texelFetch(map, i + ivec2(0, 1), 0), s = texelFetch(map, i + ivec2(1, 1), 0);
-	sl = vec2(mix(q.x - p.x, s.x - r.x, f.y), mix(r.x - p.x, s.x - q.x, f.x)) / 1.5;
+	vec4 p = spot(i), q = spot(i + ivec2(1, 0)), r = spot(i + ivec2(0, 1)), s = spot(i + ivec2(1, 1));
+	sl = vec2(mix(q.x - p.x, s.x - r.x, f.y), mix(r.x - p.x, s.x - q.x, f.x)) / CELL;
 	return f.x + f.y < 1.0 ? p + (q - p) * f.x + (r - p) * f.y : s + (r - s) * (1.0 - f.x) + (q - s) * (1.0 - f.y);
 }
 void vertex() {
@@ -28,7 +31,7 @@ void vertex() {
 	float ca = cos(ins.z * 6.28), sa = sin(ins.z * 6.28);
 	vec2 root = b + mat2(vec2(ca, sa), vec2(-sa, ca)) * bl.xy;
 	vec4 m = course(root, sl);
-	float sht = m.y + (ns(root * 2.6) - 0.5) * 0.5;
+	float sht = m.y + (ns(root * 2.6) - 0.5) * 0.2;
 	float dp = smoothstep(9.0, 17.0, m.y + (ns(root * 0.4) - 0.5) * 7.0), cl = ns(root * 0.9);
 	float ed = 1.0 - smoothstep(0.36, 0.5, max(abs(b.x - mid.x), abs(b.y - mid.y)) / size);
 	float hgt = sht < 0.0 ? 0.020 : mix(mix(0.055, 0.10, cl) * smoothstep(-0.1, 0.7, sht) + 0.012, mix(0.20, 0.52, cl * cl + 0.25 * ins.w), dp);

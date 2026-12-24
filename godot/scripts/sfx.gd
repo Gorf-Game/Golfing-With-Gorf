@@ -4,6 +4,8 @@ const RATE := 32000
 var _noise := PackedFloat32Array()
 var _cache := {}
 var _whoosh: AudioStreamPlayer
+var _motor: AudioStreamPlayer
+var _tyres: AudioStreamPlayer
 var _bird := 3.0
 var muted := false:
 	set(v):
@@ -19,6 +21,17 @@ func _ready() -> void:
 		_noise[i] = r.randf_range(-1, 1)
 	_loop(260, .3, true, .16)
 	_whoosh = _loop(420, .9, false, 0.0)
+	_tyres = _loop(420, .4, true, 0.0)
+	var hum := PackedFloat32Array()
+	hum.resize(RATE) # whole waves, so it loops without a click
+	for i in RATE:
+		var t := fposmod(i * 100.0 / RATE, 1)
+		hum[i] = absf(t * 4 - 2) - 1
+	_motor = AudioStreamPlayer.new()
+	_motor.stream = _wav(hum, true)
+	_motor.volume_linear = 0
+	add_child(_motor)
+	_motor.play()
 	# the ones used in a swing are made now, so the first shot does not stutter
 	for q: Array in [[3200, 1.3, .05], [950, 2.0, .09], [420, 1.0, .09], [260, 1.0, .09]]:
 		_burst(q[0], q[1], q[2])
@@ -113,10 +126,21 @@ func strike(p: float) -> void:
 	hit(950, 2.0, .8 * p + .08, .09)
 	tone(170, 70, .45 * p, .13)
 
+## Leaves the player alone when nothing has changed: every change costs the sound system some work.
+func _tune(p: AudioStreamPlayer, what: StringName, v: float) -> void:
+	if absf(p.get(what) - v) > .0004: p.set(what, v)
+
 func swing(speed: float) -> void:
 	var s := clampf(speed / 17, 0, 1)
-	_whoosh.volume_linear = s * s * .55
-	_whoosh.pitch_scale = .55 + s * 1.9
+	_tune(_whoosh, &"volume_linear", s * s * .55)
+	_tune(_whoosh, &"pitch_scale", .55 + s * 1.9)
+
+## The buggy's motor and tyres.
+func motor(v: float, boost: bool, air: bool, drift: bool) -> void:
+	_tune(_motor, &"pitch_scale", (70 + v * 21 + (90 if boost else 0) + (60 if air else 0)) / 100)
+	_tune(_motor, &"volume_linear", .012 + minf(v, 15) * .0022 if v > .1 else 0.0)
+	_tune(_tyres, &"volume_linear", 0.0 if air else minf(v, 15) * .016 * (2.2 if drift else 1.0))
+	_tune(_tyres, &"pitch_scale", clampf(((900 if drift else 220) + v * 45) / 700, .3, 3))
 
 func _process(dt: float) -> void:
 	_bird -= dt

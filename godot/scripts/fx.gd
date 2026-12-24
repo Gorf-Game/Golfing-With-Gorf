@@ -14,7 +14,7 @@ func _ready() -> void:
 	multimesh.use_colors = true
 	multimesh.mesh = s
 	multimesh.instance_count = N
-	custom_aabb = AABB(Vector3(-400, -50, -600), Vector3(800, 200, 800))
+	custom_aabb = AABB(Vector3(-700, -50, -700), Vector3(1400, 200, 1400))
 	var m := World.plain(Color.WHITE)
 	m.vertex_color_use_as_albedo = true
 	m.vertex_color_is_srgb = true

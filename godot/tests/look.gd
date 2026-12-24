@@ -1,7 +1,8 @@
 extends Node3D
 ## Takes pictures of the course from a few places. godot tests/look.tscn -- <folder> [names]
 const VIEWS := {tee = [Vector3(0, 9.9, 2.7), Vector3(-5, 5, -60)], fairway = [Vector3(5, 0, -120), Vector3(45, 6, -330)], lake = [Vector3(20, 0, -150), Vector3(80, 0, -215)],
-	green = [Vector3(38, 0, -314), Vector3(48, 5.4, -333)], rough = [Vector3(-32, 0, -150), Vector3(-10, 4, -190)], trees = [Vector3(-60, 0, -120), Vector3(-90, 9, -140)]}
+	green = [Vector3(38, 0, -314), Vector3(48, 5.4, -333)], house = [Vector3(-10, 0, 30), Vector3(-22, 10, 72)], third = [Vector3(207, 0, -360), Vector3(180, 6, -250)], fifth = [Vector3(326, 0, -449), Vector3(470, 5, -412)],
+	path = [Vector3(1, 0, 1), Vector3(0, 0, 0)], tenth = [Vector3(-79, 0, 31), Vector3(-95, 8, -100)], above = [Vector3(-150, 120, 330), Vector3(0, 0, -50)], last = [Vector3(40, 0, 190), Vector3(-62, 11, 128)]}
 func _ready() -> void:
 	var a := OS.get_cmdline_user_args()
 	var t0 := Time.get_ticks_msec()
@@ -13,8 +14,10 @@ func _ready() -> void:
 	for v: String in VIEWS:
 		if a.size() > 1 and not v in a: continue
 		var p: Vector3 = VIEWS[v][0]
+		var to: Vector3 = VIEWS[v][1]
+		if v == "path": var way := Course.paths[2]; p = Vector3(way[60].x, 0, way[60].y); to = Vector3(way[90].x, Course.ground(way[90].x, way[90].y), way[90].y)
 		if p.y == 0: p.y = Course.ground(p.x, p.z) + 1.66
-		cam.position = p; cam.look_at(VIEWS[v][1]); w.follow(cam, Vector3.ZERO, 1.0 if v == "green" else 0.0)
+		cam.position = p; cam.look_at(to); w.follow(cam, Vector3.ZERO, 1.0 if v == "green" else 0.0)
 		for i in 3: await get_tree().process_frame
 		await RenderingServer.frame_post_draw
 		get_viewport().get_texture().get_image().save_png(a[0] + "/" + v + ".png")

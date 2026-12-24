@@ -76,7 +76,7 @@ func pos() -> Vector3:
 	return Vector3(x, y, z)
 
 func to_pin() -> float:
-	return Course.hyp(x - Course.PIN.x, z - Course.PIN.y)
+	return Course.hyp(x - Course.pin.x, z - Course.pin.y)
 
 ## Quadratic drag, plus lift from spin, through the wind.
 func fly(dt: float) -> void:
@@ -122,7 +122,7 @@ func step(dt: float) -> void:
 			return
 	else:
 		var d := to_pin()
-		var top := Course.ground(Course.PIN.x, Course.PIN.y)
+		var top := Course.ground(Course.pin.x, Course.pin.y)
 		if d < .1 and y < top + .1 and Course.hyp(vx, vz) < 4:
 			_end(holed)
 			return
@@ -130,15 +130,37 @@ func step(dt: float) -> void:
 			vx *= -.25
 			vz *= -.25
 			hit_pole.emit()
-	if x < -150 or x > 185 or z > 45 or z < -440 or time > 45:
+	_walls()
+	if Course.is_out(x, z) or time > 45:
 		_end(went_out)
 
 func _end(what: Signal) -> void:
 	moving = false
 	what.emit()
 
+## Bounces off the clubhouse.
+func _walls() -> void:
+	if absf(x - Course.HOUSE[0]) > 18 or absf(z - Course.HOUSE[1]) > 18 or Course.d_house(x, z) > RADIUS: return
+	var p := Course.house_xy(x, z)
+	if y > Course.ground(Course.HOUSE[0], Course.HOUSE[1]) + Course.HOUSE[5]: # on the roof: slide off
+		vy = maxf(vy, 2)
+		return
+	var c := cos(Course.HOUSE[4])
+	var s := sin(Course.HOUSE[4])
+	var side := absf(p.x) - Course.HOUSE[2] > absf(p.y) - Course.HOUSE[3]
+	var nx: float = (c if side else s) * signf(p.x if side else p.y)
+	var nz: float = (-s if side else c) * signf(p.x if side else p.y)
+	var vn := vx * nx + vz * nz
+	var out := RADIUS * 1.5 - Course.d_house(x, z)
+	x += nx * out
+	z += nz * out
+	if vn >= 0: return
+	vx -= 1.45 * vn * nx
+	vz -= 1.45 * vn * nz
+	hit_tree.emit(false)
+
 func _trees(dt: float) -> void:
-	for t in Course.trees:
+	for t: Dictionary in Course.trees_near(x, z):
 		var dx: float = x - t.x
 		var dz: float = z - t.z
 		var d2 := dx * dx + dz * dz
@@ -221,8 +243,8 @@ func _roll(dt: float) -> bool:
 	var g := Course.ground(x, z) + RADIUS
 	vy = (g - y) / dt
 	y = g
-	var px := x - Course.PIN.x
-	var pz := z - Course.PIN.y
+	var px := x - Course.pin.x
+	var pz := z - Course.pin.y
 	var d := Course.hyp(px, pz)
 	var q := Course.hyp(vx, vz)
 	if d < .095:

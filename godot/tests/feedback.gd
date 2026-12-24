@@ -1,7 +1,7 @@
 extends Node
 ## Checks that the swing panel names what the ball really does. godot --headless tests/feedback.tscn
 func _ready() -> void:
-	var g: Node3D = load("res://main.tscn").instantiate(); add_child(g); g.set_process(false); g._menu("go"); g.sw.pace = 1
+	var g: Node3D = load("res://main.tscn").instantiate(); add_child(g); g.set_process(false); g.scores.clear(); g.hole = 0; g.new_hole(); g._menu("go"); g.sw.pace = 1
 	var f: Feedback = g.hud.feedback; var bad := 0; var seen := {}
 	if f.visible: bad += 1; print("FAIL shown before a swing")
 	for spot: Vector2 in [Vector2(0, 0), Vector2(5, -150), Vector2(-6, -100), Vector2(45, -322)]:

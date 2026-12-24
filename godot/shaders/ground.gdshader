@@ -7,32 +7,48 @@ uniform vec3 m_mown = vec3(1.944, 1.764, 2.284);
 uniform vec3 m_long = vec3(1.443, 1.341, 1.669);
 uniform float contour = 0.0;
 uniform vec3 sun_dir;
+uniform vec2 pins[18];
 varying vec3 wp;
 
-void vertex() { wp = VERTEX; }
+void vertex() { // a flat square of the course, lifted to its height
+	vec2 w = (MODEL_MATRIX * vec4(VERTEX, 1.0)).xz;
+	ivec2 i = ivec2(round((w - CORNER) / CELL)), e = ivec2(CELLS);
+	float l = texelFetch(heights, max(i - ivec2(1, 0), ivec2(0)), 0).r, r = texelFetch(heights, min(i + ivec2(1, 0), e), 0).r;
+	float u = texelFetch(heights, max(i - ivec2(0, 1), ivec2(0)), 0).r, d = texelFetch(heights, min(i + ivec2(0, 1), e), 0).r;
+	VERTEX.y = texelFetch(heights, i, 0).r;
+	NORMAL = normalize(vec3(l - r, 2.0 * CELL, u - d));
+	wp = vec3(w.x, VERTEX.y, w.y);
+}
+vec4 smooth_field(vec2 q) { // rounds the corners between the stored points
+	vec2 u = (q - CORNER) / CELL, i = floor(u), f = u - i, size = CELLS + 1.0;
+	vec2 w0 = (1.0 - f) * (1.0 - f) * (1.0 - f) / 6.0, w1 = (4.0 - 6.0 * f * f + 3.0 * f * f * f) / 6.0;
+	vec2 w3 = f * f * f / 6.0, w2 = 1.0 - w0 - w1 - w3, g0 = w0 + w1, g1 = w2 + w3;
+	vec2 a = (i - 0.5 + w1 / g0) / size, b = (i + 1.5 + w3 / g1) / size;
+	return g0.y * (g0.x * texture(field, a) + g1.x * texture(field, vec2(b.x, a.y))) + g1.y * (g0.x * texture(field, vec2(a.x, b.y)) + g1.x * texture(field, b));
+}
 float edge(float d) { float w = max(fwidth(d), 0.05); return 1.0 - smoothstep(-w, w, d); }
 
 void fragment() {
 	vec2 q = wp.xz;
 	float ds = length(CAMERA_POSITION_WORLD - wp);
-	float F = length(max(vec2(abs(q.x - fair_x(q.y)) - (7.0 + 3.0 * sin(q.y * 0.03)), abs(-q.y - 182.0) - 114.0), 0.0)) - 8.0;
-	float G = blob(q, GREEN, 13.5), TE = max(abs(q.x) - 4.0, abs(q.y) - 5.0);
-	float B = min(min(blob(q, vec2(-13, -212), 8.5), blob(q, vec2(27, -322), 5.5)), min(blob(q, vec2(62, -338), 6.0), blob(q, vec2(40, -309), 4.5)));
+	vec4 fd = smooth_field(q);
+	float F = fd.r, G = fd.g, B = fd.b;
 	float wob = (ns(q * 2.6) - 0.5) * 0.5 + (ns(q * 11.0) - 0.5) * 0.16;
-	F += wob; B += wob * 0.5;
-	float shorty = edge(min(min(F, TE), G - 1.8)), isG = edge(G), sand = edge(B);
+	F = min(F + wob * 0.4, max(G - 1.8, F)); B += wob * 0.5;
+	float shorty = edge(F), isG = edge(G), sand = edge(B), way = edge(fd.a + wob * 0.7) * (1.0 - max(shorty, sand));
 	vec3 deep = mix(vec3(0.235, 0.225, 0.105), vec3(0.17, 0.20, 0.10), ns(q * 0.05));
 	vec3 c = mix(vec3(0.135, 0.200, 0.098), deep, smoothstep(9.0, 17.0, min(F, G)));
 	c = mix(c, mix(vec3(0.205, 0.290, 0.135), vec3(0.225, 0.312, 0.150), step(0.5, fract(q.y / 11.0))), shorty);
 	c = mix(c, mix(vec3(0.275, 0.385, 0.195), vec3(0.292, 0.402, 0.208), step(0.5, fract((q.x * 0.7 + q.y * 0.7) / 2.6))), isG);
 	c = mix(c, vec3(0.62, 0.53, 0.375), sand);
-	float rough = 1.0 - max(isG, sand);
+	c = mix(c, mix(vec3(0.33, 0.275, 0.20), vec3(0.42, 0.36, 0.27), ns(q * 0.9)) * (0.86 + 0.22 * hs(floor(q * 60.0)) * exp(-ds * 0.12)), way);
+	float rough = 1.0 - max(isG, max(sand, way));
 	c *= mix(1.0, 0.62, rough * (1.0 - shorty) * exp(-ds * 0.045)); // shade under the blades
 	c = mix(c, c * vec3(0.52, 0.5, 0.46), sand * smoothstep(-0.55, 0.0, B)); // damp sand under the lip
 	c *= 1.0 + sand * 0.10 * sin(q.y * 21.0 + ns(q * 1.7) * 7.0) * exp(-ds * 0.09);
 	c *= mix(vec3(1.0), vec3(1.10, 1.02, 0.84), smoothstep(0.45, 0.8, ns(q * 0.11 + 7.0)) * rough * 0.8);
 	// turf at two sizes, the second turned so the tiling never lines up
-	float lng = 1.0 - max(shorty, isG), turfy = 1.0 - sand;
+	float lng = 1.0 - max(shorty, isG), turfy = 1.0 - max(sand, way);
 	vec2 q2 = mat2(vec2(0.8, 0.6), vec2(-0.6, 0.8)) * q;
 	vec2 um = q / mix(0.56, 0.34, isG), ul = q / 1.5;
 	vec3 ta = texture(mown, um).rgb * m_mown, tb = texture(long_t, ul).rgb * m_long;
@@ -67,9 +83,12 @@ void fragment() {
 		float hh = wp.y / 0.08, l = abs(fract(hh) - 0.5) / max(fwidth(hh), 1e-4);
 		c = mix(c, vec3(0.75, 0.80, 0.62), (1.0 - smoothstep(0.4, 1.4, l)) * contour * 0.55 * isG);
 	}
-	float hole = length(q - PIN);
-	c = mix(c, vec3(0.75), edge(abs(hole - 0.082) - 0.007));
-	c = mix(c, vec3(0.006), edge(hole - 0.078));
+	if (isG > 0.0) for (int i = 0; i < 18; i++) {
+		float hole = length(q - pins[i]);
+		if (hole > 0.5) continue;
+		c = mix(c, vec3(0.75), edge(abs(hole - 0.082) - 0.007));
+		c = mix(c, vec3(0.006), edge(hole - 0.078));
+	}
 	ALBEDO = c;
 	ROUGHNESS = 1.0;
 	SPECULAR = 0.2 * turfy;

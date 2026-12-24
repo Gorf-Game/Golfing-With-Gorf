@@ -6,8 +6,9 @@ var ground_mat: ShaderMaterial
 var grass: Array[Dictionary] = []
 var env: Environment
 var sun: DirectionalLight3D
-var pin_y := 0.0
-var flag: MeshInstance3D
+var flags: Array[MeshInstance3D] = []
+var _heights: ImageTexture
+var _field: ImageTexture
 var divots := PackedVector4Array()
 var next_divot := 0
 
@@ -39,14 +40,23 @@ func tex(name: String) -> Texture2D:
 
 func _ready() -> void:
 	divots.resize(12)
-	pin_y = Course.ground(Course.PIN.x, Course.PIN.y)
+	_heights = ImageTexture.create_from_image(Image.create_from_data(Course.NX + 1, Course.NZ + 1, false, Image.FORMAT_RF, Course.grid.to_byte_array()))
+	var f := Image.create_from_data(Course.NX + 1, Course.NZ + 1, false, Image.FORMAT_RGBAF, Course.field.to_byte_array())
+	f.convert(Image.FORMAT_RGBAH) # every graphics card can blend between these
+	_field = ImageTexture.create_from_image(f)
 	_light()
 	_ground()
 	_ridges()
-	put(_disc(), shader_mat("lake"), Vector3(66, Course.WATER, -205), false).scale = Vector3(42, 1, 85)
+	var water := shader_mat("lake")
+	var disc := _disc()
+	for l: Array in Course.LAKES:
+		var o := put(disc, water, Vector3(l[0], Course.WATER, l[1]), false)
+		o.rotation.y = -l[4]
+		o.scale = Vector3(l[2] * 1.46, 1, l[3] * 1.46)
 	_plants()
 	_grass()
-	_flag()
+	_flags()
+	_house()
 
 func _light() -> void:
 	var dir := SUN.normalized()
@@ -100,30 +110,20 @@ func _light() -> void:
 	we.environment = env
 	add_child(we)
 
+## The ground is one flat square, used over and over and lifted to its height on the graphics card.
 func _ground() -> void:
-	var w := Course.NX + 1
+	const N := 64
 	var pts := PackedVector3Array()
-	var nrm := PackedVector3Array()
 	var idx := PackedInt32Array()
-	pts.resize(w * (Course.NZ + 1))
+	for j in N + 1:
+		for i in N + 1: pts.append(Vector3(i * Course.CELL, 0, j * Course.CELL))
+	for j in N:
+		for i in N:
+			var k := j * (N + 1) + i
+			idx.append_array([k, k + 1, k + N + 1, k + 1, k + N + 2, k + N + 1])
+	var nrm := PackedVector3Array()
 	nrm.resize(pts.size())
-	for j in Course.NZ + 1:
-		for i in w:
-			var k := j * w + i
-			pts[k] = Vector3(Course.X0 + i * Course.CELL, Course.grid[k], Course.Z0 + j * Course.CELL)
-			var l := Course.grid[k - 1 if i > 0 else k]
-			var r := Course.grid[k + 1 if i < Course.NX else k]
-			var u := Course.grid[k - w if j > 0 else k]
-			var d := Course.grid[k + w if j < Course.NZ else k]
-			nrm[k] = Vector3((l - r) / (2 * Course.CELL), 1, (u - d) / (2 * Course.CELL)).normalized()
-	idx.resize(Course.NX * Course.NZ * 6)
-	var n := 0
-	for j in Course.NZ:
-		for i in Course.NX:
-			var k := j * w + i
-			for v: int in [k, k + 1, k + w, k + 1, k + w + 1, k + w]:
-				idx[n] = v
-				n += 1
+	nrm.fill(Vector3.UP)
 	var arr := []
 	arr.resize(Mesh.ARRAY_MAX)
 	arr[Mesh.ARRAY_VERTEX] = pts
@@ -131,8 +131,20 @@ func _ground() -> void:
 	arr[Mesh.ARRAY_INDEX] = idx
 	var m := ArrayMesh.new()
 	m.add_surface_from_arrays(Mesh.PRIMITIVE_TRIANGLES, arr)
-	ground_mat = shader_mat("ground", {mown = tex("turf_mown"), long_t = tex("turf_long"), sun_dir = SUN.normalized(), dvt = divots})
-	put(m, ground_mat)
+	var pins := PackedVector2Array()
+	for h in Course.holes: pins.append(h.pin)
+	ground_mat = shader_mat("ground", {mown = tex("turf_mown"), long_t = tex("turf_long"), sun_dir = SUN.normalized(), dvt = divots, heights = _heights, field = _field, pins = pins})
+	for j in Course.NZ / N:
+		for i in Course.NX / N:
+			var low := 1e9
+			var high := -1e9
+			for b in range(0, N + 1, 2):
+				for a in range(0, N + 1, 2):
+					var y := Course.grid[(j * N + b) * (Course.NX + 1) + i * N + a]
+					low = minf(low, y)
+					high = maxf(high, y)
+			var o := put(m, ground_mat, Vector3(Course.X0 + i * N * Course.CELL, 0, Course.Z0 + j * N * Course.CELL))
+			o.custom_aabb = AABB(Vector3(0, low - 1, 0), Vector3(N * Course.CELL, high - low + 2, N * Course.CELL))
 
 func _disc() -> ArrayMesh:
 	var st := SurfaceTool.new()
@@ -144,14 +156,14 @@ func _disc() -> ArrayMesh:
 	return st.commit()
 
 func _ridges() -> void:
-	for q: Array in [[430.0, 34.0, Color("8f9a88")], [640.0, 74.0, Color("a9aea0")]]:
+	for q: Array in [[930.0, 62.0, Color("8f9a88")], [1350.0, 135.0, Color("a9aea0")]]:
 		var st := SurfaceTool.new()
 		st.begin(Mesh.PRIMITIVE_TRIANGLE_STRIP)
 		for i in 161:
 			var a := i / 160.0 * TAU
 			var y: float = q[1] * (.55 + .25 * sin(a * 3 + q[0]) + .15 * sin(a * 7 + 1) + .06 * sin(a * 17))
-			var x: float = 20 + cos(a) * q[0]
-			var z: float = -200 + sin(a) * q[0]
+			var x: float = cos(a) * q[0]
+			var z: float = -48 + sin(a) * q[0]
 			st.add_vertex(Vector3(x, -20, z))
 			st.add_vertex(Vector3(x, y, z))
 		var m := plain(q[2])
@@ -159,42 +171,36 @@ func _ridges() -> void:
 		m.cull_mode = BaseMaterial3D.CULL_DISABLED
 		put(st.commit(), m, Vector3.ZERO, false)
 
+## Trees and bushes, in squares so that only the ones near your view are drawn.
 func _plants() -> void:
+	const SQUARE := 160.0
 	for name: String in Course.plants:
 		var d: Dictionary = Course.plants[name]
 		var kind := name.get_slice("_", 0)
-		var n: int = d.m.size() / 16
+		var squares := {}
+		for i in d.m.size() / 16:
+			squares.get_or_add(Vector2i(floori(d.m[i * 16 + 12] / SQUARE), floori(d.m[i * 16 + 14] / SQUARE)), []).append(i)
 		for part: String in ["leaf", "wood"]:
-			var mm := MultiMesh.new()
-			mm.transform_format = MultiMesh.TRANSFORM_3D
-			mm.use_colors = part == "leaf"
-			mm.mesh = load("res://assets/meshes/%s_%s.res" % [name, part])
-			mm.instance_count = n
-			for i in n:
-				var m: Array = d.m.slice(i * 16, i * 16 + 16)
-				mm.set_instance_transform(i, Transform3D(Vector3(m[0], m[1], m[2]), Vector3(m[4], m[5], m[6]), Vector3(m[8], m[9], m[10]), Vector3(m[12], m[13], m[14])))
-				if part == "leaf":
-					mm.set_instance_color(i, Color(d.c[i * 3], d.c[i * 3 + 1], d.c[i * 3 + 2]))
-			var o := MultiMeshInstance3D.new()
-			o.multimesh = mm
-			o.material_override = shader_mat("leaves", {tex = tex("leaf_" + kind), sun_dir = SUN.normalized()}) if part == "leaf" else shader_mat("bark", {tex = tex("bark_" + kind)})
-			add_child(o)
+			var mat := shader_mat("leaves", {tex = tex("leaf_" + kind), sun_dir = SUN.normalized()}) if part == "leaf" else shader_mat("bark", {tex = tex("bark_" + kind)})
+			var mesh: Mesh = load("res://assets/meshes/%s_%s.res" % [name, part])
+			for sq: Vector2i in squares:
+				var mm := MultiMesh.new()
+				mm.transform_format = MultiMesh.TRANSFORM_3D
+				mm.use_colors = part == "leaf"
+				mm.mesh = mesh
+				mm.instance_count = squares[sq].size()
+				for n in mm.instance_count:
+					var i: int = squares[sq][n]
+					var m: Array = d.m.slice(i * 16, i * 16 + 16)
+					mm.set_instance_transform(n, Transform3D(Vector3(m[0], m[1], m[2]), Vector3(m[4], m[5], m[6]), Vector3(m[8], m[9], m[10]), Vector3(m[12], m[13], m[14])))
+					if part == "leaf": mm.set_instance_color(n, Color(d.c[i * 3], d.c[i * 3 + 1], d.c[i * 3 + 2]))
+				var o := MultiMeshInstance3D.new()
+				o.multimesh = mm
+				o.material_override = mat
+				if kind == "gorse": o.visibility_range_end = 420
+				add_child(o)
 
 func _grass() -> void:
-	var w := Course.NX + 1
-	var f := PackedFloat32Array()
-	f.resize(w * (Course.NZ + 1) * 4)
-	for j in Course.NZ + 1:
-		for i in w:
-			var x := Course.X0 + i * Course.CELL
-			var z := Course.Z0 + j * Course.CELL
-			var k := (j * w + i) * 4
-			var g := Course.d_green(x, z)
-			f[k] = Course.grid[j * w + i]
-			f[k + 1] = minf(minf(Course.d_fair(x, z), Course.d_tee(x, z)), g - 1.8)
-			f[k + 2] = g
-			f[k + 3] = Course.d_bunker(x, z)
-	var map := ImageTexture.create_from_image(Image.create_from_data(w, Course.NZ + 1, false, Image.FORMAT_RGBAF, f.to_byte_array()))
 	var rng := RandomNumberGenerator.new()
 	rng.seed = 7
 	# size of the patch round the camera, clumps, blades in a clump, joints, width, spread
@@ -244,34 +250,124 @@ func _grass() -> void:
 		mm.buffer = buf
 		var o := MultiMeshInstance3D.new()
 		o.multimesh = mm
-		o.custom_aabb = AABB(Vector3(-400, -50, -600), Vector3(800, 200, 800))
+		o.custom_aabb = AABB(Vector3(-700, -50, -700), Vector3(1400, 200, 1400))
 		o.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
-		var mat := shader_mat("grass", {map = map, size = q[0], wide = q[4], kind = grass.size(), sun_dir = SUN.normalized(), dvt = divots})
+		var mat := shader_mat("grass", {heights = _heights, field = _field, size = q[0], wide = q[4], kind = grass.size(), sun_dir = SUN.normalized(), dvt = divots})
 		o.material_override = mat
 		add_child(o)
 		grass.append({mat = mat, size = q[0], node = o})
 
-func _flag() -> void:
-	var c := CylinderMesh.new()
-	c.top_radius = .012
-	c.bottom_radius = .014
-	c.height = 2.3
-	put(c, plain(Color("f1ede2")), Vector3(Course.PIN.x, pin_y + 1.1, Course.PIN.y))
-	var f := PlaneMesh.new()
-	f.orientation = PlaneMesh.FACE_Z
-	f.size = Vector2(.62, .4)
-	f.center_offset = Vector3(.31, 0, 0)
-	f.subdivide_width = 14
-	flag = put(f, shader_mat("flag"), Vector3(Course.PIN.x, pin_y + 2.03, Course.PIN.y))
+func _flags() -> void:
+	var pole := CylinderMesh.new()
+	pole.top_radius = .012
+	pole.bottom_radius = .014
+	pole.height = 2.3
+	var cloth := PlaneMesh.new()
+	cloth.orientation = PlaneMesh.FACE_Z
+	cloth.size = Vector2(.62, .4)
+	cloth.center_offset = Vector3(.31, 0, 0)
+	cloth.subdivide_width = 14
 	var s := SphereMesh.new()
 	s.radius = .085
 	s.height = .17
-	for x: float in [-3.0, 3.0]:
-		put(s, plain(Color("eee9dc")), Vector3(x, Course.ground(x, -.6) + .07, -.6))
+	var post := BoxMesh.new()
+	post.size = Vector3(.09, 1.15, .09)
+	var board := BoxMesh.new()
+	board.size = Vector3(.86, .56, .05)
+	var white := plain(Color("f1ede2"))
+	var red := shader_mat("flag")
+	var knob := plain(Color("eee9dc"))
+	var wood := plain(Color("5a4432"))
+	var green := plain(Color("26382c"), .7)
+	for h: Dictionary in Course.holes:
+		var y := Course.ground(h.pin.x, h.pin.y)
+		put(pole, white, Vector3(h.pin.x, y + 1.1, h.pin.y))
+		flags.append(put(cloth, red, Vector3(h.pin.x, y + 2.03, h.pin.y)))
+		var across := Vector2(-h.dz, h.dx)
+		var on := Vector2(h.dx, h.dz)
+		for x: float in [-3.0, 3.0]:
+			var p: Vector2 = Vector2(h.tx, h.tz) + across * x + on * .6
+			put(s, knob, Vector3(p.x, Course.ground(p.x, p.y) + .07, p.y))
+		# the sign beside the tee, facing you as you come up from behind
+		var at: Vector2 = Vector2(h.tx, h.tz) + across * (-h.side * 5.6) + on * 1.5
+		var g := Course.ground(at.x, at.y)
+		var turn := atan2(-h.dx, -h.dz)
+		put(post, wood, Vector3(at.x, g + .5, at.y)).rotation.y = turn
+		put(board, green, Vector3(at.x, g + 1.2, at.y)).rotation.y = turn
+		for side: float in [1, -1]:
+			for t: Array in [[str(h.n), 96, .06], ["Par %d   %d yd" % [h.par, Course.yards(h.n - 1)], 30, -.17]]:
+				var l := Label3D.new()
+				l.text = t[0]
+				l.font = Hud.font(600)
+				l.font_size = t[1]
+				l.pixel_size = .0036
+				l.outline_size = 0
+				l.modulate = Color("f4f1e8")
+				l.double_sided = false
+				l.visibility_range_end = 90
+				l.rotation.y = turn + (PI if side < 0 else 0.0)
+				l.position = Vector3(at.x, g + 1.2 + t[2], at.y) + l.basis.z * .03
+				add_child(l)
+
+func _box(size: Vector3, at: Vector3, mat: Material, to: Node3D) -> MeshInstance3D:
+	var b := BoxMesh.new()
+	b.size = size
+	var o := MeshInstance3D.new()
+	o.mesh = b
+	o.material_override = mat
+	o.position = at
+	to.add_child(o)
+	return o
+
+## The clubhouse, between the first tee and the last green.
+func _house() -> void:
+	var h: Array = Course.HOUSE
+	var root := Node3D.new()
+	var floor_y := -1e9
+	for x: float in [-1, 1]:
+		for z: float in [-1, 1]: floor_y = maxf(floor_y, Course.ground(h[0] + x * h[2], h[1] + z * h[3]))
+	root.position = Vector3(h[0], floor_y + .1, h[1])
+	root.rotation.y = h[4]
+	add_child(root)
+	var wall := plain(Color("d9cfb8"))
+	var stone := plain(Color("8d8577"))
+	var dark := plain(Color("1c2427"), .12, .3)
+	var trim := plain(Color("f1ece0"))
+	var w: float = h[2]
+	var d: float = h[3]
+	_box(Vector3(w * 2 + .6, 5, d * 2 + .6), Vector3(0, -2.5, 0), stone, root)
+	_box(Vector3(w * 2, 3.2, d * 2), Vector3(0, 1.6, 0), wall, root)
+	for side: float in [-1, 1]:
+		for i in 7:
+			var x := (i - 3) * 3.5
+			_box(Vector3(1.9, 1.7, .08), Vector3(x, 1.75, side * (d + .02)), trim, root)
+			_box(Vector3(1.66, 1.46, .1), Vector3(x, 1.75, side * (d + .04)), dark, root)
+			_box(Vector3(.06, 1.5, .12), Vector3(x, 1.75, side * (d + .05)), trim, root)
+	for i in 8: _box(Vector3(.16, 2.9, .16), Vector3((i - 3.5) * 3.6, 1.45, -d - 2.6), trim, root) # a veranda looking up the first
+	_box(Vector3(w * 2, .16, 3), Vector3(0, 2.95, -d - 1.4), trim, root)
+	_box(Vector3(w * 2 + .6, .5, 3.2), Vector3(0, -.2, -d - 1.5), stone, root)
+	# a hipped roof
+	var st := SurfaceTool.new()
+	st.begin(Mesh.PRIMITIVE_TRIANGLES)
+	var a := Vector3(-w - .7, 3.15, -d - .7)
+	var b := Vector3(w + .7, 3.15, -d - .7)
+	var c := Vector3(w + .7, 3.15, d + .7)
+	var e := Vector3(-w - .7, 3.15, d + .7)
+	var p := Vector3(-w + d * .8, 6.4, 0)
+	var q := Vector3(w - d * .8, 6.4, 0)
+	for t: Vector3 in [a, b, q, a, q, p, c, e, p, c, p, q, b, c, q, e, a, p]: st.add_vertex(t)
+	st.generate_normals()
+	var roof := MeshInstance3D.new()
+	roof.mesh = st.commit()
+	var tiles := plain(Color("5d3b31"))
+	tiles.cull_mode = BaseMaterial3D.CULL_DISABLED
+	roof.material_override = tiles
+	root.add_child(roof)
+	_box(Vector3(1, 2.4, .9), Vector3(4, 6.1, 1.2), stone, root)
 
 func set_wind(w: Vector2) -> void:
-	flag.rotation.y = -atan2(w.y, w.x)
-	(flag.material_override as ShaderMaterial).set_shader_parameter("blow", w.length())
+	for f in flags: f.rotation.y = -atan2(w.y, w.x)
+	(flags[0].material_override as ShaderMaterial).set_shader_parameter("blow", w.length())
 	for g in grass:
 		g.mat.set_shader_parameter("wind", w * .22)
 

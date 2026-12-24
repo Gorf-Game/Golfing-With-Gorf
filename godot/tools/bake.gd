@@ -1,0 +1,252 @@
+extends Node
+## Works out the ground, the buggy paths, where the trees go and the map, and saves them. Run after changing the course: godot --headless tools/bake.tscn
+var c := Course
+var tees := PackedFloat32Array()
+var t0 := Time.get_ticks_msec()
+
+func _ready() -> void:
+	c.paths.clear(); c.trees.clear(); c._wood.clear()
+	_paths()
+	var w: int = c.NX + 1
+	var h: int = c.NZ + 1
+	c.grid.resize(w * h); c.field.resize(w * h * 4); tees.resize(w * h)
+	c.field.fill(60)
+	var path := _path_field()
+	# four rows of workers: every corner is on its own
+	var rows: Array = []
+	rows.resize(h)
+	var id := WorkerThreadPool.add_group_task(func(j: int) -> void:
+		var a := PackedFloat32Array(); a.resize(w * 6)
+		for i in w:
+			var x: float = c.X0 + i * c.CELL
+			var z: float = c.Z0 + j * c.CELL
+			var g: float = c.d_green(x, z)
+			a[i * 6] = c.height(x, z)
+			a[i * 6 + 1] = minf(minf(c.d_fair(x, z), c.d_tee(x, z)), minf(g - 1.8, 60))
+			a[i * 6 + 2] = minf(g, 60)
+			a[i * 6 + 3] = minf(c.d_bunker(x, z), 60)
+			a[i * 6 + 4] = path[j * w + i]
+			a[i * 6 + 5] = minf(c.d_tee(x, z), 60)
+		rows[j] = a, h, 4)
+	WorkerThreadPool.wait_for_group_task_completion(id)
+	for j in h:
+		var a: PackedFloat32Array = rows[j]
+		for i in w:
+			var k := j * w + i
+			c.grid[k] = a[i * 6]
+			for e in 4: c.field[k * 4 + e] = a[i * 6 + 1 + e]
+			tees[k] = a[i * 6 + 5]
+	print("ground ", Time.get_ticks_msec() - t0, " ms")
+	var f := FileAccess.open_compressed("res://assets/course.bin", FileAccess.WRITE, FileAccess.COMPRESSION_ZSTD)
+	f.store_buffer(c.grid.to_byte_array()); f.store_buffer(c.field.to_byte_array());
+	f.store_32(c.paths.size())
+	for p in c.paths: f.store_var(p)
+	f.close()
+	var bush := _plant()
+	_map(bush)
+	_report()
+	get_tree().quit()
+
+# ---------- buggy paths ----------
+func _smooth(p: PackedVector2Array) -> PackedVector2Array:
+	for r in 3:
+		var o: PackedVector2Array = [p[0]]
+		for i in p.size() - 1:
+			o.append(p[i].lerp(p[i + 1], .25)); o.append(p[i].lerp(p[i + 1], .75))
+		o.append(p[-1]); p = o
+	return p
+
+func _clear(p: Vector2) -> Vector2: # push a point away from water, sand, greens, tees and the short grass
+	for i in 60:
+		var push := Vector2.ZERO
+		for q: Array in [[c.d_lake, 13.0], [c.d_green, 7.0], [c.d_bunker, 6.5], [c.d_tee, 5.0], [c.d_fair, 7.0], [c.d_house, 5.0]]:
+			var d: float = q[0].call(p.x, p.y)
+			if d < q[1]:
+				var g := Vector2(q[0].call(p.x + .5, p.y) - q[0].call(p.x - .5, p.y), q[0].call(p.x, p.y + .5) - q[0].call(p.x, p.y - .5))
+				push += g.normalized() * minf(q[1] - d + .2, 3)
+		if push == Vector2.ZERO: break
+		p += push
+	return p
+
+func _paths() -> void:
+	for i in 18:
+		var h: Dictionary = c.holes[i]
+		var nx: Dictionary = c.holes[(i + 1) % 18]
+		var p: PackedVector2Array = []
+		var s := -4.0
+		while s < h.length - 22:
+			var q: Array = c.along(h, maxf(s, 0))
+			var off: float = h.side * lerpf(10, h.wide + 15, c.ss(0, 55, s))
+			p.append(_clear(Vector2(q[0] - q[3] * off, q[1] + q[2] * off)))
+			s += 22
+		for e: float in [-4.0, 16.0]:
+			var q: Vector2 = Vector2(h.gx, h.gz) + Vector2(h.ex, h.ez) * e + Vector2(-h.ez, h.ex) * h.side * (h.r + 17)
+			p.append(_clear(q))
+		# on to the next tee
+		var to: Vector2 = Vector2(nx.tx - nx.dz * 10 * nx.side + nx.dx * -4, nx.tz + nx.dx * 10 * nx.side + nx.dz * -4)
+		var a := p[-1]
+		var n := maxi(2, int(a.distance_to(to) / 20))
+		for k in range(1, n): p.append(_clear(a.lerp(to, float(k) / n)))
+		p.append(_clear(to))
+		for r in 2: # ease out the corners the pushing made
+			for k in range(1, p.size() - 1): p[k] = _clear(p[k - 1] * .25 + p[k] * .5 + p[k + 1] * .25)
+		p = _smooth(p)
+		for r in 4: # nudge the finished path round anything it still clips
+			for k in range(1, p.size() - 1):
+				for q: Array in [[c.d_bunker, 3.0], [c.d_tee, 3.0], [c.d_green, 4.5]]:
+					var d: float = q[0].call(p[k].x, p[k].y)
+					if d < q[1]: p[k] += Vector2(q[0].call(p[k].x + .5, p[k].y) - q[0].call(p[k].x - .5, p[k].y), q[0].call(p[k].x, p[k].y + .5) - q[0].call(p[k].x, p[k].y - .5)).normalized() * (q[1] - d)
+			for k in range(1, p.size() - 1): p[k] = p[k - 1] * .25 + p[k] * .5 + p[k + 1] * .25
+		c.paths.append(p)
+
+func _path_field() -> PackedFloat32Array:
+	var w: int = c.NX + 1
+	var o := PackedFloat32Array(); o.resize(w * (c.NZ + 1)); o.fill(60)
+	for p: PackedVector2Array in c.paths:
+		for k in p.size() - 1:
+			var a := p[k]; var b := p[k + 1]
+			for j in range(maxi(0, int((minf(a.y, b.y) - 9 - c.Z0) / c.CELL)), mini(c.NZ, int((maxf(a.y, b.y) + 9 - c.Z0) / c.CELL)) + 1):
+				for i in range(maxi(0, int((minf(a.x, b.x) - 9 - c.X0) / c.CELL)), mini(c.NX, int((maxf(a.x, b.x) + 9 - c.X0) / c.CELL)) + 1):
+					var at := Vector2(c.X0 + i * c.CELL, c.Z0 + j * c.CELL)
+					var d := at.distance_to(Geometry2D.get_closest_point_to_segment(at, a, b)) - 1.35
+					if d < o[j * w + i]: o[j * w + i] = d
+	return o
+
+# ---------- trees ----------
+func _line_clear(x: float, z: float) -> bool: # keep the way from each tee open
+	for h: Dictionary in c.near(x, z).h:
+		var q: Array = c.line_at(h, x, z)
+		if q[1] < 95 and q[0] < 11 + q[1] * .08 or h.par == 3 and q[0] < 17: return false
+		if c.d_tee_of(h, x, z) < 7: return false
+	return true
+
+func _plant() -> Array:
+	var old: Dictionary = JSON.parse_string(FileAccess.get_file_as_string("res://tools/first-hole-plants.json"))
+	var out := {}
+	var keep := func(x: float, z: float) -> bool: return c.d_fair(x, z) > 11 and c.d_green(x, z) > 15 and c.d_path(x, z) > 1.6 and c.d_lake(x, z) > 6 and c.d_bunker(x, z) > 2 and c.d_house(x, z) > 5 and c.d_tee(x, z) > 6
+	var mine := func(x: float, z: float) -> bool: return c.first_share(x, z) > .999
+	var list := []
+	for t: Array in old.trees:
+		if mine.call(float(t[0]), float(t[1])) and keep.call(float(t[0]), float(t[1])): list.append(t); c.add_tree({x = float(t[0]), z = float(t[1]), k = int(t[4])})
+	for n: String in old.inst:
+		out[n] = {m = [], c = []}
+		var m: Array = old.inst[n].m
+		for i in m.size() / 16:
+			if mine.call(float(m[i * 16 + 12]), float(m[i * 16 + 14])) and keep.call(float(m[i * 16 + 12]), float(m[i * 16 + 14])):
+				out[n].m.append_array(m.slice(i * 16, i * 16 + 16)); out[n].c.append_array(old.inst[n].c.slice(i * 3, i * 3 + 3))
+	var r := RandomNumberGenerator.new(); r.seed = 11
+	var add := func(name: String, x: float, y: float, z: float, s: float) -> void:
+		var b := Basis.from_euler(Vector3(r.randf_range(-.03, .03), r.randf() * TAU, r.randf_range(-.03, .03))).scaled(Vector3.ONE * s)
+		for v: Vector3 in [b.x, b.y, b.z]:
+			for e in 3: out[name].m.append(snappedf(v[e], .0001))
+			out[name].m.append(0)
+		out[name].m.append_array([snappedf(x, .001), snappedf(y, .001), snappedf(z, .001), 1])
+		var col := Color.from_ok_hsl(0, 0, 1); col = _hsl(.13 + r.randf() * .10, .12 + r.randf() * .2, .84 + r.randf() * .12)
+		for e in 3: out[name].c.append(snappedf(col[e], .001))
+	var vars := [3, 2, 3, 3]
+	var seen := [0, 0, 0, 0]
+	for i in 60000:
+		if list.size() >= 2800: break
+		var x := r.randf_range(c.X0 + 3, c.X1 - 3); var z := r.randf_range(c.Z0 + 3, c.Z1 - 3)
+		if c.first_share(x, z) > .99: continue
+		if c.d_fair(x, z) < 15 or c.d_green(x, z) < 20 or c.d_lake(x, z) < 12 or c.d_path(x, z) < 2.6 or c.d_bunker(x, z) < 4 or c.d_house(x, z) < 9 or not _line_clear(x, z): continue
+		if sin(x * .045 + 2) + sin(z * .052) + sin((x + z) * .03) < r.randf() * 1.9 - .6: continue
+		var g := sin(x * .031 + 1.3) + sin(z * .027 + .6) + (r.randf() - .5) * 1.3
+		var k := 2 if c.d_lake(x, z) < 42 and r.randf() < .65 else 1 if g > 1.05 else 3 if g < -.95 else 2 if r.randf() < .17 else 3 if r.randf() < .12 else 0
+		var ok := true
+		for t: Dictionary in c.trees_near(x, z):
+			if Vector2(t.x - x, t.z - z).length() < (6.4 if k == 3 else 4.3) + (1.8 if t.k == 3 else 0.0): ok = false; break
+		if not ok: continue
+		var s := .82 + r.randf() * .5; var y: float = c.ground(x, z) - .1
+		c.add_tree({x = x, z = z, k = k})
+		list.append([snappedf(x, .001), snappedf(z, .001), snappedf(y, .001), snappedf(s, .0001), k, snappedf(c.SPECIES[k].tr * s, .0001)])
+		add.call("%s_%d" % [c.SPECIES[k].n, seen[k] % vars[k]], x, y, z, s); seen[k] += 1
+	var bush := []
+	for i in 60000:
+		if bush.size() >= 900: break
+		var x := r.randf_range(c.X0 + 5, c.X1 - 5); var z := r.randf_range(c.Z0 + 5, c.Z1 - 5); var f: float = c.d_fair(x, z)
+		if c.first_share(x, z) > .99 or f < 11 or f > 45 or c.d_green(x, z) < 17 or c.d_lake(x, z) < 8 or c.d_path(x, z) < 1.8 or c.d_bunker(x, z) < 3 or c.d_house(x, z) < 7 or not _line_clear(x, z): continue
+		if sin(x * .09) + sin(z * .08 + 1) < r.randf() * 1.6 - .1: continue
+		bush.append([x, z]); add.call("gorse_%d" % (bush.size() % 3), x, c.ground(x, z) - .12, z, .65 + r.randf() * .75)
+	var j := FileAccess.open("res://assets/plants.json", FileAccess.WRITE); j.store_string(JSON.stringify({trees = list, inst = out})); j.close()
+	print("trees ", list.size(), " bushes ", bush.size(), " ", Time.get_ticks_msec() - t0, " ms")
+	return bush
+
+func _hsl(h: float, s: float, l: float) -> Color: # linear values, as the first hole's trees have
+	var q := l + s - l * s; var p := 2 * l - q
+	var f := func(t: float) -> float:
+		t = fposmod(t, 1)
+		return p + (q - p) * 6 * t if t < 1.0 / 6 else q if t < .5 else p + (q - p) * (2.0 / 3 - t) * 6 if t < 2.0 / 3 else p
+	return Color(f.call(h + 1.0 / 3), f.call(h), f.call(h - 1.0 / 3)).srgb_to_linear()
+
+# ---------- the map ----------
+func _map(bush: Array) -> void:
+	var w: int = c.NX + 1
+	var img := Image.create(c.NX, c.NZ, false, Image.FORMAT_RGB8)
+	for j in c.NZ:
+		for i in c.NX:
+			var k: int = j * w + i
+			var f: float = c.field[k * 4]
+			var col := Color("5b6240").lerp(Color("66714a"), .5 + .5 * sin(i * .13) * cos(j * .11))
+			if f < 13: col = Color("74834f")
+			if c.field[k * 4 + 3] < .4: col = Color("c9b795")
+			if f < 0: col = Color("93a865")
+			if tees[k] < 0: col = Color("a9bd79")
+			if c.field[k * 4 + 1] < 0: col = Color("bcd48e")
+			if c.field[k * 4 + 2] < 0: col = Color("e6d3a3")
+			if c.grid[k] < c.WATER: col = Color("4f7482")
+			else: col = col * clampf(1 + (c.grid[k] - c.grid[mini(k + w + 1, w * c.NZ)]) * .22, .75, 1.25)
+			img.set_pixel(i, j, Color(col, 1))
+	for t: Dictionary in c.trees: _dot(img, t.x, t.z, 1.6 if t.k != 3 else 2.4, Color("3e4c31"))
+	for b: Array in bush: _dot(img, b[0], b[1], .7, Color("8a7f38"))
+	for j in c.NZ:
+		for i in c.NX:
+			if c.d_house(c.X0 + i * c.CELL, c.Z0 + j * c.CELL) < 0: img.set_pixel(i, j, Color("8c5a47"))
+	img.save_png("res://assets/textures/map.png")
+
+func _dot(img: Image, x: float, z: float, r: float, col: Color) -> void:
+	var u: float = (x - c.X0) / c.CELL; var v: float = (z - c.Z0) / c.CELL
+	for j in range(maxi(0, int(v - r)), mini(c.NZ - 1, int(v + r) + 1) + 1):
+		for i in range(maxi(0, int(u - r)), mini(c.NX - 1, int(u + r) + 1) + 1):
+			if Vector2(i + .5 - u, j + .5 - v).length() < r: img.set_pixel(i, j, col)
+
+# ---------- anything that would spoil a hole ----------
+func _report() -> void:
+	var par := 0; var yd := 0; var bad := 0
+	for h: Dictionary in c.holes:
+		var i: int = h.n - 1
+		par += h.par; yd += c.yards(i)
+		var notes := []
+		for s in range(0, int(h.length), 4): # water or another hole's ground on the line of play
+			var q: Array = c.along(h, s)
+			if s > 60 and c.is_wet(q[0], q[1]) and h.par != 3: notes.append("water at %d m" % s)
+			for o: Dictionary in c.holes:
+				if o.n != h.n and c.line_at(o, q[0], q[1])[0] < 48: notes.append("%.0f m from hole %d at %d m" % [c.line_at(o, q[0], q[1])[0], o.n, s])
+		for a in 24:
+			var x: float = h.gx + cos(a * TAU / 24) * (h.r + 1); var z: float = h.gz + sin(a * TAU / 24) * (h.r + 1)
+			if c.is_wet(x, z): notes.append("wet green edge")
+			if c.d_bunker(h.gx + cos(a * TAU / 24) * h.r * .85, h.gz + sin(a * TAU / 24) * h.r * .85) < 0: notes.append("bunker in green")
+		if c.d_bunker(h.pin.x, h.pin.y) < 1: notes.append("pin by sand")
+		var hi := 0.0
+		for s in range(70, int(h.length), 5):
+			var q: Array = c.along(h, s); hi = maxf(hi, c.slope(q[0], q[1]).length())
+		print("%2d  par %d  %d yd  tee %.1f green %.1f  steepest %.0f%%  pin slope %.1f%%  %s" % [h.n, h.par, c.yards(i), h.ty, h.gy, hi * 100, c.slope(h.pin.x, h.pin.y).length() * 100, ", ".join(notes)])
+		if notes: bad += 1
+	for i in 18:
+		var p: PackedVector2Array = c.paths[i]
+		var hit := {}
+		for q in p:
+			if c.is_wet(q.x, q.y): hit["water"] = 1
+			if c.d_fair(q.x, q.y) < 1: hit["fairway"] = 1
+			if c.d_green(q.x, q.y) < 2: hit["green"] = 1
+			if c.d_bunker(q.x, q.y) < 1: hit["bunker"] = 1
+			if c.d_tee(q.x, q.y) < 1.5: hit["tee"] = 1
+			if c.is_out(q.x, q.y): hit["edge"] = 1
+		if hit: print("path ", i + 1, " crosses ", hit.keys()); bad += 1
+	var jump := 0.0
+	for j in range(1, c.NZ - 1): # any step in the ground that should not be there
+		for i in range(1, c.NX - 1):
+			var k: int = j * (c.NX + 1) + i
+			jump = maxf(jump, absf(c.grid[k + 1] - 2 * c.grid[k] + c.grid[k - 1]))
+	print("sharpest crease ", snappedf(jump, .01), " m")
+	print("par ", par, ", ", yd, " yd, things to look at: ", bad, ", ", Time.get_ticks_msec() - t0, " ms")
