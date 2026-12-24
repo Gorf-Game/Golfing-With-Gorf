@@ -5,6 +5,7 @@ const LONG := ["wind", "trees", "whoosh", "motor", "tyres"]
 const KINDS := ["Master", "Nature", "Shots", "Buggy", "Steps"]
 const KIND := {"wind": "Nature", "trees": "Nature", "bird": "Nature", "motor": "Buggy", "tyres": "Buggy", "bump": "Buggy", "step": "Steps", "stepsand": "Steps", "paper": "Steps", "click": "Steps", "chime": "Steps"}
 var level := {"Master": 1.0, "Nature": 1.0, "Shots": 1.0, "Buggy": 1.0, "Steps": 1.0} ## where the sliders are, 0 to 1
+const LOUD := 1.2 ## how far a full strike may go over the level it was made at
 var _all := {} ## name: the versions of it
 var _last := {}
 var _run := {} ## the ones that run all the time
@@ -19,6 +20,10 @@ var muted := false:
 
 func _ready() -> void:
 	process_mode = PROCESS_MODE_ALWAYS
+	# loud hits are held just under the limit instead of crackling
+	var lid := AudioEffectHardLimiter.new()
+	lid.ceiling_db = -.5
+	AudioServer.add_bus_effect(0, lid)
 	for k: String in KINDS:
 		if AudioServer.get_bus_index(k) >= 0: continue
 		AudioServer.add_bus()
@@ -72,7 +77,7 @@ func play(name: String, vol := 1.0, pitch := 1.0) -> void:
 	var p := AudioStreamPlayer.new()
 	p.stream = l[i]
 	p.bus = KIND.get(name, "Shots")
-	p.volume_linear = minf(vol, 1)
+	p.volume_linear = minf(vol, LOUD)
 	p.pitch_scale = pitch * randf_range(.97, 1.03)
 	p.finished.connect(p.queue_free)
 	add_child(p)
@@ -81,9 +86,9 @@ func play(name: String, vol := 1.0, pitch := 1.0) -> void:
 ## Club on ball. power runs from 0 to about 1, miss from 0 for the middle of the face to 1 for its edge.
 func strike(club: Dictionary, power: float, lie: String, miss: float, vol := 1.0) -> void:
 	if club.putt:
-		play("putt", (.10 + .55 * power) * vol, .97 + power * .06)
+		play("putt", (.22 + .75 * power) * vol, .97 + power * .06)
 		return
-	var hard := clampf(.16 + .84 * power, 0, 1) * vol
+	var hard := pow(clampf(.12 + .88 * power, 0, 1), .9) * LOUD * vol
 	var deadened: float = {"rough": .75, "deep": .45, "sand": .25}.get(lie, 1.0) # grass or sand gets between the club and the ball
 	var kind := "driver" if club.l < 13 else "wood" if club.h == "wood" else "wedge" if club.l > 26 else "iron"
 	play(kind, hard * deadened * (1 - miss * .55), (.93 + .09 * power) * (1 - miss * .05))
@@ -92,8 +97,8 @@ func strike(club: Dictionary, power: float, lie: String, miss: float, vol := 1.0
 	elif lie in ["rough", "deep"]: play("rough", hard * (.6 if lie == "rough" else 1.0), 1.0 if lie == "rough" else .85)
 
 func land(on: String, v: float, vol := 1.0) -> void:
-	var k := clampf(v / 24, .02, 1)
-	play("plug" if on == "sand" else "land", k * vol * (.6 if on in ["rough", "deep"] else 1.0), 1.12 - k * .2)
+	var k := pow(clampf(v / 24, .004, 1), .65) * .85
+	play("plug" if on == "sand" else "land", k * vol * (.6 if on in ["rough", "deep"] else 1.0), 1.12 - k * .17)
 
 ## Leaves the player alone when nothing has changed: every change costs the sound system some work.
 func _tune(n: String, vol: float, pitch := 1.0) -> void:

@@ -29,6 +29,10 @@ def add(*parts):
     for p in parts:
         i = int((p[2] if len(p) > 2 else 0) * SR); y[i:i + len(p[0])] += norm(p[0]) * p[1]
     return y
+def thud(hi, lo, fade, drive=2.2):
+    """The weight behind a hit: a low note that falls from hi to lo, as a drum does. Driven hard, so its overtones carry it on small speakers too."""
+    x = t(fade * 1.6); f = lo + (hi - lo) * np.exp(-x / (fade * .16)); y = np.sin(2 * np.pi * np.cumsum(f) / SR) * np.exp(-5.2 * x / fade)
+    return low(np.tanh(y * drive) * np.exp(-2.0 * x / fade), 1100) * np.minimum(1, x / .0012)
 def outdoors(x, wet=.05):
     """Open air: a faint slap back from the trees, no room."""
     n = int(.55 * SR); ir = low(noise(n), 2600) * np.exp(-6.9 * np.arange(n) / SR / .5) * (np.arange(n) > .035 * SR); ir /= np.sqrt(np.sum(ir ** 2))
@@ -44,36 +48,36 @@ def loop(x, over=1.5):
 def slow(n, period): # a smooth wander between 0 and 1
     k = int(n / SR / period) + 4; p = R.random(k); i = np.arange(n) / SR / period; j = i.astype(int); f = i - j; f = f * f * (3 - 2 * f); return p[j] * (1 - f) + p[j + 1] * f
 
-def driver(v): # hollow titanium: a hard crack, then a short bright ring over a boxy thump
+def driver(v): # hollow titanium: a hard crack and a short bright ring on top of a big, boxy boom
     f = 1 + v * .012
-    return outdoors(add((puff(.012, 1500, 14000, .006), .9), (ring(.32, [[3150 * f, .10, 1], [4230 * f, .13, .8], [5480 * f, .08, .55], [6900 * f, .06, .35], [1870 * f, .05, .7]]), .62),
-        (ring(.2, [[410 * f, .06, 1], [880 * f, .045, .7], [230, .07, .8]]), .55), (puff(.1, 300, 2600, .05), .30), (low(puff(.12, 40, 190, .09), 200), .35)), .07)
+    return outdoors(add((thud(330 * f, 78, .20), 1.25), (puff(.012, 1500, 14000, .006), .62), (ring(.32, [[3150 * f, .10, 1], [4230 * f, .13, .8], [5480 * f, .08, .55], [6900 * f, .06, .35], [1870 * f, .05, .7]]), .34),
+        (ring(.2, [[410 * f, .06, 1], [880 * f, .045, .7], [230, .07, .8]]), .60), (puff(.1, 300, 2600, .05), .34), (low(puff(.12, 40, 190, .09), 200), .35)), .07)
 def wood(v):
     f = 1 + v * .014
-    return outdoors(add((puff(.011, 1200, 11000, .006), .85), (ring(.24, [[2480 * f, .07, 1], [3370 * f, .08, .7], [4700 * f, .05, .4], [1420 * f, .045, .8]]), .55),
+    return outdoors(add((thud(290 * f, 74, .19), 1.25), (puff(.011, 1200, 11000, .006), .55), (ring(.24, [[2480 * f, .07, 1], [3370 * f, .08, .7], [4700 * f, .05, .4], [1420 * f, .045, .8]]), .30),
         (ring(.2, [[360 * f, .06, 1], [760 * f, .04, .7]]), .55), (puff(.12, 200, 1800, .06), .35), (low(puff(.14, 40, 170, .10), 180), .45), (grass(.16), .10, .006)), .06)
 def iron(v): # forged steel: a short click as the ball squashes on the face, the thud of turf just after, and a swish of cut grass
     f = 1 + v * .015
-    return outdoors(add((puff(.010, 1800, 12000, .0045), 1.0), (ring(.12, [[1320 * f, .022, 1], [2150 * f, .030, .8], [3480 * f, .035, .5], [5650 * f, .025, .25]]), .62),
+    return outdoors(add((thud(270 * f, 68, .18), 1.30), (puff(.010, 1800, 12000, .0045), .62), (ring(.12, [[1320 * f, .022, 1], [2150 * f, .030, .8], [3480 * f, .035, .5], [5650 * f, .025, .25]]), .36),
         (ring(.12, [[540 * f, .035, 1], [290 * f, .05, .8]]), .42), (low(puff(.17, 35, 230, .11, .002), 260), .62, .004), (puff(.13, 250, 1500, .07, .002), .26, .004), (grass(.24), .16, .012)), .05)
 def wedge(v): # softer and lower, with more turf
     f = 1 + v * .015
-    return outdoors(add((puff(.010, 1300, 9000, .005), .75), (ring(.1, [[1050 * f, .022, 1], [1760 * f, .026, .7], [2900 * f, .022, .3]]), .52),
+    return outdoors(add((thud(230 * f, 62, .19), 1.30), (puff(.010, 1300, 9000, .005), .46), (ring(.1, [[1050 * f, .022, 1], [1760 * f, .026, .7], [2900 * f, .022, .3]]), .34),
         (low(puff(.2, 35, 210, .13, .002), 240), .72, .003), (puff(.16, 220, 1300, .09, .002), .34, .004), (grass(.3), .24, .010)), .045)
 def thin(v): # caught off the middle: harsh, clanky, no thump
     f = 1 + v * .02
     return outdoors(add((puff(.010, 2500, 14000, .004), .8), (ring(.3, [[2870 * f, .14, 1], [4390 * f, .12, .8], [6120 * f, .07, .5], [1190 * f, .05, .8]]), .75), (puff(.09, 300, 1500, .05), .3), (grass(.2), .2, .01)), .05)
 def putt(v): # a milled putter: a soft, low tock
     f = 1 + v * .012
-    return add((puff(.006, 900, 5000, .003), .30), (ring(.12, [[1130 * f, .030, 1], [2260 * f, .022, .45], [3420 * f, .016, .18], [610 * f, .035, .7]]), .9), (puff(.03, 150, 700, .02), .18))
+    return add((thud(340 * f, 150, .07, 1.5), .75), (puff(.006, 900, 5000, .003), .26), (ring(.12, [[1130 * f, .030, 1], [2260 * f, .022, .45], [3420 * f, .016, .18], [610 * f, .035, .7]]), .9), (puff(.03, 150, 700, .02), .18))
 def sand(v): # the club thumps into the bunker, then sand showers down
     s = .75; x = t(s); spray = grains(s, 26000, 900, 9000) * np.minimum(1, x / .012) * np.exp(-6.9 * x / .55)
-    return outdoors(add((low(puff(.2, 35, 170, .13, .003), 190), 1.0), (puff(.22, 180, 1500, .13, .003), .62), (spray, .40, .010), (grains(.7, 1500, 1800, 9000) * np.exp(-5 * t(.7) / .7), .14, .22), (puff(.006, 1200, 6000, .003), .22)), .03)
+    return outdoors(add((thud(190, 52, .24), 1.35), (low(puff(.2, 35, 170, .13, .003), 190), .7), (puff(.22, 180, 1500, .13, .003), .62), (spray, .40, .010), (grains(.7, 1500, 1800, 9000) * np.exp(-5 * t(.7) / .7), .14, .22), (puff(.006, 1200, 6000, .003), .22)), .03)
 def rough(v): # grass ripping round the club
     x = t(.42); return add((grass(.42) * (1 + .8 * np.sin(np.pi * np.minimum(1, x / .12))), .8), (grains(.3, 5000, 500, 4000) * np.exp(-6.9 * t(.3) / .22), .5), (low(puff(.16, 40, 220, .10, .003), 240), .5))
 def land(v): # a ball landing on turf
-    return add((low(puff(.13, 45, 260 + 25 * v, .07, .0015), 330), 1.0), (puff(.05, 260, 1100, .025), .30), (grass(.09), .12, .004))
-def plug(v): return add((low(puff(.12, 45, 220, .06, .0015), 260), .9), (grains(.3, 14000, 900, 7000) * np.exp(-6.9 * t(.3) / .2), .42, .004))
+    return add((thud(200 + 14 * v, 70, .12), 1.0), (low(puff(.13, 45, 260 + 25 * v, .07, .0015), 330), .7), (puff(.05, 260, 1100, .025), .30), (grass(.09), .12, .004))
+def plug(v): return add((thud(170, 60, .13), 1.0), (low(puff(.12, 45, 220, .06, .0015), 260), .6), (grains(.3, 14000, 900, 7000) * np.exp(-6.9 * t(.3) / .2), .42, .004))
 def cup(v): # the ball drops in, knocks from side to side and settles
     out, at, gap, loud = [], .0, .085, 1.0
     for i in range(6 + v % 2):
@@ -85,7 +89,7 @@ def leaves(v):
     x = t(.8); return add((grains(.8, 9000, 1500, 9000) * np.minimum(1, x / .02) * np.exp(-6.9 * x / .7), .9), (high(noise(len(x)), 2200) * np.exp(-6.9 * x / .5), .25), (ring(.06, [[420 + 60 * v, .04, 1]]), .25))
 def trunk(v): f = 1 + v * .05; return outdoors(add((puff(.007, 700, 5000, .004), .5), (ring(.2, [[310 * f, .07, 1], [540 * f, .055, .8], [930 * f, .035, .5], [1610 * f, .02, .3]]), 1)), .07)
 def splash(v): # a slap, a burst of spray, then bubbles closing over
-    x = t(1.3); y = [(puff(.05, 200, 2500, .03), .8), (band(noise(len(x)), 500, 7000) * np.minimum(1, x / .02) * np.exp(-6.9 * x / .75), .55), (grains(1.2, 900, 1500, 8000) * np.exp(-6.9 * t(1.2)), .25, .15)]
+    x = t(1.3); y = [(thud(210, 62, .22), 1.0), (puff(.05, 200, 2500, .03), .8), (band(noise(len(x)), 500, 7000) * np.minimum(1, x / .02) * np.exp(-6.9 * x / .75), .55), (grains(1.2, 900, 1500, 8000) * np.exp(-6.9 * t(1.2)), .25, .15)]
     for i in range(9):
         b = t(.09); f = R.uniform(260, 900); y.append((np.sin(2 * np.pi * np.cumsum(f * (1 + b * R.uniform(3, 8))) / SR) * np.sin(np.pi * b / .09) ** 2, R.uniform(.12, .4), .05 + .55 * R.random() ** 1.3))
     return outdoors(add(*y), .04)
@@ -134,7 +138,7 @@ if __name__ == "__main__":
             x = np.asarray(make(v)); x = high(x, 25, 1) if name not in LONG else x
             if name not in LONG: # trim silence, and fade the end
                 k = np.nonzero(np.abs(x) > np.abs(x).max() * .002)[0][-1] + 1; x = x[:k].copy(); f = min(600, k); x[-f:] *= np.linspace(1, 0, f)
-            k = 2.6 if name in ("driver", "wood", "iron", "wedge", "thin", "rough", "sand", "cup") else 1.15 # squash the first click a little, so the body of the strike is heard
+            k = 3.2 if name in ("driver", "wood", "iron", "wedge", "thin", "rough", "sand", "cup") else 2.2 if name in ("land", "plug", "splash", "trunk", "putt") else 1.15 # squash the first click, so the body of the strike is heard
             x = np.tanh(x / np.abs(x).max() * k) / np.tanh(k) * .89
-            subprocess.run(["ffmpeg", "-y", "-loglevel", "error", "-f", "f32le", "-ar", str(SR), "-ac", "1", "-i", "-", "-c:a", "libvorbis", "-q:a", "5" if name in ("driver", "iron", "wood", "wedge", "putt") else "3", str(OUT / f"{name}_{v}.ogg")], input=x.astype("<f4").tobytes(), check=True)
+            subprocess.run(["ffmpeg", "-y", "-loglevel", "error", "-f", "f32le", "-ar", str(SR), "-ac", "1", "-i", "-", "-c:a", "libvorbis", "-q:a", "5" if name in ("driver", "iron", "wood", "wedge", "putt", "rough", "sand", "land", "thin") else "3", str(OUT / f"{name}_{v}.ogg")], input=x.astype("<f4").tobytes(), check=True)
         print(name, round(len(x) / SR, 2), "s")
