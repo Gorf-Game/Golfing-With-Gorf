@@ -327,7 +327,7 @@ func _menu() -> void:
 	var v: VBoxContainer = p[1]
 	v.add_theme_constant_override("separation", 2)
 	v.add_child(_label(36, 600, PALE)); _paused = v.get_child(0)
-	for q: Array in [["resume", "Resume"], ["restart", "Restart hole"], ["fresh", "Start a new round"], ["pace", ""], ["sens", ""], ["quality", ""], ["full", "Full screen (F11)"], ["sound", "Sound settings"], ["leave_game", "Leave this game"], ["quit", "Quit to desktop"]]:
+	for q: Array in [["resume", "Resume"], ["restart", "Restart hole"], ["fresh", "Start a new round"], ["pace", ""], ["sens", ""], ["chase", ""], ["quality", ""], ["full", "Full screen (F11)"], ["sound", "Sound settings"], ["leave_game", "Leave this game"], ["quit", "Quit to desktop"]]:
 		var b := _button(q[1]); b.alignment = HORIZONTAL_ALIGNMENT_LEFT
 		b.pressed.connect(func() -> void: pressed.emit(q[0]))
 		v.add_child(b); _menu_b[q[0]] = b

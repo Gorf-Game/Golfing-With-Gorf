@@ -35,6 +35,9 @@ var R := Vector3.RIGHT
 var step := 0.0 ## 0 behind the ball, 1 over it
 var fov := 62.0
 var follow := 0.0
+var chase := Chase.new()
+var chasing := true ## a setting: the camera goes with the ball
+var dimming := false ## fading out before it comes back to you
 var shake := 0.0
 var time := 0.0
 var acc := 0.0
@@ -112,7 +115,7 @@ func _ready() -> void:
 	ball.hit_pole.connect(func() -> void: Sfx.play("pole", .6))
 	ball.hit_tree.connect(func(leaves: bool) -> void: Sfx.play("leaves", .4) if leaves else Sfx.play("trunk", .8))
 	ball.bounced.connect(func(s: String, v: float, at: Vector3, dir: float) -> void:
-		Sfx.land(s, v, clampf(1.15 - at.distance_to(eye) / 190, .05, 1))
+		Sfx.land(s, v, clampf(1.15 - at.distance_to(cam.position) / 190, .05, 1))
 		if v > 9 and s == "green": world.scar(at.x, at.z, dir, .055)
 		elif v > 5 and s == "sand": fx.burst("sand", 34, at, dir, 1.6, 2.4, .006))
 	hole = scores.size() if scores.size() < 18 else 0
@@ -190,6 +193,7 @@ func _load() -> void:
 	sens = clampf(float(c.get_value("game", "sensitivity", 1.0)), .25, 3)
 	sw.pace = clampi(int(c.get_value("game", "pace", 1)), 0, 2)
 	quality = clampi(int(c.get_value("game", "quality", 1)), 0, 2)
+	chasing = bool(c.get_value("game", "chase", true))
 	Sfx.muted = bool(c.get_value("game", "muted", false))
 	for k: String in Sfx.KINDS: Sfx.set_level(k, float(c.get_value("sound", k, 1.0)))
 	for n: Variant in c.get_value("game", "totals", []): totals.append(int(n))
@@ -200,7 +204,7 @@ func _load() -> void:
 
 func _save() -> void:
 	var c := ConfigFile.new()
-	c.set_value("game", "sensitivity", sens); c.set_value("game", "pace", sw.pace); c.set_value("game", "quality", quality)
+	c.set_value("game", "sensitivity", sens); c.set_value("game", "pace", sw.pace); c.set_value("game", "quality", quality); c.set_value("game", "chase", chasing)
 	c.set_value("game", "muted", Sfx.muted); c.set_value("game", "totals", totals); c.set_value("game", "scores", _solo if party.on else scores); c.set_value("game", "name", hud.nick.text)
 	for k: String in Sfx.KINDS: c.set_value("sound", k, Sfx.level[k])
 	c.save("user://settings.cfg")
@@ -208,6 +212,7 @@ func _save() -> void:
 func _options() -> void:
 	hud.set_option("pace", "Full power swipe: " + Swing.PACE[sw.pace][0])
 	hud.set_option("sens", "Mouse sensitivity: %d%%" % roundi(sens * 100))
+	hud.set_option("chase", "Camera: " + ("follows the ball" if chasing else "stays with you"))
 	hud.set_option("quality", "Graphics: " + ["low", "medium", "high"][quality])
 	hud.show_sound()
 	for i in world.grass.size():
@@ -250,6 +255,7 @@ func _menu(what: String) -> void:
 			while i < all.size() and all[i] <= sens + .01: i += 1
 			sens = all[i % all.size()]
 		"quality": quality = (quality + 1) % 3
+		"chase": chasing = not chasing
 		"full": _fullscreen()
 		"sound": hud.open_mixer(true)
 		"mute": Sfx.muted = not Sfx.muted
@@ -260,7 +266,7 @@ func _menu(what: String) -> void:
 				party.net.quit()
 				await get_tree().create_timer(.3).timeout
 			get_tree().quit()
-	if what in ["pace", "sens", "quality", "mute", "levels"]:
+	if what in ["pace", "sens", "quality", "chase", "mute", "levels"]:
 		_options()
 		_save()
 
@@ -479,6 +485,7 @@ func setup() -> void:
 		var q := Course.along(here(), minf(Course.line_at(here(), ball.x, ball.z)[1] + 190, here().length))
 		to = Vector2(q[0], q[1])
 	look_from = Vector3.INF
+	_end_chase()
 	aim = atan2(to.x - ball.x, -(to.y - ball.z))
 	phase = "aim"
 	club = auto_club()
@@ -621,9 +628,13 @@ func _rest() -> void:
 	_log({"green": "Green", "path": "Path"}.get(lie, WHERE.get(lie, "")))
 	hud.say(Course.dist_text(shots[-1].d), (note + ". " if note else "") + Course.dist_text(ball.to_pin()) + " left")
 	var near := Vector2(ball.x - eye.x, ball.z - eye.z).length() < 4
-	later(func() -> void:
-		if near: walk(Callable())
-		else: roam(true), 1.7 if near else 1.5)
+	if near: later(func() -> void: walk(Callable()), 1.7)
+	else: _come_back(func() -> void: roam(true), 1.9)
+
+## Does something after a while. If the camera is off with the ball by then, it fades out first.
+func _come_back(then: Callable, wait: float) -> void:
+	later(func() -> void: dimming = chase.on, wait - .36)
+	later(then, wait)
 
 func _penalty(title: String, text: String) -> void:
 	phase = "wait"
@@ -635,7 +646,7 @@ func _splash() -> void:
 	splash_at(Vector2(ball.x, ball.z), Vector2(ball.vx, ball.vz), clampf(ball.vel().length() / 28, .2, 1))
 	_log("Water")
 	_penalty("In the water", "One penalty stroke")
-	later(func() -> void:
+	_come_back(func() -> void:
 		var x: float = ball.dry.x
 		var z: float = ball.dry.y
 		for i in 80:
@@ -653,7 +664,7 @@ func splash_at(at: Vector2, going: Vector2, how: float) -> void:
 	var p := Vector3(at.x, Course.WATER, at.y)
 	fx.splash(p, going, how)
 	world.ring(at, .45 + how * .75)
-	Sfx.play("splash", clampf(1.2 - p.distance_to(eye) / 220, .15, 1) * (.45 + .55 * how), 1.2 - .25 * how)
+	Sfx.play("splash", clampf(1.2 - p.distance_to(cam.position) / 220, .15, 1) * (.45 + .55 * how), 1.2 - .25 * how)
 
 func _out() -> void:
 	_log("Out of bounds")
@@ -673,7 +684,7 @@ func _holed() -> void:
 	_save()
 	drop = .001
 	Sfx.play("cup", .8)
-	later(_finish, .9)
+	_come_back(_finish, 1.5 if chase.on else .9)
 
 func total() -> int:
 	return scores.reduce(func(a: int, b: int) -> int: return a + b, 0)
@@ -799,11 +810,17 @@ func near_ball() -> bool:
 func roam(face: bool) -> void:
 	if phase == "aim": lined = {x = ball.x, z = ball.z, aim = aim, club = club, pitch = pitch}
 	P = eye
+	_end_chase()
 	vel = Vector2.ZERO
 	yaw = atan2(ball.x - P.x, -(ball.z - P.z)) if face else aim
 	tilt = -.04 if face else pitch
 	_land()
 	phase = "roam"
+
+func _end_chase() -> void:
+	if chase.on: fov = 62
+	chase.stop()
+	dimming = false
 
 func line_up() -> void:
 	var was := eye
@@ -1006,7 +1023,7 @@ func tick(dt: float) -> void:
 		hud.pin.text = Course.dist_text(ball.to_pin()) + " to the pin"
 		if not ball.rolling and not Ball.CLUBS[club].putt and _path.size() < 900: _path.append(ball.pos())
 	fx.tick(dt)
-	world.water(dt, eye)
+	world.water(dt, cam.position)
 	_view(dt)
 	_show(dt)
 
@@ -1034,10 +1051,11 @@ func _view(dt: float) -> void:
 		q = q.slerp(Quaternion(Basis.looking_at(org + F * (.1 if putt else .05) + R * .12 - at)), e)
 	var want := 62.0
 	if sw.done and over: # the head comes up to follow the ball
-		var d := ball.pos() - at
+		if chasing: chase.tick(dt, ball, at, Vector2(ball.x, ball.z).distance_to(from), Vector2(F.x, F.z), putt)
+		var d := ball.pos() - (chase.at if chase.on else at)
 		follow = minf(1, follow + dt * (1.4 if putt else 2.6))
 		q = q.slerp(Quaternion(Basis.looking_at(d)), smoothstep(0, 1, follow))
-		want = clampf(70 - d.length() * 2.6, 24, 62) if putt else clampf(66 - d.length() * .32, 13, 62)
+		want = clampf(70 - d.length() * 2.6, 24, 62) if putt else clampf(66 - d.length() * .32, 44 if chase.on else 13, 62)
 	else: follow = 0
 	var walking := phase in ["roam", "drive"]
 	if phase == "roam":
@@ -1067,13 +1085,13 @@ func _view(dt: float) -> void:
 	look = look.slerp(q, 1 - exp(-dt * ((7.0 if look_off.length() > .2 else 26.0) if phase == "aim" or walking else 18.0))).normalized()
 	fov += (want - fov) * (1 - exp(-dt * (14.0 if held.looking() or fov < 40 and walking or fov < 40 and phase == "aim" else 5.0 if phase == "drive" else 2.2)))
 	eye = at
-	cam.transform = Transform3D(Basis(look), at)
+	cam.transform = Transform3D(Basis(look), chase.at if chase.on else at)
 	if shake > .01:
 		cam.rotate_object_local(Vector3.BACK, sin(time * 70) * shake * .007)
 		cam.rotate_object_local(Vector3.RIGHT, cos(time * 83) * shake * .006)
 		shake *= exp(-dt * 9)
 	cam.fov = fov
-	me.visible = walking or over and step > .03
+	me.visible = walking or over and step > .03 and not (chase.on and chase.at.distance_to(at) > 1.5)
 	held.follow(cam, dt, minf(vel.length(), 7.2) * (0.0 if airborne else 1.0) if phase == "roam" else absf(buggy.v) * .3 if phase == "drive" else 0.0)
 	hud.scope.visible = held.looking()
 	hud.play.visible = phase != "menu" and not held.looking()
@@ -1094,6 +1112,7 @@ func _show(dt: float) -> void:
 		var rest := Course.pin + (from - Course.pin).normalized() * .045 # against the liner, beside the pole
 		at = Vector3(lerpf(ball.x, rest.x, minf(1, drop * 8)), ball.y - minf(World.DEEP, drop * drop * 6), lerpf(ball.z, rest.y, minf(1, drop * 8)))
 	_ball_mesh.position = at
+	_ball_mesh.scale = Vector3.ONE * (clampf((at.distance_to(cam.position) - 3) * .5, 1, 3) if chase.on and ball.moving else 1.0) # a little larger in flight, or you would lose it
 	_ball_mesh.visible = not in_hand or phase in ["aim", "swing", "back", "menu"]
 	if not ball.moving and not in_hand and drop == 0: _ball_mesh.position.y -= {"deep": .012, "sand": .014, "rough": .005}.get(_lie, 0.0) # it sits down in grass and sand
 	var putt: bool = Ball.CLUBS[club].putt
@@ -1149,7 +1168,7 @@ func _show(dt: float) -> void:
 	if held.card_up and party.on and fmod(time, 1) < dt: # the others play on while you read it
 		held.card.players = _rows()
 		held.refresh()
-	hud.fade.modulate.a = move_toward(hud.fade.modulate.a, 1.0 if phase == "fading" else 0.0, dt / .36)
+	hud.fade.modulate.a = move_toward(hud.fade.modulate.a, 1.0 if phase == "fading" or dimming else 0.0, dt / .36)
 
 func _draw_trail() -> void:
 	if _path.size() < 2:
