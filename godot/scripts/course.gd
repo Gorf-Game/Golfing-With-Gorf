@@ -15,11 +15,13 @@ const EDGE := 14.0 ## this close to the end of the land is out of bounds
 const WATER := -1.3
 const YD := 1.0936
 
-## Bounce, grip on landing, and rolling drag (m/s2) for each kind of ground.
+## How a ball takes to the ground. e: bounce, against firm turf. mu: grip on a skidding ball. dig: how easily it dents. hold: forward speed the grass or sand swallows at each bounce.
+## a, c: what slows a rolling ball, metres a second each second, always and for each metre a second of speed. On a green c is only for a ball that came from the air: a putt rolls true.
 const SURFACE := {
-	"green": {e = .34, g = .75, a = .6}, "fairway": {e = .36, g = .66, a = 3.0}, "rough": {e = .26, g = .5, a = 5.0},
-	"deep": {e = .18, g = .4, a = 9.0}, "sand": {e = .04, g = .2, a = 16.0}, "water": {e = 0.0, g = 0.0, a = 9.0},
-	"path": {e = .46, g = .4, a = 2.4}}
+	"green": {e = .80, mu = .45, dig = 1.0, hold = .16, a = .6, c = .35}, "fairway": {e = .82, mu = .42, dig = .80, hold = .14, a = 2.8, c = .35},
+	"rough": {e = .75, mu = .5, dig = 1.0, hold = .28, a = 3.5, c = .8}, "deep": {e = .45, mu = .6, dig = 1.2, hold = .5, a = 6.0, c = 2.0},
+	"sand": {e = .12, mu = .7, dig = 1.6, hold = .6, a = 12.0, c = 4.0}, "water": {e = 0.0, mu = 0.0, dig = 0.0, hold = 0.0, a = 9.0, c = 0.0},
+	"path": {e = 1.5, mu = .3, dig = 0.0, hold = 0.0, a = 1.4, c = 0.0}}
 ## How much of a full shot you get from each lie.
 const LIE := {"green": 1.0, "fairway": 1.0, "rough": .88, "deep": .74, "sand": .72, "water": 1.0, "path": .94}
 

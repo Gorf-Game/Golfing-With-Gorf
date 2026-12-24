@@ -1,5 +1,5 @@
 class_name Ball extends RefCounted
-## Clubs and ball physics. Numbers are kept as plain 64-bit floats so results match the first version of the game shot for shot.
+## Clubs and ball physics. The flight is kept in plain 64-bit floats, so it matches the first version of the game.
 
 signal bounced(surface: String, speed: float, pos: Vector3, dir: float)
 signal hit_tree(leaves: bool)
@@ -42,6 +42,8 @@ var wy := 0.0
 var wz := 0.0
 var wind := Vector2.ZERO
 var rolling := false
+var landed := false ## it came down from the air, so it still chatters over the turf as it rolls
+var gripped := true ## rolling without skidding, as a putt does from the start
 var moving := false
 var time := 0.0
 var still := 0.0
@@ -108,8 +110,8 @@ func step(dt: float) -> void:
 	if not rolling:
 		fly(dt)
 		_trees(dt)
-		var g := Course.ground(x, z) + RADIUS
-		var name := Course.surface(x, z)
+		var g := _ground(x, z) + RADIUS
+		var name := _surface(x, z)
 		if name != "water":
 			dry = Vector2(x, z)
 		elif y < Course.WATER:
@@ -133,6 +135,11 @@ func step(dt: float) -> void:
 	_walls()
 	if Course.is_out(x, z) or time > 45:
 		_end(went_out)
+
+# what is under the ball; the tests put it on flat ground
+func _ground(px: float, pz: float) -> float: return Course.ground(px, pz)
+func _surface(px: float, pz: float) -> String: return Course.surface(px, pz)
+func _slope(px: float, pz: float) -> Vector2: return Course.slope(px, pz)
 
 func vel() -> Vector3:
 	return Vector3(vx, vy, vz)
@@ -188,50 +195,68 @@ func _trees(dt: float) -> void:
 				t.quiet = time + .9
 				hit_tree.emit(true)
 
+## Landing on turf, after A. R. Penner, "The run of a golf ball". The faster and flatter the ball comes in, the more it digs in and rebounds off the front of its own dent,
+## which takes away most of its forward speed. Friction then turns what is left into roll, and backspin fights it.
+const R := .0213
 func _bounce(g: float, name: String) -> void:
 	var s: Dictionary = Course.SURFACE[name]
-	var sl := Course.slope(x, z)
-	var a := float(sl.x)
-	var b := float(sl.y)
-	var l := sqrt(a * a + 1 + b * b)
-	var nx := -a / l
-	var ny := 1 / l
-	var nz := -b / l
-	var vn := vx * nx + vy * ny + vz * nz
+	var sl := _slope(x, z)
+	var n := Vector3(-sl.x, 1, -sl.y).normalized()
+	var v := vel()
+	var w := Vector3(wx, wy, wz)
 	y = g
-	if vn >= 0:
+	var down := -v.dot(n)
+	if down <= 0:
 		return
-	var tx := vx - vn * nx
-	var ty := vy - vn * ny
-	var tz := vz - vn * nz
-	# speed of the point touching the ground: backspin makes it grab
-	var sx := tx - .0213 * (wy * nz - wz * ny)
-	var sz := tz - .0213 * (wx * ny - wy * nx)
-	var k: float = 2.0 / 7 * s.g * 1.35
-	tx -= sx * k
-	tz -= sz * k
-	ty *= 1 - k
-	wx *= .45
-	wy *= .45
-	wz *= .45
-	var e: float = s.e * clampf(1.15 - absf(vn) * .012, .45, 1)
-	vx = tx - vn * e * nx
-	vy = ty - vn * e * ny
-	vz = tz - vn * e * nz
-	if -vn * e < .55:
+	var speed := v.length()
+	var along := v + n * down
+	if along.length() > .01:
+		var flat := rad_to_deg(acos(clampf(down / speed, 0, 1))) # 0 straight down, 90 skimming
+		var tilt := deg_to_rad(minf(15.4 * speed / 18.6 * flat / 44.4, 24) * minf(1, down / 11) * s.dig) # a skimming ball hardly dents it
+		n = (n * cos(tilt) - along.normalized() * sin(tilt)).normalized()
+	var vn := -v.dot(n)
+	var hard := minf(vn, 20)
+	var e: float = s.e * (.51 - .0375 * hard + .000903 * hard * hard)
+	var t := v + n * vn
+	var slip := t + w.cross(-n * R)
+	var size := slip.length()
+	if size > .001:
+		var push := minf(s.mu * (1 + e) * vn, size * 2 / 7) # enough to stop the slip, or as much as the turf can give
+		slip /= size
+		t -= slip * push
+		w += n.cross(slip) * push / (.4 * R)
+	t *= 1 - s.hold
+	v = t + n * e * vn
+	vx = v.x; vy = v.y; vz = v.z
+	wx = w.x; wy = w.y; wz = w.z
+	var up := v.dot(Vector3(-sl.x, 1, -sl.y).normalized())
+	if up < .6:
 		rolling = true
-	bounced.emit(name, -vn, pos(), atan2(vx, -vz))
+		gripped = false
+	landed = true
+	bounced.emit(name, down, pos(), atan2(vx, -vz))
 
-## Returns true when the ball has finished.
+## Returns true when the ball has finished. It skids first, until its spin matches its speed, and then rolls.
 func _roll(dt: float) -> bool:
-	var name := Course.surface(x, z)
+	var name := _surface(x, z)
 	if name == "water":
 		_end(splashed)
 		return true
 	dry = Vector2(x, z)
-	var drag: float = Course.SURFACE[name].a
-	var sl := Course.slope(x, z)
+	var s: Dictionary = Course.SURFACE[name]
+	if not gripped:
+		var slip := Vector2(vx + R * wz, vz - R * wx)
+		var push: float = s.mu * 9.81 * dt
+		if slip.length() <= 3.5 * push: gripped = true
+		else:
+			slip = slip.normalized() * push
+			vx -= slip.x
+			vz -= slip.y
+			wz -= slip.x / (.4 * R)
+			wx += slip.y / (.4 * R)
+	var sl := _slope(x, z)
 	var sp := Course.hyp(vx, vz)
+	var drag: float = s.a + (s.c * sp if landed or name != "green" else 0.0) # long grass holds a fast ball harder
 	var gx := -7.0 * sl.x
 	var gz := -7.0 * sl.y
 	if sp > .03:
@@ -243,7 +268,11 @@ func _roll(dt: float) -> bool:
 		vz += gz * dt
 	x += vx * dt
 	z += vz * dt
-	var g := Course.ground(x, z) + RADIUS
+	if gripped:
+		wx = vz / R
+		wy = 0
+		wz = -vx / R
+	var g := _ground(x, z) + RADIUS
 	vy = (g - y) / dt
 	y = g
 	var px := x - Course.pin.x

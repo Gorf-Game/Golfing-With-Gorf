@@ -139,6 +139,8 @@ func strike(ball: Ball, aim: float, uphill: float, across: float, lie: String, m
 	ball.wy = -sin(tilt) * s
 	ball.wz = sin(dir) * cos(tilt) * s
 	ball.rolling = putt
+	ball.landed = false
+	ball.gripped = true
 	ball.moving = true
 	ball.time = 0
 	ball.still = 0

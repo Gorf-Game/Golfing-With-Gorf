@@ -71,6 +71,7 @@ var _slow := 0.0
 var _timers: Array[Dictionary] = []
 
 var _ball_mesh: MeshInstance3D
+var _turn := Basis.IDENTITY ## how the ball is turned
 var _peg: Node3D
 var _aim_line: MeshInstance3D
 var _ring: MeshInstance3D
@@ -169,8 +170,7 @@ func _scale() -> void:
 
 func _props() -> void:
 	var s := SphereMesh.new(); s.radius = Ball.RADIUS; s.height = Ball.RADIUS * 2
-	var bm := World.plain(Color.WHITE, .4); bm.emission_enabled = true; bm.emission = Color(.03, .03, .028)
-	_ball_mesh = world.put(s, bm)
+	_ball_mesh = world.put(s, World.shader_mat("ball"))
 	_peg = Node3D.new(); add_child(_peg)
 	var wood := World.plain(Color("e9dfc4"), .7)
 	for q: Array in [[.0026, .0018, .05, -.018], [.0072, .0028, .009, .010]]:
@@ -1112,7 +1112,8 @@ func _show(dt: float) -> void:
 		var rest := Course.pin + (from - Course.pin).normalized() * .045 # against the liner, beside the pole
 		at = Vector3(lerpf(ball.x, rest.x, minf(1, drop * 8)), ball.y - minf(World.DEEP, drop * drop * 6), lerpf(ball.z, rest.y, minf(1, drop * 8)))
 	_ball_mesh.position = at
-	_ball_mesh.scale = Vector3.ONE * (clampf((at.distance_to(cam.position) - 3) * .5, 1, 3) if chase.on and ball.moving else 1.0) # a little larger in flight, or you would lose it
+	_spin(dt)
+	_ball_mesh.basis = _turn.scaled(Vector3.ONE * (clampf((at.distance_to(cam.position) - 3) * .5, 1, 3) if chase.on and ball.moving else 1.0)) # a little larger in flight, or you would lose it
 	_ball_mesh.visible = not in_hand or phase in ["aim", "swing", "back", "menu"]
 	if not ball.moving and not in_hand and drop == 0: _ball_mesh.position.y -= {"deep": .012, "sand": .014, "rough": .005}.get(_lie, 0.0) # it sits down in grass and sand
 	var putt: bool = Ball.CLUBS[club].putt
@@ -1169,6 +1170,15 @@ func _show(dt: float) -> void:
 		held.card.players = _rows()
 		held.refresh()
 	hud.fade.modulate.a = move_toward(hud.fade.modulate.a, 1.0 if phase == "fading" or dimming else 0.0, dt / .36)
+
+## Turns the ball with its spin. A real one spins too fast to see in the air, so there it is shown slower.
+func _spin(dt: float) -> void:
+	if not ball.moving:
+		if phase in ["aim", "swing"] and not sw.done: _turn = Basis(Vector3.UP, -aim) # the line points where you aim
+		return
+	var w := Vector3(ball.wx, ball.wy, ball.wz)
+	if not ball.rolling: w *= .15
+	if w.length() > .01: _turn = (Basis(w.normalized(), w.length() * dt) * _turn).orthonormalized()
 
 func _draw_trail() -> void:
 	if _path.size() < 2:
