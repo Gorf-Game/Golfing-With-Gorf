@@ -1,0 +1,26 @@
+shader_type spatial;
+render_mode cull_disabled, diffuse_lambert, specular_disabled, alpha_to_coverage;
+uniform sampler2D tex : source_color, filter_linear_mipmap;
+uniform vec3 sun_dir;
+varying vec3 ww;
+varying vec3 vn;
+void vertex() {
+	vec3 at = MODEL_MATRIX[3].xyz;
+	float ph = at.x * 0.7 + at.z * 0.4, r = min(VERTEX.y * 0.28, 1.6);
+	VERTEX.x += (sin(TIME * 1.1 + ph + VERTEX.y * 0.35) * 0.035 + sin(TIME * 3.3 + VERTEX.x * 2.7 + VERTEX.z * 3.1) * 0.016) * r;
+	VERTEX.z += sin(TIME * 0.9 + ph * 1.3 + VERTEX.y * 0.3) * 0.03 * r;
+	ww = (MODEL_MATRIX * vec4(VERTEX, 1.0)).xyz;
+	vn = normalize((VIEW_MATRIX * MODEL_MATRIX * vec4(NORMAL, 0.0)).xyz);
+}
+void fragment() {
+	vec4 t = texture(tex, UV);
+	vec2 tx = UV * 512.0;
+	float lod = 0.5 * log2(max(1.0, max(dot(dFdx(tx), dFdx(tx)), dot(dFdy(tx), dFdy(tx)))));
+	vec3 view = normalize(ww - CAMERA_POSITION_WORLD);
+	ALBEDO = t.rgb * COLOR.rgb * 2.0 * (1.0 + vec3(0.85, 0.75, 0.3) * pow(max(dot(view, sun_dir), 0.0), 3.0));
+	BACKLIGHT = ALBEDO * 0.35;
+	ALPHA = t.a * (1.0 + lod * 0.2);
+	ALPHA_SCISSOR_THRESHOLD = 0.42;
+	NORMAL = normalize(vn);
+	ROUGHNESS = 1.0;
+}

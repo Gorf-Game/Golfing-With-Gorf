@@ -1,0 +1,719 @@
+extends Node3D
+## The game: what you are doing, input, camera and scoring.
+## phase: menu, aim, swing (club in hand), back (putting it down), wait (ball moving or result showing), roam, fading, done
+
+const PEG := .034
+var phase := "menu"
+var world: World
+var hud: Hud
+var me: Golfer
+var fx: Fx
+var cam: Camera3D
+var ball := Ball.new()
+var sw := Swing.new()
+
+var aim := 0.0
+var pitch := -.05
+var club := 0
+var strokes := 0
+var shots: Array[Dictionary] = []
+var rounds: Array[int] = []
+var paused := false
+var from := Vector2.ZERO ## where the last shot was played from
+var lined := {} ## your line, kept if you walk off and come back
+
+var F := Vector3.FORWARD
+var R := Vector3.RIGHT
+var step := 0.0 ## 0 behind the ball, 1 over it
+var fov := 62.0
+var follow := 0.0
+var shake := 0.0
+var time := 0.0
+var acc := 0.0
+var eye := Vector3.ZERO
+var look := Quaternion.IDENTITY
+var look_snap := true
+var look_off := Vector3.ZERO
+var look_from := Vector3.INF
+var eff := 0.0
+var note := ""
+var drop := 0.0
+var contour := 0.0
+
+# walking
+var P := Vector3.ZERO
+var yaw := 0.0
+var tilt := 0.0
+var vel := Vector2.ZERO
+var bob := 0.0
+
+var sens := 1.0
+var quality := 1
+var _slow := 0.0
+var _timers: Array[Dictionary] = []
+
+var _ball_mesh: MeshInstance3D
+var _peg: Node3D
+var _aim_line: MeshInstance3D
+var _ring: MeshInstance3D
+var _trail: MeshInstance3D
+var _path: PackedVector3Array = []
+var _drops: MultiMeshInstance3D
+var _drop_at: Array[Vector3] = [] ## x, z, seconds left
+
+func _ready() -> void:
+	world = World.new(); add_child(world)
+	me = Golfer.new(); add_child(me)
+	fx = Fx.new(); add_child(fx)
+	hud = Hud.new(); add_child(hud)
+	cam = Camera3D.new(); cam.near = .06; cam.far = 2500; add_child(cam)
+	_props()
+	_load()
+	Input.use_accumulated_input = false
+	get_window().size_changed.connect(_scale)
+	_scale()
+	hud.pressed.connect(_menu)
+	hud.club_picked.connect(set_club)
+	sw.impact.connect(_impact)
+	ball.stopped.connect(_rest)
+	ball.holed.connect(_holed)
+	ball.splashed.connect(_splash)
+	ball.went_out.connect(_out)
+	ball.hit_pole.connect(func() -> void: Sfx.hit(2600, 6, .4, .12))
+	ball.hit_tree.connect(func(leaves: bool) -> void: Sfx.hit(1800, .5, .18, .25) if leaves else Sfx.hit(700, 3, .3, .07))
+	ball.bounced.connect(func(s: String, v: float, at: Vector3, dir: float) -> void:
+		Sfx.hit(420 if s == "sand" else 260, 1, clampf(v * .025, .02, .4), .09)
+		if v > 9 and s == "green": world.scar(at.x, at.z, dir, .055)
+		elif v > 5 and s == "sand": fx.burst("sand", 34, at, dir, 1.6, 2.4, .006))
+	new_hole()
+	setup()
+	phase = "menu"
+
+func _scale() -> void:
+	get_window().content_scale_factor = clampf(get_window().size.y / 860.0, .8, 3)
+
+func _props() -> void:
+	var s := SphereMesh.new(); s.radius = Ball.RADIUS; s.height = Ball.RADIUS * 2
+	var bm := World.plain(Color.WHITE, .4); bm.emission_enabled = true; bm.emission = Color(.03, .03, .028)
+	_ball_mesh = world.put(s, bm)
+	_peg = Node3D.new(); add_child(_peg)
+	var wood := World.plain(Color("e9dfc4"), .7)
+	for q: Array in [[.0026, .0018, .05, -.018], [.0072, .0028, .009, .010]]:
+		var o := MeshInstance3D.new(); o.mesh = Golfer.tube(q[0], q[1], q[2]); o.material_override = wood; o.position.y = q[3]; _peg.add_child(o)
+	var lm := World.plain(Color(1, .99, .95, .6)); lm.shading_mode = BaseMaterial3D.SHADING_MODE_UNSHADED; lm.transparency = BaseMaterial3D.TRANSPARENCY_ALPHA; lm.cull_mode = BaseMaterial3D.CULL_DISABLED; lm.disable_fog = true
+	_aim_line = world.put(null, lm, Vector3.ZERO, false)
+	_ring = world.put(null, lm, Vector3.ZERO, false)
+	_trail = world.put(null, lm, Vector3.ZERO, false)
+	_drops = MultiMeshInstance3D.new()
+	var mm := MultiMesh.new(); mm.transform_format = MultiMesh.TRANSFORM_3D
+	var dm := SphereMesh.new(); dm.radius = .02; dm.height = .012; dm.radial_segments = 8; dm.rings = 3
+	mm.mesh = dm; mm.instance_count = 170
+	_drops.multimesh = mm; _drops.material_override = lm; _drops.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF; add_child(_drops)
+	for i in 170: _drop_at.append(Vector3(1e3, 1e3, 0))
+
+# ---------- settings ----------
+func _load() -> void:
+	var c := ConfigFile.new()
+	c.load("user://settings.cfg")
+	sens = clampf(float(c.get_value("game", "sensitivity", 1.0)), .25, 3)
+	sw.pace = clampi(int(c.get_value("game", "pace", 1)), 0, 2)
+	quality = clampi(int(c.get_value("game", "quality", 1)), 0, 2)
+	Sfx.muted = bool(c.get_value("game", "muted", false))
+	for n: Variant in c.get_value("game", "rounds", []): rounds.append(int(n))
+	_options()
+
+func _save() -> void:
+	var c := ConfigFile.new()
+	c.set_value("game", "sensitivity", sens); c.set_value("game", "pace", sw.pace); c.set_value("game", "quality", quality)
+	c.set_value("game", "muted", Sfx.muted); c.set_value("game", "rounds", rounds)
+	c.save("user://settings.cfg")
+
+func _options() -> void:
+	hud.set_option("pace", "Full power swipe: " + Swing.PACE[sw.pace][0])
+	hud.set_option("sens", "Mouse sensitivity: %d%%" % roundi(sens * 100))
+	hud.set_option("quality", "Graphics: " + ["low", "medium", "high"][quality])
+	hud.set_option("sound", "Sound: " + ("off" if Sfx.muted else "on"))
+	for i in world.grass.size():
+		var o: MultiMeshInstance3D = world.grass[i].node
+		o.multimesh.visible_instance_count = int(o.multimesh.instance_count * [.4, .75, 1.0][quality])
+	get_viewport().scaling_3d_scale = [.75, 1.0, 1.0][quality]
+	get_viewport().msaa_3d = [Viewport.MSAA_DISABLED, Viewport.MSAA_2X, Viewport.MSAA_4X][quality]
+	world.env.ssao_enabled = quality > 0
+	world.env.ssr_enabled = quality > 0
+	RenderingServer.directional_shadow_atlas_set_size([2048, 4096, 8192][quality], true)
+
+func _menu(what: String) -> void:
+	match what:
+		"go":
+			hud.start.visible = false
+			hud.play.visible = true
+			_capture(true)
+			setup()
+		"resume": pause(false)
+		"restart":
+			pause(false)
+			restart()
+		"card": toggle_card()
+		"pace": sw.pace = (sw.pace + 1) % 3
+		"sens":
+			var all := [.5, .6, .7, .8, .9, 1.0, 1.15, 1.3, 1.5, 1.75, 2.0]
+			var i := 0
+			while i < all.size() and all[i] <= sens + .01: i += 1
+			sens = all[i % all.size()]
+		"quality": quality = (quality + 1) % 3
+		"full": _fullscreen()
+		"sound": Sfx.muted = not Sfx.muted
+		"quit": get_tree().quit()
+	if what in ["pace", "sens", "quality", "sound"]:
+		_options()
+		_save()
+
+func _fullscreen() -> void:
+	var w := get_window()
+	w.mode = Window.MODE_MAXIMIZED if w.mode == Window.MODE_FULLSCREEN else Window.MODE_FULLSCREEN
+
+func _capture(on: bool) -> void:
+	Input.mouse_mode = Input.MOUSE_MODE_CAPTURED if on else Input.MOUSE_MODE_VISIBLE
+
+func pause(on: bool) -> void:
+	if phase == "menu" or on == paused: return
+	hud.card.visible = false
+	if on: release()
+	paused = on
+	hud.open_menu(on)
+	_capture(not on)
+
+func _notification(what: int) -> void:
+	if what == NOTIFICATION_APPLICATION_FOCUS_OUT and is_node_ready(): pause(true)
+
+# ---------- input ----------
+func _unhandled_input(e: InputEvent) -> void:
+	if e is InputEventKey and e.pressed and not e.echo and e.keycode == KEY_F11:
+		_fullscreen()
+		return
+	if phase == "menu": return
+	if e.is_action_pressed("ui_cancel"):
+		if hud.card.visible: hud.card.visible = false
+		else: pause(not paused)
+		get_viewport().set_input_as_handled()
+		return
+	if paused: return
+	if e is InputEventMouseMotion:
+		# the same units as a browser: physical pixels, less the screen's zoom
+		var k := sens / maxf(1, DisplayServer.screen_get_dpi() / 96.0)
+		move(clampf(e.screen_relative.x * k, -250, 250), clampf(e.screen_relative.y * k, -250, 250))
+	elif e is InputEventMouseButton:
+		if e.button_index == MOUSE_BUTTON_LEFT:
+			if e.pressed:
+				_capture(true)
+				press()
+			else: release()
+		elif e.pressed and e.button_index == MOUSE_BUTTON_WHEEL_DOWN: set_club(mini(club + 1, 6))
+		elif e.pressed and e.button_index == MOUSE_BUTTON_WHEEL_UP: set_club(maxi(club - 1, 0))
+	elif e is InputEventKey and not e.echo:
+		if e.physical_keycode == KEY_SPACE:
+			if e.pressed: press()
+			else: release()
+		elif e.pressed:
+			match e.physical_keycode:
+				KEY_Q: set_club(posmod(club - 1, 7))
+				KEY_E: set_club((club + 1) % 7)
+				KEY_1, KEY_2, KEY_3, KEY_4, KEY_5, KEY_6, KEY_7: set_club(e.physical_keycode - KEY_1)
+				KEY_F:
+					if phase == "roam":
+						if near_ball(): line_up()
+						else: walk(Callable())
+				KEY_R:
+					if phase in ["aim", "roam", "done"]: restart()
+				KEY_TAB: toggle_card()
+				KEY_M: _menu("sound")
+
+func move(dx: float, dy: float) -> void:
+	if phase == "roam":
+		yaw += dx * .0021
+		tilt = clampf(tilt - dy * .0019, -1.3, .9)
+	elif phase == "aim":
+		aim += dx * (.0011 if Ball.CLUBS[club].putt else .0019)
+		pitch = clampf(pitch - dy * .0015, -.75, .3)
+		aids()
+	elif phase == "swing" and sw.held and step >= .75:
+		sw.move(dx, dy)
+
+func press() -> void:
+	match phase:
+		"done":
+			hud.card.visible = false
+			restart()
+		"roam":
+			if near_ball(): line_up()
+			else: hud.say("", "Walk to your ball, or press F to go straight there", 1.8)
+		"aim":
+			phase = "swing"
+			sw.reset()
+			sw.held = true
+			hud.hush()
+
+func release() -> void:
+	if phase != "swing" or not sw.held: return
+	sw.release()
+	if not sw.committed and not sw.done: phase = "back"
+
+# ---------- the hole ----------
+func later(f: Callable, secs: float) -> void:
+	_timers.append({t = secs, f = f})
+
+func new_hole() -> void:
+	_timers.clear()
+	drop = 0
+	lined = {}
+	strokes = 0
+	shots.clear()
+	world.clear_scars()
+	ball.moving = false
+	ball.x = 0
+	ball.z = 0
+	var a := randf() * TAU
+	var s := 1 + randf() * 3.5
+	set_wind(Vector2(cos(a), sin(a)) * s)
+
+func set_wind(w: Vector2) -> void:
+	ball.wind = w
+	world.set_wind(w)
+	hud.wind.text = "Wind %d mph" % roundi(w.length() * 2.237)
+
+func restart() -> void:
+	_timers.clear()
+	ball.moving = false
+	drop = 0
+	hud.hush()
+	walk(new_hole)
+
+## Fade out, do something, and line up at the ball.
+func walk(then: Callable) -> void:
+	phase = "fading"
+	later(func() -> void:
+		if then.is_valid(): then.call()
+		setup(), .4)
+
+func setup() -> void:
+	dirs()
+	var to := Vector2(Course.PIN.x, Course.PIN.y)
+	if ball.to_pin() > 215:
+		var tz := ball.z - 190
+		to = Vector2(Course.fair_x(tz) - 2, tz)
+	look_from = Vector3.INF
+	aim = atan2(to.x - ball.x, -(to.y - ball.z))
+	phase = "aim"
+	club = auto_club()
+	pitch = -.24 if Ball.CLUBS[club].putt else -.07
+	step = 0
+	fov = 62
+	sw.reset()
+	ball.moving = false
+	ball.y = Course.ground(ball.x, ball.z) + Ball.RADIUS
+	_path.clear()
+	_trail.mesh = null
+	if lined and lined.x == ball.x and lined.z == ball.z:
+		aim = lined.aim
+		club = lined.club
+		pitch = lined.pitch
+	look_snap = true
+	set_club(club)
+
+func auto_club() -> int:
+	var lie := Course.surface(ball.x, ball.z)
+	if lie == "green": return 6
+	var b := 5
+	for i in range(5, -1, -1):
+		if Ball.CLUBS[i].d * Course.LIE[lie] <= ball.to_pin() * 1.06: b = i
+	if b == 0 and strokes: b = 1
+	return maxi(b, 3) if lie in ["sand", "deep"] else b
+
+func set_club(i: int) -> void:
+	if phase != "aim": return
+	club = i
+	sw.club = Ball.CLUBS[i]
+	hud.set_club(i)
+	aids()
+
+func dirs() -> void:
+	F = Vector3(sin(aim), 0, -cos(aim))
+	R = Vector3(cos(aim), 0, sin(aim))
+
+## Slope under the ball in degrees: uphill along the shot, and across it (positive: ball above your feet).
+func lie_slope() -> Vector2:
+	dirs()
+	var s := Course.slope(ball.x, ball.z)
+	return Vector2(rad_to_deg(atan(s.x * F.x + s.y * F.z)), rad_to_deg(atan(s.x * R.x + s.y * R.z)))
+
+func teed() -> bool:
+	return Ball.CLUBS[club].h == "wood" and Course.d_tee(ball.x, ball.z) < 0 and not ball.moving and not sw.done and phase in ["aim", "swing", "back", "menu"]
+
+func metres(back: float) -> float:
+	var c := Ball.CLUBS[club]
+	var k := back / sw.max_back()
+	return c.d * k if c.putt else c.d * pow(maxf(k, 0), .78) * Course.LIE[Course.surface(ball.x, ball.z)]
+
+func aids() -> void:
+	dirs()
+	var lie := Course.surface(ball.x, ball.z)
+	var tee := Course.d_tee(ball.x, ball.z) < 0
+	var text := "Par 4. Shot %d. %s" % [strokes + 1, "On the tee" if tee else {"green": "On the green", "fairway": "Fairway", "rough": "Rough", "deep": "Long grass", "sand": "Bunker"}.get(lie, "")]
+	if not tee:
+		var s := lie_slope()
+		if absf(s.x) >= 1.5: text += ", %s %d°" % ["uphill" if s.x > 0 else "downhill", roundi(absf(s.x))]
+		if absf(s.y) >= 1.5 and not Ball.CLUBS[club].putt: text += ", ball %s your feet" % ("above" if s.y > 0 else "below")
+	hud.sub.text = text
+	hud.pin.text = Course.dist_text(ball.to_pin()) + " to the pin"
+	var c := Ball.CLUBS[club]
+	var length := minf(ball.to_pin(), 5) if c.putt else 2.4
+	var st := SurfaceTool.new()
+	st.begin(Mesh.PRIMITIVE_TRIANGLE_STRIP)
+	for i in 24:
+		var at := Vector3(ball.x, 0, ball.z) + F * (-.5 + (length + .5) * i / 23)
+		at.y = Course.ground(at.x, at.z) + .012
+		st.add_vertex(at - R * .005)
+		st.add_vertex(at + R * .005)
+	_aim_line.mesh = st.commit()
+	if c.putt: return
+	var mid: Vector3 = Vector3(ball.x, 0, ball.z) + F * c.d * Course.LIE[lie]
+	st.begin(Mesh.PRIMITIVE_TRIANGLE_STRIP)
+	for i in 49:
+		var d := Vector3(cos(i / 48.0 * TAU), 0, sin(i / 48.0 * TAU))
+		for r: float in [3.8, 4.15]:
+			var at: Vector3 = mid + d * r
+			at.y = maxf(Course.ground(at.x, at.z), Course.WATER) + .25
+			st.add_vertex(at)
+	_ring.mesh = st.commit()
+
+func _impact() -> void:
+	var lie := Course.surface(ball.x, ball.z)
+	var peg: bool = phase == "swing" and Ball.CLUBS[club].h == "wood" and Course.d_tee(ball.x, ball.z) < 0
+	var s := lie_slope()
+	var c := Ball.CLUBS[club]
+	var r := sw.strike(ball, aim, s.x, s.y, lie, randf() - .5)
+	eff = r.eff
+	note = r.note
+	if not c.putt: _tear(c, lie)
+	if peg: ball.y += PEG
+	from = Vector2(ball.x, ball.z)
+	ball.dry = from
+	strokes += 1
+	shots.append({c = club, d = -1.0, to = ""})
+	_path.clear()
+	shake = 0.0 if c.putt else eff
+	if c.putt:
+		Sfx.hit(2100, 3, .25 + .4 * eff, .04)
+		Sfx.tone(620, 420, .08, .05)
+	else:
+		Sfx.strike(eff * (1 - .3 * r.u))
+		if r.u > .35: Sfx.hit(1500, 6, .25, .1)
+	if lie in ["sand", "deep"]: Sfx.hit(500, .6, .5, .18)
+
+func _tear(c: Dictionary, lie: String) -> void:
+	var at := Vector3(ball.x, Course.ground(ball.x, ball.z), ball.z)
+	if lie == "sand":
+		world.scar(at.x - F.x * .06, at.z - F.z * .06, aim, -(.26 + .16 * eff))
+		fx.burst("sand", 150, at, aim, 3.4 + 3 * eff, 3.2 + 2 * eff, .0075)
+	elif c.h == "wood":
+		if Course.d_tee(at.x, at.z) < 0: return
+		world.scar(at.x, at.z, aim, .10)
+		fx.burst("grass", 26, at, aim, 2.6, 1.8, .004)
+	else: # a good iron strikes the ball first, so the turf goes from just in front of it
+		world.scar(at.x + F.x * .012, at.z + F.z * .012, aim, (.12 + .12 * eff) * (.8 if lie == "deep" else 1.0))
+		fx.burst("soil", int(46 * eff + 10), at + F * .08, aim, 2.2 + 3.2 * eff, 1.8 + 1.8 * eff, .0068)
+		fx.burst("grass", 34, at + F * .08, aim, 1.8 + 2.8 * eff, 1.8 + 1.6 * eff, .0042)
+
+func _log(to: String) -> void:
+	if shots: shots[-1].merge({d = Course.hyp(ball.x - from.x, ball.z - from.y), to = to}, true)
+
+func _rest() -> void:
+	phase = "wait"
+	_log({"green": "Green", "fairway": "Fairway", "rough": "Rough", "deep": "Long grass", "sand": "Bunker"}.get(Course.surface(ball.x, ball.z), ""))
+	hud.say(Course.dist_text(shots[-1].d), (note + ". " if note else "") + Course.dist_text(ball.to_pin()) + " left")
+	var near := Vector2(ball.x - eye.x, ball.z - eye.z).length() < 4
+	later(func() -> void:
+		if near: walk(Callable())
+		else: roam(true), 1.7 if near else 1.5)
+
+func _penalty(title: String, text: String) -> void:
+	phase = "wait"
+	shots.append({pen = true})
+	strokes += 1
+	hud.say(title, text)
+
+func _splash() -> void:
+	fx.burst("water", 110, Vector3(ball.x, Course.WATER, ball.z), 0, 1.7, 5.2, .016)
+	Sfx.hit(600, .5, .6, .35)
+	_log("Water")
+	_penalty("In the water", "One penalty stroke")
+	later(func() -> void:
+		var x: float = ball.dry.x
+		var z: float = ball.dry.y
+		for i in 80:
+			if Course.d_lake(x, z) >= 8: break
+			var d := Vector2(x - 66, (z + 205) * .25).normalized()
+			x += d.x * .6
+			z += d.y * .6
+		ball.x = x
+		ball.z = z
+		ball.y = Course.ground(x, z) + Ball.RADIUS
+		roam(true), 1.7)
+
+func _out() -> void:
+	_log("Out of bounds")
+	_penalty("Out of bounds", "One penalty stroke, playing again from the same spot")
+	later(func() -> void: walk(func() -> void:
+		ball.x = from.x
+		ball.z = from.y), 1.9)
+
+func _holed() -> void:
+	phase = "wait"
+	_log("In the hole")
+	rounds.append(strokes)
+	if rounds.size() > 200: rounds = rounds.slice(-200)
+	_save()
+	drop = .001
+	Sfx.hit(900, 4, .5, .06)
+	Sfx.tone(240, 150, .25, .12)
+	later(func() -> void:
+		phase = "done"
+		hud.pin.text = "In the hole"
+		var n: String = ["", "Hole in one", "Eagle", "Birdie", "Par", "Bogey", "Double bogey"][strokes] if strokes < 7 else "%d over par" % (strokes - 4)
+		hud.say(n, "%d %s. Tab for your card, or click to play again." % [strokes, "stroke" if strokes == 1 else "strokes"], 0), .9)
+
+func toggle_card() -> void:
+	if hud.card.visible:
+		hud.card.visible = false
+		return
+	var text := "Hole 1, par 4, %d yd." % roundi(Course.PIN.length() * Course.YD)
+	if rounds:
+		var sum := 0
+		for n in rounds: sum += n
+		text += " Best %d, average %.1f over %d." % [rounds.min(), float(sum) / rounds.size(), rounds.size()]
+	var rows := [["Shot", "Club", "Distance", "Finished"]]
+	for i in shots.size():
+		var s := shots[i]
+		rows.append([str(i + 1), "Penalty stroke", "", ""] if s.has("pen") else [str(i + 1), Ball.CLUBS[s.c].n, Course.dist_text(s.d) if s.d >= 0 else "…", s.to if s.to else "…"])
+	hud.show_card(text, rows)
+
+# ---------- walking ----------
+func near_ball() -> bool:
+	return Vector2(P.x - ball.x, P.z - ball.z).length() < 2.6
+
+func roam(face: bool) -> void:
+	if phase == "aim": lined = {x = ball.x, z = ball.z, aim = aim, club = club, pitch = pitch}
+	P = eye
+	vel = Vector2.ZERO
+	yaw = atan2(ball.x - P.x, -(ball.z - P.z)) if face else aim
+	tilt = -.04 if face else pitch
+	phase = "roam"
+
+func line_up() -> void:
+	var was := eye
+	setup()
+	look_snap = false
+	look_from = was
+
+func _key(a: Key, b: Key) -> float:
+	return float(Input.is_physical_key_pressed(a)) - float(Input.is_physical_key_pressed(b))
+
+func _stroll(dt: float) -> void:
+	var d := Vector2(_key(KEY_D, KEY_A), _key(KEY_W, KEY_S)).limit_length(1)
+	var v := 7.2 if Input.is_physical_key_pressed(KEY_SHIFT) else 3.9
+	var s := sin(yaw)
+	var c := cos(yaw)
+	vel += (Vector2(s * d.y + c * d.x, -c * d.y + s * d.x) * v - vel) * (1 - exp(-dt * 7))
+	var x := clampf(P.x + vel.x * dt, -150, 185)
+	var z := clampf(P.z + vel.y * dt, -440, 40)
+	for t in Course.trees:
+		var o := Vector2(x - t.x, z - t.z)
+		var q: float = t.tr + .3
+		if o.length_squared() < q * q and o != Vector2.ZERO:
+			o = o.normalized() * q
+			x = t.x + o.x
+			z = t.z + o.y
+	if Course.is_wet(x, z):
+		if not Course.is_wet(x, P.z): z = P.z
+		elif not Course.is_wet(P.x, z): x = P.x
+		else:
+			x = P.x
+			z = P.z
+	var b := bob
+	bob += Vector2(x - P.x, z - P.z).length() / (1.25 if v > 6 else .8)
+	P.x = x
+	P.z = z
+	if floorf(b) != floorf(bob):
+		var g := Course.surface(x, z)
+		Sfx.hit(520 if g == "sand" else 900 if g in ["deep", "rough"] else 380, .7, .03 if g == "green" else .07, .09)
+	hud.pin.text = Course.dist_text(Course.hyp(x - Course.PIN.x, z - Course.PIN.y)) + " to the pin"
+	hud.sub.text = "At your ball" if near_ball() else "Ball %s away" % Course.dist_text(Vector2(x - ball.x, z - ball.z).length())
+
+# ---------- every frame ----------
+func _process(delta: float) -> void:
+	# a slow computer gets simpler graphics by itself
+	if phase != "menu" and not paused and get_window().has_focus():
+		_slow = _slow + delta if delta > 1.0 / 32 else maxf(0, _slow - delta * 2)
+		if _slow > 4 and quality > 0:
+			_slow = 0
+			quality -= 1
+			_options()
+			_save()
+			hud.say("", "Graphics lowered to keep the game smooth. You can change this in the Esc menu.", 4)
+	if not paused: tick(minf(delta, .05))
+
+func tick(dt: float) -> void:
+	time += dt
+	for t in _timers.duplicate():
+		t.t -= dt
+		if t.t <= 0 and t in _timers:
+			_timers.erase(t)
+			t.f.call()
+	acc += dt
+	const H := 1.0 / 240
+	while acc >= H:
+		acc -= H
+		if phase == "swing" or phase == "wait" and sw.done: sw.step(H)
+		elif phase == "back" and sw.relax(H): phase = "aim"
+		if ball.moving: ball.step(H)
+	if phase == "aim":
+		var k := _key(KEY_RIGHT, KEY_LEFT)
+		if k:
+			aim += k * dt * .5
+			aids()
+		if _key(KEY_W, KEY_S) or _key(KEY_A, KEY_D): roam(false)
+	if phase == "roam": _stroll(dt)
+	if ball.moving:
+		hud.pin.text = Course.dist_text(ball.to_pin()) + " to the pin"
+		if not ball.rolling and not Ball.CLUBS[club].putt and _path.size() < 900: _path.append(ball.pos())
+	fx.tick(dt)
+	_view(dt)
+	_show(dt)
+
+func _view(dt: float) -> void:
+	dirs()
+	var played := ball.moving or phase in ["wait", "done"]
+	var o := from if played else Vector2(ball.x, ball.z)
+	var org := Vector3(o.x, Course.ground(o.x, o.y), o.y)
+	var over := phase in ["swing", "back", "wait", "done"]
+	step += ((1.0 if over else 0.0) - step) * (1 - exp(-dt * (6.5 if over else 5.0)))
+	if over and step > .995: step = 1
+	var c := Ball.CLUBS[club]
+	var putt: bool = c.putt
+	var e := smoothstep(0, 1, step)
+	var behind := org - F * (3.0 if putt else 2.7) - R * .12
+	behind.y = Course.ground(behind.x, behind.z) + 1.66
+	var above := org - R * (1.0 if c.h == "wood" else .62 if putt else .82)
+	above.y = org.y + (1.5 if putt else 1.58)
+	if over: # the body turns a touch with the club, which sells the weight
+		above -= F * clampf(sw.a, -2.5, 3.5) * .012
+		above.y -= sin(clampf(sw.a, 0, 3.2)) * .018
+	var at := behind.lerp(above, e)
+	var q := Quaternion(Basis.looking_at(Vector3(F.x * cos(pitch), sin(pitch), F.z * cos(pitch))))
+	if step > .001:
+		q = q.slerp(Quaternion(Basis.looking_at(org + F * (.1 if putt else .05) + R * .12 - at)), e)
+	var want := 62.0
+	if sw.done and over: # the head comes up to follow the ball
+		var d := ball.pos() - at
+		follow = minf(1, follow + dt * (1.4 if putt else 2.6))
+		q = q.slerp(Quaternion(Basis.looking_at(d)), smoothstep(0, 1, follow))
+		want = clampf(70 - d.length() * 2.6, 24, 62) if putt else clampf(66 - d.length() * .32, 13, 62)
+	else: follow = 0
+	var walking := phase == "roam"
+	if walking:
+		P.y += (maxf(Course.ground(P.x, P.z), Course.WATER) + 1.66 - P.y) * (1 - exp(-dt * 12))
+		at = P + Vector3(0, absf(sin(bob * PI)) * .05 * clampf(vel.length() / 7, 0, 1), 0)
+		q = Quaternion(Basis.looking_at(Vector3(sin(yaw) * cos(tilt), sin(tilt), -cos(yaw) * cos(tilt))))
+	if look_from != Vector3.INF:
+		look_off = look_from - at
+		look_from = Vector3.INF
+	look_off *= 0.0 if walking else exp(-dt * 5)
+	at += look_off
+	if look_snap:
+		look_off = Vector3.ZERO
+		at = behind
+		look = q
+		look_snap = false
+	look = look.slerp(q, 1 - exp(-dt * ((7.0 if look_off.length() > .2 else 26.0) if phase == "aim" or walking else 18.0))).normalized()
+	fov += (want - fov) * (1 - exp(-dt * 2.2))
+	eye = at
+	cam.transform = Transform3D(Basis(look), at)
+	if shake > .01:
+		cam.rotate_object_local(Vector3.BACK, sin(time * 70) * shake * .007)
+		cam.rotate_object_local(Vector3.RIGHT, cos(time * 83) * shake * .006)
+		shake *= exp(-dt * 9)
+	cam.fov = fov
+	me.visible = walking or over and step > .03
+	if walking: me.stand(P.x, P.z, yaw)
+	elif me.visible: me.pose(club, sw, org, above, F, R, e)
+
+func _show(dt: float) -> void:
+	var at := ball.pos()
+	var tee := teed()
+	_peg.visible = tee
+	if tee:
+		at.y += PEG
+		_peg.position = Vector3(ball.x, at.y - Ball.RADIUS - .012, ball.z)
+	if drop > 0:
+		drop += dt
+		at = Vector3(lerpf(ball.x, Course.PIN.x, minf(1, drop * 8)), ball.y - minf(.2, drop * drop * 6), lerpf(ball.z, Course.PIN.y, minf(1, drop * 8)))
+	_ball_mesh.position = at
+	var putt: bool = Ball.CLUBS[club].putt
+	var walking := phase == "roam"
+	_aim_line.visible = phase == "aim" or phase == "swing" and not sw.done
+	_ring.visible = phase == "aim" and not putt
+	_draw_trail()
+	var far := at.distance_to(cam.position)
+	var marked := (far > 5 if walking else (ball.moving or phase == "wait") and far > 22) and drop == 0 and not cam.is_position_behind(at)
+	hud.mark = cam.unproject_position(at) if marked else Vector2(-1, -1)
+	var read := putt and phase in ["aim", "swing", "back"] and Course.surface(ball.x, ball.z) == "green" or walking and Course.d_green(P.x, P.z) < 9
+	contour += ((1.0 if read else 0.0) - contour) * (1 - exp(-dt * 5))
+	_flow(dt)
+	world.follow(cam, at, contour)
+	Sfx.swing(sw.w if phase == "swing" else 0.0)
+	# words and the power line
+	hud.arrow_angle = atan2(ball.wind.x, -ball.wind.y) - (yaw if walking else aim)
+	var swinging := phase == "swing" and step > .6 and not ball.moving or phase == "back"
+	var flying := ball.moving and not putt and sw.done
+	hud.gauge.modulate.a = 1.0 if swinging or flying or phase in ["aim", "roam"] else 0.0
+	hud.track.modulate.a = 1.0 if swinging or flying or phase == "aim" else 0.0
+	var top := sw.top if sw.w < -1 else sw.a
+	hud.set_fill(sw.rate / 1.3 if flying else top / sw.max_back() if swinging else 0.0)
+	if flying: hud.gauge.text = "Swing speed %d%%" % roundi(sw.rate * 100)
+	elif walking: hud.gauge.text = "Click to line up" if near_ball() else "F to go to your ball"
+	elif swinging: hud.gauge.text = "About " + Course.dist_text(metres(top)) if top > .03 else "Take the club back"
+	elif phase == "aim": hud.gauge.text = "Drops run downhill" if putt else "Full swing %s carry" % Course.dist_text(metres(sw.max_back()))
+	hud.fade.modulate.a = move_toward(hud.fade.modulate.a, 1.0 if phase == "fading" else 0.0, dt / .36)
+
+func _draw_trail() -> void:
+	if _path.size() < 2:
+		_trail.mesh = null
+		return
+	var st := SurfaceTool.new()
+	st.begin(Mesh.PRIMITIVE_TRIANGLE_STRIP)
+	for i in range(0, _path.size(), 2 if _path.size() > 60 else 1):
+		var p := _path[i]
+		var d := _path[mini(i + 1, _path.size() - 1)] - _path[maxi(i - 1, 0)]
+		var to := p - cam.position
+		var side := d.cross(to).normalized() * to.length() * .0011 * fov / 62
+		st.add_vertex(p - side)
+		st.add_vertex(p + side)
+	_trail.mesh = st.commit()
+
+## Drops that run downhill while you read a putt.
+func _flow(dt: float) -> void:
+	_drops.visible = contour > .05
+	if not _drops.visible: return
+	for i in _drop_at.size():
+		var d := _drop_at[i]
+		d.z -= dt
+		if d.z < 0 or Course.d_green(d.x, d.y) > 0:
+			d = Vector3(Course.GREEN.x + (randf() - .5) * 30, Course.GREEN.y + (randf() - .5) * 30, 1 + randf() * 2.5)
+			if Course.d_green(d.x, d.y) > 0:
+				_drop_at[i] = Vector3(1e3, 1e3, 0)
+				continue
+		var g := Course.ground(d.x, d.y)
+		d.x -= (Course.ground(d.x + .3, d.y) - g) / .3 * dt * 14
+		d.y -= (Course.ground(d.x, d.y + .3) - g) / .3 * dt * 14
+		_drop_at[i] = d
+		_drops.multimesh.set_instance_transform(i, Transform3D(Basis.IDENTITY, Vector3(d.x, g + .02, d.y)))

@@ -1,0 +1,69 @@
+shader_type spatial;
+render_mode cull_disabled, diffuse_lambert, specular_disabled;
+// Blades live on patches that wrap round the camera. The map holds ground height, and distance to short grass, green and sand.
+#include "course.gdshaderinc"
+uniform sampler2D map : filter_nearest, repeat_disable;
+uniform vec2 mid;
+uniform vec2 wind;
+uniform vec3 ball;
+uniform vec3 sun_dir;
+uniform float size = 15.0;
+uniform float wide = 0.0042;
+uniform int kind = 0;
+varying vec3 gc;
+varying float sd;
+varying vec3 vn;
+
+vec4 course(vec2 w, out vec2 sl) {
+	vec2 u = clamp((w - vec2(-230.0, -480.0)) / 1.5, vec2(0.0), vec2(339.0, 365.0));
+	ivec2 i = ivec2(floor(u));
+	vec2 f = fract(u);
+	vec4 p = texelFetch(map, i, 0), q = texelFetch(map, i + ivec2(1, 0), 0), r = texelFetch(map, i + ivec2(0, 1), 0), s = texelFetch(map, i + ivec2(1, 1), 0);
+	sl = vec2(mix(q.x - p.x, s.x - r.x, f.y), mix(r.x - p.x, s.x - q.x, f.x)) / 1.5;
+	return f.x + f.y < 1.0 ? p + (q - p) * f.x + (r - p) * f.y : s + (r - s) * (1.0 - f.x) + (q - s) * (1.0 - f.y);
+}
+void vertex() {
+	vec4 bl = CUSTOM0, ins = INSTANCE_CUSTOM;
+	vec2 o = ins.xy * size, b = mid + mod(o - mid + size * 0.5, size) - size * 0.5, sl;
+	float ca = cos(ins.z * 6.28), sa = sin(ins.z * 6.28);
+	vec2 root = b + mat2(vec2(ca, sa), vec2(-sa, ca)) * bl.xy;
+	vec4 m = course(root, sl);
+	float sht = m.y + (ns(root * 2.6) - 0.5) * 0.5;
+	float dp = smoothstep(9.0, 17.0, m.y + (ns(root * 0.4) - 0.5) * 7.0), cl = ns(root * 0.9);
+	float ed = 1.0 - smoothstep(0.36, 0.5, max(abs(b.x - mid.x), abs(b.y - mid.y)) / size);
+	float hgt = sht < 0.0 ? 0.020 : mix(mix(0.055, 0.10, cl) * smoothstep(-0.1, 0.7, sht) + 0.012, mix(0.20, 0.52, cl * cl + 0.25 * ins.w), dp);
+	if (m.w < 0.45 && sht > -9.0) hgt = max(hgt, 0.085); // ragged bunker lip
+	if (kind == 1 && sht < 0.1) hgt = 0.0;
+	if (kind == 2) hgt *= step(0.35, dp);
+	if (m.z < 0.0 || m.w < 0.0 || m.x < -1.25) hgt = 0.0;
+	hgt *= ed * (0.6 + 0.8 * ins.w);
+	float dz;
+	if (hgt > 0.0 && divot(root, 0.0, dz) > 0.25) hgt = 0.0;
+	hgt *= mix(0.22, 1.0, smoothstep(0.08, 0.42, distance(root, ball.xz))); // the ball presses the grass down
+	float h = fract(bl.w) / 0.999, face = floor(bl.w) * 0.1 + ins.z * 6.28;
+	vec2 fd = vec2(cos(face), sin(face));
+	float gust = ns(root * 0.09 - wind * TIME * 0.35) * 0.8 + 0.25 * sin(TIME * 2.6 + root.x * 1.7 + root.y * 1.3 + ins.w * 6.0);
+	vec2 bend = fd * (0.28 + 0.5 * fract(ins.w * 7.3)) + wind * gust * 0.16;
+	float tall = smoothstep(0.02, 0.3, hgt), w = wide * (0.45 + 0.55 * smoothstep(0.02, 0.12, hgt)) * step(0.002, hgt);
+	VERTEX = vec3(root.x, m.x - 0.006, root.y);
+	VERTEX.xz += vec2(-fd.y, fd.x) * bl.z * w + bend * h * h * hgt * mix(0.75, 1.0, tall);
+	VERTEX.y += h * hgt * (1.0 - 0.22 * h * length(bend));
+	NORMAL = normalize(vec3(-sl.x, 1.0, -sl.y) + 0.22 * vec3(fd.x, 0.0, fd.y));
+	vn = (VIEW_MATRIX * vec4(NORMAL, 0.0)).xyz;
+	vec3 dc = mix(vec3(0.235, 0.225, 0.105), vec3(0.17, 0.20, 0.10), ns(root * 0.05));
+	vec3 c = sht < 0.0 ? mix(vec3(0.205, 0.290, 0.135), vec3(0.225, 0.312, 0.150), step(0.5, fract(root.y / 11.0))) : mix(vec3(0.135, 0.200, 0.098), dc, dp);
+	c = mix(c, vec3(0.34, 0.29, 0.15), step(0.86, ins.w) * (sht < 0.0 ? 0.12 : 0.55)); // dead stalks
+	c *= 0.82 + 0.4 * fract(ins.w * 13.7);
+	float sh = sht < 0.0 ? 0.25 : 1.0;
+	vec3 view = normalize(VERTEX - CAMERA_POSITION_WORLD);
+	gc = c * mix(1.0 - 0.52 * sh, 1.0 + 0.42 * sh, h) + vec3(0.20, 0.19, 0.05) * h * sh * pow(max(dot(view, sun_dir), 0.0), 3.0);
+	gc = mix(gc, mix(gc, vec3(0.42, 0.35, 0.19), 0.6), dp * smoothstep(0.6, 1.0, h));
+	gc *= mix(vec3(1.0), vec3(1.22, 1.10, 0.72), smoothstep(0.5, 0.85, ns(root * 0.23 + 3.0)) * 0.6) * mix(vec3(1.0), vec3(0.80, 0.96, 0.84), smoothstep(0.5, 0.8, ns(root * 0.07 + 11.0)) * 0.6);
+	sd = bl.z;
+}
+void fragment() {
+	vec3 c = gc * (1.0 + 0.26 * clamp(sd, -1.0, 1.0)) * (1.0 - 0.22 * smoothstep(0.16, 0.0, abs(sd)));
+	ALBEDO = clamp(c, vec3(0.045, 0.06, 0.02), vec3(1.0)); // values run past the ends of a blade at its very edge
+	NORMAL = normalize(vn + vec3(0.0, 0.001, 0.0));
+	ROUGHNESS = 1.0;
+}

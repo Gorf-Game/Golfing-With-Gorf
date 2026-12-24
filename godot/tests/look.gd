@@ -1,0 +1,22 @@
+extends Node3D
+## Takes pictures of the course from a few places. godot tests/look.tscn -- <folder> [names]
+const VIEWS := {tee = [Vector3(0, 9.9, 2.7), Vector3(-5, 5, -60)], fairway = [Vector3(5, 0, -120), Vector3(45, 6, -330)], lake = [Vector3(20, 0, -150), Vector3(80, 0, -215)],
+	green = [Vector3(38, 0, -314), Vector3(48, 5.4, -333)], rough = [Vector3(-32, 0, -150), Vector3(-10, 4, -190)], trees = [Vector3(-60, 0, -120), Vector3(-90, 9, -140)]}
+func _ready() -> void:
+	var a := OS.get_cmdline_user_args()
+	var t0 := Time.get_ticks_msec()
+	var w := World.new(); add_child(w)
+	get_window().mode = Window.MODE_WINDOWED; get_window().size = Vector2i(800, 480)
+	print("built in ", Time.get_ticks_msec() - t0, " ms")
+	w.set_wind(Vector2(2, 1))
+	var cam := Camera3D.new(); cam.fov = 62; cam.near = .06; cam.far = 2500; add_child(cam)
+	for v: String in VIEWS:
+		if a.size() > 1 and not v in a: continue
+		var p: Vector3 = VIEWS[v][0]
+		if p.y == 0: p.y = Course.ground(p.x, p.z) + 1.66
+		cam.position = p; cam.look_at(VIEWS[v][1]); w.follow(cam, Vector3.ZERO, 1.0 if v == "green" else 0.0)
+		for i in 3: await get_tree().process_frame
+		await RenderingServer.frame_post_draw
+		get_viewport().get_texture().get_image().save_png(a[0] + "/" + v + ".png")
+		print(v, " ", Time.get_ticks_msec() - t0)
+	get_tree().quit()
