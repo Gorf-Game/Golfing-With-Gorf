@@ -221,7 +221,7 @@ func _bone(i: int, basis: Basis, at: Vector3) -> void:
 ## Lays two bones from a towards b and returns where the end really gets to.
 func _limb(first: int, a: Vector3, b: Vector3, l1: float, l2: float, pole: Vector3, back: float, thick: float, thin: float) -> Vector3:
 	var d := b - a
-	var l := clampf(d.length(), .05, l1 + l2 - .001)
+	var l := clampf(d.length(), absf(l1 - l2) + .001, l1 + l2 - .001)
 	d = d.normalized()
 	var c := clampf((l1 * l1 + l * l - l2 * l2) / (2 * l1 * l), -1, 1)
 	var p := (pole - d * pole.dot(d)).normalized()
@@ -291,7 +291,7 @@ func put(hip: Vector3, lean: Vector3, x: Vector3, gaze: Vector3, feet: Array[Vec
 		hands[i].transform = Transform3D(g.basis, end - g.basis * w)
 		_cuffs[i].transform = Transform3D(_bones.get_bone_pose(FORE_L if i == 0 else FORE_R).basis.orthonormalized(), end)
 
-## Standing at ease, facing -z, with a club in the right hand. Returns how the club is held.
+## Standing at ease, facing -z, with a club in the right hand. Returns how the club is held. A left-hander has it in the left.
 func ease(t: float, gaze := Vector3.FORWARD) -> Transform3D:
 	var sway := sin(t * 1.1)
 	var breath := sin(t * 1.7) * .003
@@ -299,10 +299,13 @@ func ease(t: float, gaze := Vector3.FORWARD) -> Transform3D:
 	var lean := Vector3(-.012 * sway, 1, .012 + breath).normalized()
 	var x := Vector3(1, 0, .02 * sway).normalized()
 	var up := Vector3.UP
-	var club := Vector3(.10, -1, -.16).normalized()
-	var held := hip + Vector3(.300, -.055, -.115)
-	var holds: Array[Transform3D] = [grip(Vector3(0, .84, .54).normalized(), up, hip + Vector3(-.270, -.075, -.060)), grip(-club, Vector3.FORWARD, held)]
+	var c := 0 if look.lefty() else 1
+	var e := 1.0 if c == 1 else -1.0
+	var club := Vector3(.10 * e, -1, -.16).normalized()
+	var held := hip + Vector3(.300 * e, -.055, -.115)
+	var holds: Array[Transform3D] = [grip(Vector3(0, .84, .54).normalized(), up, hip + Vector3(-.270 * e, -.075, -.060)), grip(-club, Vector3.FORWARD, held)]
+	if c == 0: holds.reverse()
 	var feet: Array[Vector3] = [Vector3(-.125, .075, .01), Vector3(.125, .075, -.01)]
 	var elbows: Array[Vector3] = [Vector3(-.45, -.1, 1), Vector3(.55, -.1, 1)]
 	put(hip, lean, x, gaze, feet, Vector3.FORWARD, holds, Vector3.FORWARD, elbows, FREE)
-	return holds[1]
+	return holds[c]

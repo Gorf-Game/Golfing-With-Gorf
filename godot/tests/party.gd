@@ -21,6 +21,7 @@ func key(code: Key, down := true) -> void:
 func outfit(who: String, changed: bool) -> Look:
 	var l := Look.new()
 	for k: String in Look.KEYS: l.v[k] = hash(who + k + str(changed)) % l.many(k)
+	l.v.lefty = 1 if who == "Bob" else 0 # one of them plays left-handed
 	return l
 func _ready() -> void:
 	Net.server = a[0]; Net.ice = {}; seed(hash(a[1]))
@@ -69,8 +70,8 @@ func step() -> void:
 		"swing":
 			_plan.n += 1
 			var u := .0036 if g.sw.club.putt else .0098
-			if _plan.n > 80 and _plan.n <= 110: g.move(g.sw.max_back() * _plan.share / u / 30, 0)
-			elif _plan.n > 122 and not g.sw.done: g.move(-g.sw.ref_speed() * 1.02 / 60 / u, 0)
+			if _plan.n > 80 and _plan.n <= 110: g.move(g.sw.max_back() * _plan.share / u / 30 * g.sw.way, 0)
+			elif _plan.n > 122 and not g.sw.done: g.move(-g.sw.ref_speed() * 1.02 / 60 / u * g.sw.way, 0)
 			elif g.sw.done: key(KEY_SPACE, false); _plan.next = g.time + .2
 func end() -> void:
 	_stop = true

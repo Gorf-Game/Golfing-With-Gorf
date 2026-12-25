@@ -230,6 +230,7 @@ func _load() -> void:
 	quality = clampi(int(c.get_value("game", "quality", 1)), 0, 2)
 	chasing = bool(c.get_value("game", "chase", true))
 	outfit = Look.from(c.get_value("game", "look", []))
+	sw.way = -1.0 if outfit.lefty() else 1.0
 	counting = bool(c.get_value("game", "fps", false))
 	Sfx.muted = bool(c.get_value("game", "muted", false))
 	for k: String in Sfx.KINDS: Sfx.set_level(k, float(c.get_value("sound", k, 1.0)))
@@ -337,9 +338,15 @@ func dress(l: Look) -> void:
 	outfit = l
 	me.wear(l)
 	held.wear(l)
+	_hand()
 	if party.net: party.net.mine.l = l.pack()
 	_save()
 	hud.back_from_wardrobe()
+
+func _hand() -> void:
+	sw.way = -1.0 if outfit.lefty() else 1.0
+	hud.feedback.way = sw.way
+	hud.feedback.queue_redraw()
 
 ## Asks for a newer build again, if the last time was that many seconds ago. The exe's own updater, which only asks once, does the rest.
 func look_for_update(every: float) -> void:
@@ -1184,9 +1191,10 @@ func _view(dt: float) -> void:
 	var c := Ball.CLUBS[club]
 	var putt: bool = c.putt
 	var e := smoothstep(0, 1, step)
-	var behind := org - F * (3.0 if putt else 2.7) - R * .12
+	var out := R * sw.way # from you to the ball: a left-hander stands on its other side
+	var behind := org - F * (3.0 if putt else 2.7) - out * .12
 	behind.y = Course.ground(behind.x, behind.z) + 1.66
-	var above := org - R * (1.0 if c.h == "wood" else .62 if putt else .82)
+	var above := org - out * (1.0 if c.h == "wood" else .62 if putt else .82)
 	above.y = org.y + (1.5 if putt else 1.58)
 	if over: # the body turns a touch with the club, which sells the weight
 		above -= F * clampf(sw.a, -2.5, 3.5) * .012
@@ -1194,7 +1202,7 @@ func _view(dt: float) -> void:
 	var at := behind.lerp(above, e)
 	var q := Quaternion(Basis.looking_at(Vector3(F.x * cos(pitch), sin(pitch), F.z * cos(pitch))))
 	if step > .001:
-		q = q.slerp(Quaternion(Basis.looking_at(org + F * (.1 if putt else .05) + R * .12 - at)), e)
+		q = q.slerp(Quaternion(Basis.looking_at(org + F * (.1 if putt else .05) + out * .12 - at)), e)
 	var want := 62.0
 	if sw.done and over: # the head comes up to follow the ball
 		if chasing: chase.tick(dt, ball, at, Vector2(ball.x, ball.z).distance_to(from), Vector2(F.x, F.z), putt)

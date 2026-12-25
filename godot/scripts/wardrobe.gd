@@ -4,7 +4,7 @@ signal done(look: Look)
 const TABS := {
 	"Body": ["height", .95, 2.35], "Face": ["face", 1.635, .56], "Hair": ["hair", 1.61, .62], "Hats": ["hat", 1.65, .60], "Top": ["top", 1.22, 1.45], "Legs": ["legs", .62, 1.75], "Gloves": ["glove", .98, 1.05], "Shoes": ["shoes", .16, .85]}
 const ROWS := {
-	"Body": [["height", "Height"], ["weight", "Weight"]],
+	"Body": [["height", "Height"], ["weight", "Weight"], ["lefty", "Swing"]],
 	"Face": [["face", "Person"], ["skin", "Skin"], ["eyes", "Eyes"], ["beard", "Beard"], ["glasses", "Glasses"]],
 	"Hair": [["hair", "Style"], ["hair_c", "Colour"]],
 	"Hats": [["hat", "Style"], ["hat_c", "Colour"], ["hat_2", "Peak"], ["hat_b", "Brand"]],
@@ -180,7 +180,7 @@ func open_tab(n: String) -> void:
 		var l := _hud._label(16, 600, Hud.PALE)
 		l.text = r[1]
 		_rows.add_child(l)
-		if n == "Body":
+		if k in ["height", "weight"]:
 			_body_row(k, l, r[1], spot == [k])
 			continue
 		var f := HFlowContainer.new()
@@ -258,4 +258,4 @@ func _process(dt: float) -> void:
 	var tip := held.origin - y * minf(.86, (held.origin.y - .02) / y.y)
 	Golfer.between(_shaft, tip, held.origin + y * .12)
 	_grip.transform = Transform3D(Golfer.along(y), held.origin)
-	_head.transform = Transform3D(Figure.frame(Vector3(0, 0, -1), y), tip)
+	_head.transform = Transform3D(Figure.frame(Vector3(0, 0, -1), y) * Basis.from_scale(Vector3(1, 1, -1 if look.lefty() else 1)), tip)

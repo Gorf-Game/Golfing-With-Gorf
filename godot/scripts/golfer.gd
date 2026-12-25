@@ -8,6 +8,7 @@ var grip: MeshInstance3D
 var ghosts: Array[MeshInstance3D] = []
 var _hand := 1.0 ## how large the hands are
 var _tall := 1.0
+var _lefty := false
 var _steel: Material
 var _graphite: Material
 
@@ -55,6 +56,7 @@ func wear(l: Look) -> void:
 			c.queue_free()
 	_hand = l.hand()
 	_tall = l.tall()
+	_lefty = l.lefty()
 	for i in 3: ghosts[i].scale = Vector3(_tall * [1 + l.fat() * .2, l.thick(), 1.0][i], _tall, _tall * [1 + l.fat() * .35, l.thick(), 1.0][i])
 	for i in 2:
 		Figure.make_arm(arms[i], l)
@@ -117,10 +119,12 @@ func _body(at: Vector3, lean: Vector3) -> void:
 	ghosts[1].position = at + Vector3(0, .5 * _tall, 0)
 	ghosts[2].position = at + Vector3(0, 1.62 * _tall, 0) + lean
 
-## org: ground under the ball. eye: where your eyes are. F: towards the target, R: away from you. e: how far you have stepped up.
+## org: ground under the ball. eye: where your eyes are. F: towards the target, R: to the right of that. e: how far you have stepped up.
 func pose(club: int, sw: Swing, org: Vector3, eye: Vector3, F: Vector3, R: Vector3, e: float) -> void:
 	holding(true)
 	show_club(club)
+	var m := mirror(org, R)
+	if _lefty: eye = m * eye # everything below is for a right-hander, and turned into its mirror image at the end
 	var putt: bool = Ball.CLUBS[club].putt
 	const ARM := .6
 	var c := eye - Vector3(0, .46, 0) + R * (.1 if putt else .04)
@@ -147,8 +151,6 @@ func pose(club: int, sw: Swing, org: Vector3, eye: Vector3, F: Vector3, R: Vecto
 	var drop := Vector3(0, .03, 0)
 	var sl := c + F * .17 * cos(tr) + R * (-.12 + .17 * sin(tr)) - drop
 	var sr := c - F * .17 * cos(tr) + R * (-.12 - .17 * sin(tr)) - drop
-	_reach(0, sl, Vector3.DOWN)
-	_reach(1, sr, Vector3.DOWN)
 	# head: x away from you, y up the shaft, flat on the ground at rest
 	var up := -dir
 	var x := (R - up * R.dot(up)).normalized()
@@ -159,3 +161,22 @@ func pose(club: int, sw: Swing, org: Vector3, eye: Vector3, F: Vector3, R: Vecto
 	held = Basis(up, roll) * held
 	heads[club].transform = Transform3D(held.slerp(flat, clampf(1 - absf(sw.a) * 7, 0, 1)), tip)
 	_body(Vector3(eye.x - R.x * .12, org.y, eye.z - R.z * .12), R * .12)
+	if _lefty:
+		var h := swapped(m, [hands[0].transform, hands[1].transform])
+		for i in 2: hands[i].transform = h[i]
+		for n: Node3D in [shaft, grip, heads[club], ghosts[0], ghosts[1], ghosts[2]]: n.transform = m * n.transform
+		var s := sl
+		sl = m * sr
+		sr = m * s
+	_reach(0, sl, Vector3.DOWN)
+	_reach(1, sr, Vector3.DOWN)
+
+## The mirror that stands along the line of a shot.
+static func mirror(at: Vector3, r: Vector3) -> Transform3D:
+	var b := Basis(Vector3.RIGHT - 2 * r.x * r, Vector3.UP - 2 * r.y * r, Vector3.BACK - 2 * r.z * r)
+	return Transform3D(b, at - b * at)
+
+## Two hands seen in a mirror: the left becomes the right. The hands themselves are already modelled as a pair.
+static func swapped(m: Transform3D, h: Array[Transform3D]) -> Array[Transform3D]:
+	var x := Transform3D(Basis.from_scale(Vector3(-1, 1, 1)), Vector3.ZERO)
+	return [m * h[1] * x, m * h[0] * x]

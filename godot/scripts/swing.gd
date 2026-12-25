@@ -8,6 +8,7 @@ const PACE := [["gentle", 1300.0], ["normal", 2000.0], ["fast", 3000.0]]
 signal impact
 
 var club: Dictionary
+var way := 1.0 ## 1 for a right-hander, -1 for a left-hander, whose swing is the mirror image
 var pace := 1
 var held := false
 var committed := false
@@ -56,8 +57,9 @@ func ref_speed() -> float:
 	var k: float = PACE[pace][1]
 	return .7 * pred(top) * k / 2000 if club.putt else k * .0098 * (.4 + .6 * sqrt(clampf(top / max_back(), 0, 1)))
 
-## Sideways swings the club, up and down moves the head out or in.
+## Sideways swings the club (away from the target takes it back), up and down moves the head out or in.
 func move(dx: float, dy: float) -> void:
+	dx *= way
 	if not done:
 		reach = clampf(reach - dy * (.00035 if club.putt else .0006), -.065, .065)
 	raw = clampf(raw + dx * (.0036 if club.putt else .0098), -3.3, max_back())
@@ -118,7 +120,7 @@ func step(dt: float) -> void:
 
 ## Sends the ball off. Returns what happened: power, a note, and in degrees where it starts and what tilts its spin (positive curves right). mess is the random part of a bad lie, -0.5 to 0.5.
 func strike(ball: Ball, aim: float, uphill: float, across: float, lie: String, mess: float) -> Dictionary:
-	# low (pulled in) draws then hooks, high (pushed out) fades then slices
+	# low (pulled in) draws then hooks, high (pushed out) fades then slices. A draw curves left for a right-hander and right for a left-hander
 	var q := signf(off) * clampf((absf(off) - .008) / .055, 0, 1)
 	var u := q * q
 	var putt: bool = club.putt
@@ -128,13 +130,13 @@ func strike(ball: Ball, aim: float, uphill: float, across: float, lie: String, m
 	var bad: float = {"rough": 1.0, "deep": 2.0, "sand": 1.3}.get(lie, 0.0) if not putt else 0.0
 	var luck := mess + .5
 	var wild := mess * 4.5 * bad
-	var grab := 0.0 if lie == "sand" else -bad * (.4 + luck) * (4.0 + 5.0 * clampf((31 - float(club.l)) / 18.5, 0, 1))
+	var grab := 0.0 if lie == "sand" else -way * bad * (.4 + luck) * (4.0 + 5.0 * clampf((31 - float(club.l)) / 18.5, 0, 1))
 	var lost := 1 - bad * .11 * (1 - luck)
 	if lie == "sand": lost *= clampf(.35 + .75 * eff, 0, 1) # a timid swing leaves it in the bunker
 	const D := PI / 180
-	var dir := aim + (late * .8 + wild + (off * 60 if putt else q * 1.5)) * D
-	var hard_tilt := late * 2.6
-	var path_tilt := 0.0 if putt else q * (48 if club.h == "wood" else 40)
+	var dir := aim + (late * .8 * way + wild + (off * 60 if putt else q * 1.5) * way) * D
+	var hard_tilt := late * 2.6 * way
+	var path_tilt := 0.0 if putt else way * q * (48 if club.h == "wood" else 40)
 	var slope_tilt := 0.0 if putt else -across * .9
 	var chosen := Vector4(1, 0, 0, 1) if putt else effect(spin)
 	var lean := clampf(hard_tilt + (path_tilt + slope_tilt) + grab + chosen.y, -55, 55)

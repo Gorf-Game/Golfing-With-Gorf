@@ -15,11 +15,12 @@ const ALL := {
 	hat = [["None", "Cap", "Cap backwards", "Visor", "Bucket hat", "Beanie", "Flat cap"], 1], hat_c = [CLOTH, 0], hat_2 = [CLOTH, 4],
 	top = [["Polo shirt", "T-shirt", "Long sleeves", "Jumper", "Knitted vest", "Hoodie"], 0], top_c = [CLOTH, 5], top_2 = [CLOTH, 0], top_p = [["Plain", "Hoops", "Chest band", "Diamonds"], 0],
 	legs = [["Trousers", "Slim trousers", "Shorts", "Plus fours"], 0], legs_c = [CLOTH, 15],
-	glove = [["None", "Left hand", "Both hands"], 1], glove_c = [CLOTH, 0],
+	glove = [["None", "One hand", "Both hands"], 1], glove_c = [CLOTH, 0],
 	shoes = [["Golf shoes", "Trainers", "High tops"], 0], shoes_c = [CLOTH, 0], shoes_2 = [CLOTH, 4],
 	hat_b = [Brand.NAMES, 1], top_b = [Brand.NAMES, 1], glove_b = [Brand.NAMES, 1], shoes_b = [Brand.NAMES, 1],
-	height = [TALL, 23], weight = [BUILD, 10]}
-const KEYS := ["face", "skin", "eyes", "hair", "hair_c", "beard", "glasses", "hat", "hat_c", "hat_2", "top", "top_c", "top_2", "top_p", "legs", "legs_c", "glove", "glove_c", "shoes", "shoes_c", "shoes_2", "hat_b", "top_b", "glove_b", "shoes_b", "height", "weight"]
+	height = [TALL, 23], weight = [BUILD, 10],
+	lefty = [["Right-handed", "Left-handed"], 0]} ## the only choice that changes how you play
+const KEYS := ["face", "skin", "eyes", "hair", "hair_c", "beard", "glasses", "hat", "hat_c", "hat_2", "top", "top_c", "top_2", "top_p", "legs", "legs_c", "glove", "glove_c", "shoes", "shoes_c", "shoes_2", "hat_b", "top_b", "glove_b", "shoes_b", "height", "weight", "lefty"]
 const FIRST := 21 ## how many there were in the first version: a look from it has no brands
 const BUILT := {top = ["polo", "tee", "long", "jumper", "vest", "hoodie"], legs = ["trousers", "slim", "shorts", "plus"], hat = ["", "cap", "cap", "visor", "bucket", "beanie", "flat"],
 	hair = ["", "buzz", "short", "parting", "curly", "long", "ponytail", "bun"], beard = ["", "", "moustache", "goatee", "beard"], shoes = ["golf", "trainer", "boot"]}
@@ -64,8 +65,12 @@ func weight_text() -> String:
 func long() -> bool:
 	return mesh("top") in ["long", "jumper", "hoodie"]
 
+func lefty() -> bool:
+	return v.lefty == 1
+
+## One glove goes on the hand nearer the target.
 func gloved(hand: int) -> bool: # 0 is the left
-	return v.glove == 2 or v.glove == 1 and hand == 0
+	return v.glove == 2 or v.glove == 1 and hand == v.lefty
 
 func pack() -> Array:
 	return KEYS.map(func(k: String) -> int: return v[k])
@@ -83,6 +88,6 @@ static func from(list: Variant, place := 0) -> Look:
 	return o
 
 func shuffle() -> void:
-	for k: String in KEYS: v[k] = randi() % many(k)
+	for k: String in KEYS: if k != "lefty": v[k] = randi() % many(k)
 	for k: String in ["height", "weight"]: v[k] = roundi((randf() + randf()) * .5 * (many(k) - 1)) # mostly near the middle
 	if v.hair_c > 9 and randf() < .7: v.hair_c = randi() % 10

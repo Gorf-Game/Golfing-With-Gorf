@@ -12,6 +12,7 @@ const LANE := .0146 ## metres off line before a shot starts to curve
 const BEND := .038 ## metres off line where a draw becomes a hook
 
 var putt := false
+var way := 1.0 ## -1 for a left-hander
 var speed := 0.0
 var at := Vector2.ZERO ## the club head: angle from the ball, and metres off line
 var trace: PackedVector2Array = []
@@ -36,6 +37,7 @@ func clear() -> void:
 ## Called every frame while the club is in hand.
 func follow(sw: Swing) -> void:
 	putt = sw.club.putt
+	way = sw.way
 	at = Vector2(sw.a, sw.off)
 	if not struck:
 		var full := sw.ref_speed()
@@ -48,23 +50,24 @@ func follow(sw: Swing) -> void:
 ## Called when the ball is struck, with what Swing.strike returned.
 func result(sw: Swing, r: Dictionary) -> void:
 	putt = sw.club.putt
+	way = sw.way
 	struck = true
 	speed = sw.rate
 	hit_off = sw.off
 	start = r.start
 	curve = 0.0 if putt else clampf(r.tilt / (48.0 if sw.club.h == "wood" else 40.0), -1, 1)
 	if putt:
-		title = "On line" if absf(start) < .5 else "Pushed right" if start > 0 else "Pulled left"
-		reason = "Club too far out" if start >= .5 else "Club pulled in" if start <= -.5 else "Straight through the ball"
+		title = "On line" if absf(start) < .5 else ("Pushed " if start * way > 0 else "Pulled ") + ("right" if start > 0 else "left")
+		reason = "Club too far out" if start * way >= .5 else "Club pulled in" if start * way <= -.5 else "Straight through the ball"
 	else:
-		title = "Straight" if absf(curve) < .12 else ["Draw", "Hook", "Fade", "Slice"][(2 if curve > 0 else 0) + (0 if absf(curve) < .55 else 1)]
+		title = "Straight" if absf(curve) < .12 else ["Draw", "Hook", "Fade", "Slice"][(2 if curve * way > 0 else 0) + (0 if absf(curve) < .55 else 1)]
 		reason = "Straight through the ball"
 		# name whatever bent it most, as long as it bent it the way the ball goes
 		var most := 0.0
-		for q: Array in [[r.path_tilt, "Club too far out" if r.path_tilt > 0 else "Club pulled in"], [r.hard_tilt, "Swung too hard, face open"], [r.slope_tilt, "Curved by the slope"], [r.lie_tilt, "The grass turned the club"], [r.spin_tilt, "Bent by the spin you chose"]]:
+		for q: Array in [[r.path_tilt, "Club too far out" if r.path_tilt * way > 0 else "Club pulled in"], [r.hard_tilt, "Swung too hard, face open"], [r.slope_tilt, "Curved by the slope"], [r.lie_tilt, "The grass turned the club"], [r.spin_tilt, "Bent by the spin you chose"]]:
 			var push: float = q[0] * signf(curve)
 			if absf(curve) >= .12 and push > most: most = push; reason = q[1]
-		if absf(curve) < .12 and r.hard_tilt > 4: reason = "Swung too hard, so it starts right"
+		if absf(curve) < .12 and absf(r.hard_tilt) > 4: reason = "Swung too hard, so it starts " + ("right" if way > 0 else "left")
 		elif absf(curve) < .12 and absf(hit_off) > LANE: reason = "Off line, but your spin evened it out" if absf(r.spin_tilt) > absf(r.slope_tilt) else "Off line, but the slope evened it out"
 	queue_redraw()
 
@@ -81,7 +84,7 @@ func _draw() -> void:
 	_dial(Vector2(74, 72))
 	_shape(Vector2(200, 72))
 	_strip(Rect2(14, 134, SIZE.x - 28, 78))
-	_word(reason if struck else "Target on the left", Vector2(SIZE.x / 2, SIZE.y - 13), 15)
+	_word(reason if struck else "Target on the " + ("left" if way > 0 else "right"), Vector2(SIZE.x / 2, SIZE.y - 13), 15)
 
 func _dial(c: Vector2) -> void:
 	const R := 48.0
@@ -111,18 +114,18 @@ func _shape(c: Vector2) -> void:
 		for s: float in [-2.5, 2.5]: draw_line(p[20], p[20] + d.rotated(s), colour, 3, true)
 	_word(title if struck else "Putt line" if putt else "Shot shape", c + Vector2(0, 24), 15, struck)
 
-## The club head seen from above, the same way round as your mouse: it comes in from the right and goes through to the left.
+## The club head seen from above, the same way round as your mouse: it comes in from the right and goes through to the left, or the other way for a left-hander.
 func _strip(r: Rect2) -> void:
 	var c := r.get_center()
 	var tall := r.size.y / 2 / .075
 	var spot := func(q: Vector2) -> Vector2:
-		return c + Vector2(clampf(q.x / 1.5, -1, 1) * (r.size.x / 2 - 8), clampf(-q.y * tall, -r.size.y / 2 + 6, r.size.y / 2 - 6))
+		return c + Vector2(way * clampf(q.x / 1.5, -1, 1) * (r.size.x / 2 - 8), clampf(-q.y * tall, -r.size.y / 2 + 6, r.size.y / 2 - 6))
 	draw_rect(r, Color(PALE, .07))
 	draw_rect(Rect2(r.position.x, c.y - LANE * tall, r.size.x, LANE * tall * 2), Color(GOOD, .22))
 	if not putt:
 		for s: float in [-1, 1]: draw_dashed_line(Vector2(r.position.x, c.y + s * BEND * tall), Vector2(r.end.x, c.y + s * BEND * tall), Color(PALE, .3), 1, 5)
-	draw_string(_text, r.position + Vector2(0, -5), "Out: goes right" if putt else "Out: fade", HORIZONTAL_ALIGNMENT_LEFT, -1, 14, Color(PALE, .85))
-	draw_string(_text, Vector2(r.position.x, r.end.y + 16), "In: goes left" if putt else "In: draw", HORIZONTAL_ALIGNMENT_LEFT, -1, 14, Color(PALE, .85))
+	draw_string(_text, r.position + Vector2(0, -5), ("Out: goes " + ("right" if way > 0 else "left")) if putt else "Out: fade", HORIZONTAL_ALIGNMENT_LEFT, -1, 14, Color(PALE, .85))
+	draw_string(_text, Vector2(r.position.x, r.end.y + 16), ("In: goes " + ("left" if way > 0 else "right")) if putt else "In: draw", HORIZONTAL_ALIGNMENT_LEFT, -1, 14, Color(PALE, .85))
 	draw_circle(c, 5, PALE, true, -1, true)
 	var p: PackedVector2Array = []
 	for q in trace:

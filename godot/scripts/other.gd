@@ -167,9 +167,12 @@ func _pose(dt: float) -> void:
 	var f_flat := Vector3.FORWARD # the way the toes point
 	var gaze := Vector3(sin(yaw) * cos(tilt), sin(tilt), -cos(yaw) * cos(tilt))
 	var held := Vector3.INF
+	var lefty := body.look.lefty()
+	var c := 0 if lefty else 1 # the hand that carries the club
+	var m := Transform3D.IDENTITY
 	var tip := Vector3.ZERO
 	if how == 3: # sitting in the buggy
-		var m := buggy.transform
+		m = buggy.transform
 		hip = m * Vector3(-.27, .88, .42)
 		lean = (m * Vector3(-.27, 1.38, .50) - hip).normalized()
 		x = m.basis.x.normalized()
@@ -185,6 +188,7 @@ func _pose(dt: float) -> void:
 		var F := Vector3(sin(am), 0, -cos(am))
 		var R := Vector3(cos(am), 0, sin(am))
 		var o := Vector3(v[OX], Course.ground(v[OX], v[OZ]), v[OZ])
+		if lefty: m = Golfer.mirror(o, R) # posed as a right-hander, then turned into the mirror image
 		var rc := 1.0 if Ball.CLUBS[club].h == "wood" else .62 if putt else .82
 		var s := o - R * (rc - .17) + up * (1.33 if putt else 1.37)
 		f_flat = R
@@ -195,7 +199,8 @@ func _pose(dt: float) -> void:
 		x = f.cross(up)
 		for k: float in [1, -1]:
 			var p := o - R * (rc + .02) + F * k * (.15 if putt else .23)
-			p.y = Course.ground(p.x, p.z) + .075
+			var there := m * p
+			p.y = Course.ground(there.x, there.z) + .075
 			feet.append(p)
 		var hd: Vector3 = o + R * (-.035 + v[OFF]) - F * .055 + up * .012
 		var r0: Vector3 = hd - s
@@ -231,16 +236,26 @@ func _pose(dt: float) -> void:
 			feet.append(p)
 			var sw := -sin(w) * (.24 + run * .1) * k
 			hang.append(s + x * e * .27 + up * (-.50 + run * .2 + absf(sw) * .12) + f * (.07 + sw + run * .1))
-		held = hang[1]
+		held = hang[c]
 		_dir = (f * .42 - up).normalized()
 		_right = x
-		hands = [Figure.grip((up * .84 + f * (.54 + run * .3)).normalized(), up, hang[0]), Figure.grip(-_dir, up, held)]
+		hands = [Figure.grip((up * .84 + f * (.54 + run * .3)).normalized(), up, hang[1 - c]), Figure.grip(-_dir, up, held)]
+		if lefty: hands.reverse()
+	if how == 1 and lefty:
+		hip = m * hip
+		lean = m.basis * lean
+		x = -(m.basis * x)
+		f = m.basis * f
+		f_flat = m.basis * f_flat
+		gaze = m.basis * gaze
+		feet = [m * feet[1], m * feet[0]]
+		hands = Golfer.swapped(m, hands)
 	var elbows: Array[Vector3] = []
 	for e: float in [-1, 1]: elbows.append(-up + x * e * .5 if how == 1 else -up * .5 - f + x * e * .4)
 	body.put(hip, lean, x, gaze, feet, x.cross(up) * -1 if how != 1 else f_flat, hands, up if how == 3 else f, elbows, Figure.SEAT if how == 3 else Figure.HOLD if how == 1 else Figure.FREE)
 	var on := held != Vector3.INF
 	if on and how != 1: # the club goes where the hand is
-		held = hands[1].origin
+		held = hands[c].origin
 		tip = held + _dir * minf(.92, (held.y - g0 - clampf(v[LIFT], 0, 6) - .03) / -_dir.y)
 	_shaft.visible = on
 	_grip.visible = on
@@ -254,7 +269,9 @@ func _pose(dt: float) -> void:
 	if how == 1:
 		turned = Basis(u, Golfer.open(v[A], putt)) * turned
 		turned = turned.slerp(Figure.frame(_right, up), clampf(1 - absf(v[A]) * 5, 0, 1))
-	_clubs[club].transform = Transform3D(turned.orthonormalized(), tip)
+	_clubs[club].transform = Transform3D(turned.orthonormalized() * Basis.from_scale(Vector3(-1 if lefty and how != 1 else 1, 1, 1)), tip)
+	if how == 1 and lefty:
+		for n: Node3D in [_shaft, _grip, _clubs[club]]: n.transform = m * n.transform
 
 func _within(o: Node3D) -> Transform3D: # where a part of the buggy sits inside it
 	var t := o.transform

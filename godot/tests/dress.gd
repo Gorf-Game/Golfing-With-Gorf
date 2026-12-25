@@ -30,7 +30,7 @@ func _ready() -> void:
 		for k: String in Look.KEYS: if l.v[k] < 0 or l.v[k] >= l.many(k): fail(false, "nonsense gives %s %s" % [k, l.v[k]])
 		f.wear(l)
 	fail(true, "nonsense from outside is harmless")
-	fail(was.tall() == 1.0 and was.fat() == 0.0, "and the standard height and weight")
+	fail(was.tall() == 1.0 and was.fat() == 0.0 and not was.lefty(), "the standard height and weight, and plays right-handed")
 	# hands stay on the wrists, however far away something is to be held, and whatever size the golfer is
 	for i in 300:
 		var l := Look.new(); l.v.height = [23, 0, 46][i % 3]; l.v.weight = [10, 0, 20, 5][i % 4]; f.shape(l); f.look = l
@@ -44,17 +44,25 @@ func _ready() -> void:
 	fail(true, "hands stay on their arms")
 	# over the ball every size of golfer has both hands on the club, wherever it is in the swing
 	var furthest := 0.0
-	for size: Array in [[23, 10], [0, 0], [0, 20], [46, 0], [46, 20]]:
-		var l := Look.new(); l.v.height = size[0]; l.v.weight = size[1]
-		var o := Other.new(0, "x"); add_child(o); o.dress(l.pack())
-		for club: float in [0.0, 6.0, float(Ball.PUTTER)]:
-			for a: float in [0.0, .5, 1.2, 2.2, 2.8, -.6, -1.5, -2.4]:
-				if club == Ball.PUTTER and absf(a) > .6: continue
-				var v := range(Other.SIZE).map(func(_i: int) -> float: return 0.0)
-				v[Other.A] = a; v[Other.HAND] = a
-				o.hear(Other.check({"r": 1.0, "h": 1.0, "c": club, "v": v})); o.v = o.news.v; o._pose(.02)
-				for h in 2: furthest = maxf(furthest, Geometry3D.get_closest_point_to_segment_uncapped(o.body.hands[h].position, o._grip.position, o._grip.position + o._dir).distance_to(o.body.hands[h].position))
-		o.queue_free()
+	var spots := {} # where the hands of each were
+	for lefty in 2:
+		for size: Array in [[23, 10], [0, 0], [0, 20], [46, 0], [46, 20]]:
+			var l := Look.new(); l.v.height = size[0]; l.v.weight = size[1]; l.v.lefty = lefty
+			var o := Other.new(0, "x"); add_child(o); o.dress(l.pack())
+			for club: float in [0.0, 6.0, float(Ball.PUTTER)]:
+				for a: float in [0.0, .5, 1.2, 2.2, 2.8, -.6, -1.5, -2.4]:
+					if club == Ball.PUTTER and absf(a) > .6: continue
+					var v := range(Other.SIZE).map(func(_i: int) -> float: return 0.0)
+					v[Other.A] = a; v[Other.HAND] = a
+					o.hear(Other.check({"r": 1.0, "h": 1.0, "c": club, "v": v})); o.v = o.news.v; o._pose(.02)
+					for h in 2: spots[[lefty, size, club, a, h if lefty == 0 else 1 - h]] = o.body.hands[h].position
+					for h in 2: furthest = maxf(furthest, Geometry3D.get_closest_point_to_segment_uncapped(o.body.hands[h].position, o._grip.position, o._grip.position + o._grip.basis.y).distance_to(o.body.hands[h].position))
+			o.queue_free()
+	var apart := 0.0
+	for k: Array in spots: if k[0] == 0: apart = maxf(apart, (spots[k] * Vector3(-1, 1, 1)).distance_to(spots[[1] + k.slice(1)]))
+	fail(apart < .01, "a left-hander is the mirror image (at most %.3f m out)" % apart)
+	var glover := Look.new(); glover.v.lefty = 1
+	fail(glover.gloved(1) and not glover.gloved(0), "and wears the one glove on the right hand")
 	fail(furthest < .03, "hands on the club at every size (at most %.3f m off)" % furthest)
 	var g: Node3D = load("res://main.tscn").instantiate(); add_child(g); g.outfit = Look.new(); g._save()
 	g.hud._start_b.look.pressed.emit(); await get_tree().process_frame
