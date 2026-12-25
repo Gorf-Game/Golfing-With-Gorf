@@ -36,6 +36,7 @@ var arrow_angle := 0.0
 var mark := Vector2(-1, -1)
 var feedback: Feedback
 var spin: SpinPick
+var meter: Meter ## frames a second
 var spot: Spot ## where you would land, from above
 var _dot: Control
 var _msg: VBoxContainer
@@ -175,6 +176,7 @@ func _ready() -> void:
 	fade = _full(ColorRect.new(), self)
 	fade.color = Color("dcd8cc"); fade.modulate.a = 0; fade.mouse_filter = Control.MOUSE_FILTER_IGNORE
 	_start(); _menu(); _chart(); _mixer()
+	meter = Meter.new(); add_child(meter)
 	_let_through(play)
 	_let_through(chart)
 
@@ -332,13 +334,14 @@ func _menu() -> void:
 	var v: VBoxContainer = p[1]
 	v.add_theme_constant_override("separation", 2)
 	v.add_child(_label(36, 600, PALE)); _paused = v.get_child(0)
-	for q: Array in [["resume", "Resume"], ["restart", "Restart hole"], ["fresh", "Start a new round"], ["pace", ""], ["sens", ""], ["chase", ""], ["quality", ""], ["full", "Full screen (F11)"], ["sound", "Sound settings"], ["update", "Restart to update"], ["title", "Quit to main menu"], ["quit", "Quit to desktop"]]:
+	for q: Array in [["resume", "Resume"], ["restart", "Restart hole"], ["fresh", "Start a new round"], ["pace", ""], ["sens", ""], ["chase", ""], ["quality", ""], ["fps", ""], ["full", "Full screen (F11)"], ["sound", "Sound settings"], ["update", "Restart to update"], ["title", "Quit to main menu"], ["quit", "Quit to desktop"]]:
 		var b := _button(q[1]); b.alignment = HORIZONTAL_ALIGNMENT_LEFT
+		for s: String in ["normal", "hover", "pressed", "focus"]: b.get_theme_stylebox(s).content_margin_top = 8; b.get_theme_stylebox(s).content_margin_bottom = 8
 		b.pressed.connect(func() -> void: pressed.emit(q[0]))
 		v.add_child(b); _menu_b[q[0]] = b
 	_news()
 	var keys := _label(15, 500, PALE)
-	keys.text = "\nHold click: step up and swing      Scroll, Q, E: change club\n1, 3 to 9: that club (5 again: 5 wood)      0: wedges      P: putter\nWASD, Shift: walk, run      Space: jump      F: go to your ball or the next tee\nKeep Space down, hold A or D and turn the same way: every hop gets faster\nE: get in or out of the buggy      B: call it over      Space in a turn: drift\nHold C or the wheel and move the mouse: spin      Tap C: normal spin\nRight click or G: rangefinder      Tab: scorecard      N: map\nR: restart hole      M: sound on or off"
+	keys.text = "\nHold click: step up and swing      Scroll, Q, E: change club\n1, 3 to 9: that club (5 again: 5 wood)      0: wedges      P: putter\nWASD, Shift: walk, run      Space: jump      F: go to your ball or the next tee\nKeep Space down, hold A or D and turn the same way: every hop gets faster\nE: get in or out of the buggy      B: call it over      Space in a turn: drift\nHold C or the wheel and move the mouse: spin      Tap C: normal spin\nRight click or G: rangefinder      Tab: scorecard      N: map\nR: restart hole      M: sound on or off      F3: frame rate"
 	v.add_child(keys)
 
 func set_option(name: String, text: String) -> void:
@@ -459,4 +462,5 @@ func _process(dt: float) -> void:
 	feedback.position = play.size - Feedback.SIZE - Vector2(22, 22 if play.size.x > 1300 else 100)
 	spin.position = Vector2(22, play.size.y - SpinPick.SIZE.y - (22 if play.size.x > 1300 else 100))
 	spot.position = Vector2(play.size.x - Spot.SIZE.x - 22, 62 + 190 + 10)
+	meter.position.x = 22 if menu.visible or mixer.visible else (play.size.x - meter.size.x) / 2
 	_dot.queue_redraw()

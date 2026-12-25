@@ -75,6 +75,7 @@ var _yaw_was := 0.0
 
 var sens := 1.0
 var quality := 1
+var counting := false ## the frame rate counter is on
 var _lie := "" ## what the ball is resting on
 var _slow := 0.0
 var _timers: Array[Dictionary] = []
@@ -111,6 +112,7 @@ func _ready() -> void:
 	_props()
 	for n: Node3D in [me, held]: # your own arms are not in the lakes
 		for m: VisualInstance3D in n.find_children("*", "VisualInstance3D", true, false): m.layers = 2
+	hud.meter.watched = [get_viewport(), world.mirror]
 	_load()
 	Input.use_accumulated_input = false
 	get_window().size_changed.connect(_scale)
@@ -223,6 +225,7 @@ func _load() -> void:
 	sw.pace = clampi(int(c.get_value("game", "pace", 1)), 0, 2)
 	quality = clampi(int(c.get_value("game", "quality", 1)), 0, 2)
 	chasing = bool(c.get_value("game", "chase", true))
+	counting = bool(c.get_value("game", "fps", false))
 	Sfx.muted = bool(c.get_value("game", "muted", false))
 	for k: String in Sfx.KINDS: Sfx.set_level(k, float(c.get_value("sound", k, 1.0)))
 	for n: Variant in c.get_value("game", "totals", []): totals.append(int(n))
@@ -242,7 +245,7 @@ func _part_way() -> Array:
 func _save() -> void:
 	var c := ConfigFile.new()
 	c.set_value("game", "mid", _solo_mid if party.on else _part_way())
-	c.set_value("game", "sensitivity", sens); c.set_value("game", "pace", sw.pace); c.set_value("game", "quality", quality); c.set_value("game", "chase", chasing)
+	c.set_value("game", "sensitivity", sens); c.set_value("game", "pace", sw.pace); c.set_value("game", "quality", quality); c.set_value("game", "chase", chasing); c.set_value("game", "fps", counting)
 	c.set_value("game", "muted", Sfx.muted); c.set_value("game", "totals", totals); c.set_value("game", "scores", _solo if party.on else scores); c.set_value("game", "name", hud.nick.text)
 	for k: String in Sfx.KINDS: c.set_value("sound", k, Sfx.level[k])
 	c.save("user://settings.cfg")
@@ -252,6 +255,8 @@ func _options() -> void:
 	hud.set_option("sens", "Mouse sensitivity: %d%%" % roundi(sens * 100))
 	hud.set_option("chase", "Camera: " + ("follows the ball" if chasing else "stays with you"))
 	hud.set_option("quality", "Graphics: " + ["low", "medium", "high"][quality])
+	hud.set_option("fps", "Frame rate counter: " + ("on" if counting else "off") + " (F3)")
+	if hud.meter.visible != counting: hud.meter.watch(counting)
 	hud.show_sound()
 	for i in world.grass.size():
 		var o: MultiMeshInstance3D = world.grass[i].node
@@ -295,6 +300,7 @@ func _menu(what: String) -> void:
 			sens = all[i % all.size()]
 		"quality": quality = (quality + 1) % 3
 		"chase": chasing = not chasing
+		"fps": counting = not counting
 		"full": _fullscreen()
 		"sound": hud.open_mixer(true)
 		"mute": Sfx.muted = not Sfx.muted
@@ -316,7 +322,7 @@ func _menu(what: String) -> void:
 				party.net.quit()
 				await get_tree().create_timer(.3).timeout
 			get_tree().quit()
-	if what in ["pace", "sens", "quality", "chase", "mute", "levels"]:
+	if what in ["pace", "sens", "quality", "chase", "fps", "mute", "levels"]:
 		_options()
 		_save()
 
@@ -353,6 +359,7 @@ func _notification(what: int) -> void:
 
 # ---------- input ----------
 func _unhandled_input(e: InputEvent) -> void:
+	if e is InputEventKey and e.pressed and not e.echo and e.keycode == KEY_F3: _menu("fps")
 	if e is InputEventKey and e.pressed and not e.echo and e.keycode == KEY_F11:
 		_fullscreen()
 		return
@@ -1111,7 +1118,9 @@ func _process(delta: float) -> void:
 			_options()
 			_save()
 			hud.say("", "Graphics lowered to keep the game smooth. You can change this in the Esc menu.", 4)
+	var t := Time.get_ticks_usec()
 	if not paused or party.on: tick(minf(delta, .05)) # a game with others goes on behind the menu
+	hud.meter.game += (Time.get_ticks_usec() - t) / 1000.0
 
 func tick(dt: float) -> void:
 	time += dt
