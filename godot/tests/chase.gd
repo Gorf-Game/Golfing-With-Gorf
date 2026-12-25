@@ -24,6 +24,7 @@ func hit(x: float, z: float, hole: int, club: int, share: float, turn: float, na
 	g.release()
 	var me: Vector3 = g.eye; var r := {low = 99.0, tree = 0, off = 0.0, far = 0.0, jump = 0.0, end = 0.0, on = false}; var was: Vector3 = g.cam.position; var n := 0; var still := 0
 	while g.phase == "wait" or g.ball.moving:
+		if g.relief: g.take_drop(1)
 		g.tick(1.0 / 60); n += 1
 		if n > 3000: fail(false, "stuck"); break
 		if not g.phase == "wait" and not g.ball.moving: break

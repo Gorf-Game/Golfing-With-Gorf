@@ -8,9 +8,9 @@ signal began ## a round starts
 signal over(why: String) ## you are out of the game: empty if you chose to leave
 
 const SAY := {
-	"no_game": "There is no game with that code. Check it with the host.",
+	"no_game": "There is no game with that code right now. Check the letters, and that the host still sees the code on their screen.",
+	"silent": "The matchmaking server did not answer. Ask the host to leave and host again, then use the new code.",
 	"full": "That game is full.",
-	"version": "You and the host have different builds. Both restart the game so it can update, then try again.",
 	"offline": "Could not reach the matchmaking server. Check your internet connection and try again.",
 	"taken": "That code is in use. Try again.",
 	"blocked": "Found the game, but could not connect to the other players. A firewall or a strict network may be in the way.",
@@ -47,13 +47,20 @@ static func tidy(s: Variant) -> String:
 		if c in " ._'-" or c.to_lower() != c.to_upper() or c.is_valid_int(): out += c
 	return out.strip_edges().left(14)
 
+## The four letters, also out of a whole message such as "the code is KTRW".
 static func tidy_code(s: String) -> String:
+	if s.length() > 4:
+		var r := RegEx.create_from_string("(?<![A-Za-z])[A-Z]{4}(?![A-Za-z])").search_all(s)
+		if r: return r[-1].get_string()
 	var out := ""
 	for c: String in s.to_upper():
 		if c >= "A" and c <= "Z": out += c
 	return out.left(4)
 
 func start(who: String, game: String, hosting: bool) -> void:
+	_since = _t
+	_out = 0
+	_last = {}
 	name_ = tidy(who) if tidy(who) else "Player"
 	code = game
 	if hosting:
@@ -62,13 +69,17 @@ func start(who: String, game: String, hosting: bool) -> void:
 	net = Net.new()
 	add_child(net)
 	net.mine = {"n": name_, "l": main.outfit.pack()}
-	net.failed.connect(func(why: String) -> void: _leave(SAY.get(why, why)))
+	net.failed.connect(func(why: String) -> void: _leave(_builds() if why == "version" else SAY.get(why, why)))
 	net.changed.connect(_sync)
 	net.joined.connect(func() -> void:
 		if hosting: _put({e = 1, r = 0, st = "lobby", h = 0, c = Course.id, w = 0, pl = [net.me]})
 		_sync())
 	net.start(code, hosting)
 	changed.emit()
+
+func _builds() -> String:
+	var older := net.theirs > Update.build
+	return "The host has build %d and you have build %d. %s, then try again." % [net.theirs, Update.build, "Check for updates and restart the game" if older else "Ask the host to check for updates and restart"]
 
 func leave() -> void:
 	_leave("")

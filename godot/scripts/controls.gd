@@ -28,6 +28,7 @@ func _init(hud: Hud) -> void:
 			if s == "normal": x.bg_color = Color(Hud.PALE, .12)
 		b.pressed.connect(_ask.bind(k))
 		keys[k] = b
+	hud.sens_row(v, 420)
 	var air := Control.new(); air.custom_minimum_size.y = 4; v.add_child(air)
 	var fixed := hud._label(15, 500, Hud.PALE); fixed.modulate.a = .8; v.add_child(fixed)
 	fixed.text = "These stay the same: left click to step up and swing, right click for the rangefinder, wheel to change club or hold for spin,\n1 and 3 to 9 for that club, 0 for wedges, arrow keys to aim and drive, Esc for the menu."

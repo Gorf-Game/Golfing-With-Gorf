@@ -10,7 +10,11 @@ func _ready() -> void:
 	if get_tree().current_scene == self: # the game replaces this scene, so the test goes on beside it
 		var d := Node.new(); d.set_script(get_script()); get_tree().root.add_child.call_deferred(d); return
 	get_tree().change_scene_to_file("res://main.tscn"); await wait(3)
-	var g := game(); g._menu("fresh"); await wait(1)
+	var g := game()
+	fail(g.hud._check.visible, "there is a button to check for updates"); g.hud._check.pressed.emit(); fail(g.hud._check.disabled and g.hud.news.text.ends_with("checking..."), "it says it is checking"); await wait(1.5)
+	fail(not g.hud._check.disabled and g.hud.news.text.contains("Could not check"), "nothing to be found: " + g.hud.news.text)
+	fail(Party.tidy_code("the code is KTRW, hurry") == "KTRW" and Party.tidy_code(" ktrw ") == "KTRW" and Party.tidy_code("Code: ABCD") == "ABCD" and Party.tidy_code("ab1c") == "ABC", "a code is found in a pasted message")
+	g._menu("fresh"); await wait(1)
 	g.scores.assign([4, 5]); g.hole = 2; g.new_hole(); g.strokes = 2; g.in_hand = false
 	var h: Dictionary = Course.holes[2]; var p := Course.along(h, h.length * .5); g.ball.x = p[0]; g.ball.z = p[1]; g.setup(); g.pause(true)
 	fail(not g.hud._menu_b.update.visible, "no update offered yet"); fail(g.hud._menu_b.title.visible, "the menu has Quit to main menu")

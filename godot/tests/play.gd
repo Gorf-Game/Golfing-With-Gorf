@@ -18,10 +18,12 @@ func shot(share: float, dy := 0.0) -> void:
 func wait_for(list: Array) -> bool:
 	for w in 5000:
 		if g.phase in list: return true
+		if g.relief: drops += 1; g.take_drop(drops % 2)
 		t(1)
 	print("STUCK in ", g.phase, " on hole ", g.hole + 1); bad += 1
 	return false
 var bad := 0
+var drops := 0
 func fail(ok: bool, what: String) -> void:
 	if not ok: bad += 1; print("FAIL ", what)
 
@@ -49,7 +51,7 @@ func _ready() -> void:
 			g.dirs(); var full: float = g.metres(g.sw.max_back())
 			shot(clampf(d * 1.12 / full if g.sw.club.putt else pow(clampf(d * .95 / full, 0, 1), 1 / .78), .1, 1))
 		if g.scores.size() <= hole and not g.phase == "done": print("gave up on hole ", hole + 1, " at ", g.ball.pos()); bad += 1; break
-	print(Course.about.name, " scores ", g.scores, " total ", g.total(), "; shots from ", lies, "; wrong tees refused ", wrong)
+	print(Course.about.name, " scores ", g.scores, " total ", g.total(), "; shots from ", lies, "; wrong tees refused ", wrong, "; drops chosen ", drops)
 	if most == 18:
 		fail(g.phase == "done" and g.held.card_up, "round ends with the card up"); key(KEY_SPACE); key(KEY_SPACE, false); t(60)
 		fail(g.hole == 0 and g.scores.is_empty() and g.phase == "aim", "a click starts a new round")

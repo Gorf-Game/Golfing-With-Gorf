@@ -52,6 +52,7 @@ func step() -> void:
 		if i < 0: fail(false, "%s wears something else" % o.title)
 		else: seen[o.title + str(i)] = true
 	if h >= int(a[4]) or int(a[5]) and h >= int(a[5]): end(); return
+	if g.relief: g.take_drop(randi() % 2); return
 	match g.phase:
 		"roam":
 			if g.in_hand and h > 0 and not g.party.open(h):

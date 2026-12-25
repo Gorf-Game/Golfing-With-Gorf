@@ -4,7 +4,8 @@ const LONG := ["wind", "trees", "whoosh", "motor", "tyres"]
 ## Each kind of sound has a volume of its own. Anything not named here counts as a shot.
 const KINDS := ["Master", "Nature", "Shots", "Buggy", "Steps"]
 const KIND := {"wind": "Nature", "trees": "Nature", "bird": "Nature", "motor": "Buggy", "tyres": "Buggy", "bump": "Buggy", "step": "Steps", "stepsand": "Steps", "paper": "Steps", "click": "Steps", "chime": "Steps"}
-var level := {"Master": 1.0, "Nature": 1.0, "Shots": 1.0, "Buggy": 1.0, "Steps": 1.0} ## where the sliders are, 0 to 1
+const FIRST := {"Master": .4, "Nature": 1.0, "Shots": 1.0, "Buggy": 1.0, "Steps": 1.0} ## where the sliders start, 0 to 1. A new player gets it soft.
+var level := FIRST.duplicate()
 const LOUD := 1.2 ## how far a full strike may go over the level it was made at
 var _all := {} ## name: the versions of it
 var _last := {}
@@ -29,6 +30,7 @@ func _ready() -> void:
 		AudioServer.add_bus()
 		AudioServer.set_bus_name(AudioServer.bus_count - 1, k)
 		AudioServer.set_bus_send(AudioServer.bus_count - 1, "Master")
+	for k: String in KINDS: set_level(k, FIRST[k]) # until the settings are read
 	for f in ResourceLoader.list_directory("res://assets/sounds"):
 		if not f.ends_with(".ogg"): continue
 		_all.get_or_add(f.get_slice("_", 0), []).append(load("res://assets/sounds/" + f))

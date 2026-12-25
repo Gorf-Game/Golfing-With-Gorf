@@ -127,7 +127,7 @@ func pose(club: int, sw: Swing, org: Vector3, eye: Vector3, F: Vector3, R: Vecto
 	if _lefty: eye = m * eye # everything below is for a right-hander, and turned into its mirror image at the end
 	var putt: bool = Ball.CLUBS[club].putt
 	const ARM := .6
-	var c := eye - Vector3(0, .46, 0) + R * (.1 if putt else .04)
+	var c := eye - Vector3(0, .20, 0) - R * .27 if putt else eye - Vector3(0, .46, 0) + R * .04 # where your shoulders are
 	var hd := org + Vector3(0, .012, 0) + R * (-.035 + sw.off) - F * .055
 	var r0 := hd - c
 	var length := r0.length()
@@ -160,7 +160,8 @@ func pose(club: int, sw: Swing, org: Vector3, eye: Vector3, F: Vector3, R: Vecto
 	var roll := Golfer.open(sw.a, putt)
 	held = Basis(up, roll) * held
 	heads[club].transform = Transform3D(held.slerp(flat, clampf(1 - absf(sw.a) * 7, 0, 1)), tip)
-	_body(Vector3(eye.x - R.x * .12, org.y, eye.z - R.z * .12), R * .12)
+	var b := .46 if putt else .12
+	_body(Vector3(eye.x - R.x * b, org.y, eye.z - R.z * b), R * (.40 if putt else .12))
 	if _lefty:
 		var h := swapped(m, [hands[0].transform, hands[1].transform])
 		for i in 2: hands[i].transform = h[i]

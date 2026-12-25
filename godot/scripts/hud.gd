@@ -4,6 +4,8 @@ const PALE := Color("f4f1e8")
 signal club_picked(i: int)
 signal pressed(what: String)
 signal course(i: int)
+signal dropped(i: int)
+signal sensed(to: float) ## the mouse sensitivity
 signal join_game(code: String, host: bool)
 
 var pin: Label
@@ -54,6 +56,7 @@ var _friends: Control ## the form to host or join
 var _lobby: Control ## the players, once you are in a game
 var _lobby_text: Label
 var _lobby_code: Label
+var _copy: Button
 var _lobby_go: Button
 var _lobby_who: VBoxContainer
 var _why: Label
@@ -179,6 +182,7 @@ func _ready() -> void:
 	scope = _full(Scope.new(), self)
 	fade = _full(ColorRect.new(), self)
 	fade.color = Color("dcd8cc"); fade.modulate.a = 0; fade.mouse_filter = Control.MOUSE_FILTER_IGNORE
+	_drop_box()
 	_start(); _menu(); _chart(); _mixer()
 	wardrobe = Wardrobe.new(self); _full(wardrobe, self)
 	controls = Controls.new(self); _full(controls, self)
@@ -232,6 +236,7 @@ func _start() -> void:
 		var b := _button(q[1], true); b.pressed.connect(func() -> void: pressed.emit(q[0])); row.add_child(b); _start_b[q[0]] = b
 
 	news = _label(17, 600, PALE); news.vertical_alignment = VERTICAL_ALIGNMENT_CENTER; row.add_child(news)
+	_check = _button("Check for updates", true); _check.pressed.connect(func() -> void: pressed.emit("check")); row.add_child(_check)
 	fetch = _button("Restart to update", true); fetch.pressed.connect(Update.restart); row.add_child(fetch); fetch.visible = false
 	Update.changed.connect(_news); _news()
 
@@ -268,7 +273,7 @@ func _play_together(v: VBoxContainer) -> void:
 	nick = _entry("Your name", 170, 14); f.add_child(nick)
 	var h := _button("Host a game", true); f.add_child(h)
 	h.pressed.connect(func() -> void: join_game.emit("", true))
-	_code = _entry("Code", 90, 4); f.add_child(_code)
+	_code = _entry("Code", 90, 200); f.add_child(_code)
 	var j := _button("Join with code", true); f.add_child(j)
 	_code.text_changed.connect(func(t: String) -> void:
 		var c := Party.tidy_code(t)
@@ -288,7 +293,13 @@ func _play_together(v: VBoxContainer) -> void:
 	v.add_child(box)
 	_lobby = box
 	var l := VBoxContainer.new(); l.add_theme_constant_override("separation", 8); box.add_child(l)
-	_lobby_code = _label(44, 700, PALE); l.add_child(_lobby_code)
+	var top := HBoxContainer.new(); top.add_theme_constant_override("separation", 24); l.add_child(top)
+	_lobby_code = _label(44, 700, PALE); top.add_child(_lobby_code)
+	_copy = _button("Copy code"); _copy.size_flags_vertical = Control.SIZE_SHRINK_CENTER; top.add_child(_copy)
+	_copy.pressed.connect(func() -> void:
+		DisplayServer.clipboard_set(_lobby_code.text.right(4))
+		_copy.text = "Copied"
+		get_tree().create_timer(1.5).timeout.connect(func() -> void: _copy.text = "Copy code"))
 	_lobby_who = VBoxContainer.new(); l.add_child(_lobby_who)
 	_lobby_text = _label(17, 500, PALE); l.add_child(_lobby_text)
 	var row := HBoxContainer.new(); row.add_theme_constant_override("separation", 12); l.add_child(row)
@@ -352,17 +363,24 @@ func lobby(p: Party) -> void:
 	_list(_lobby_who, lines, 20)
 	var where: String = "" if not ready else "Course: %s, %s.\n" % [Courses.ALL[p.g.c].name, Courses.ALL[p.g.c].time.to_lower()]
 	_lobby_go.visible = ready and p.host
-	_lobby_text.text = where + ("This can take a few seconds." if not ready else ("Give this code to your friends. They type it in and press Join with code." if p.g.pl.size() < 2 else "Start when everyone is here. People can still join later.") if p.host else "Joining the round" if p.g.st == "play" else "Waiting for the host to start")
+	_copy.visible = ready
+	_lobby_text.text = "New players cannot reach you right now. Trying again, so keep this open." if ready and not p.net.reachable() else where + ("This can take a few seconds." if not ready else ("Give this code to your friends. They type it in and press Join with code." if p.g.pl.size() < 2 else "Start when everyone is here. People can still join later.") if p.host else "Joining the round" if p.g.st == "play" else "Waiting for the host to start")
+
+var _check: Button
+var checking := false
+var asked := "" ## how the last check you asked for went
 
 ## What the updater is doing, next to the buttons on the title screen.
 func _news() -> void:
 	fetch.visible = Update.state == "ready"
+	_check.visible = Update.state == "" and Update.on
+	_check.disabled = checking
 	if _menu_b: _menu_b.update.visible = fetch.visible
 	match Update.state:
 		"getting": news.text = "Getting an update, %d%%" % roundi(Update.share * 100)
 		"ready": news.text = "An update is ready."
 		"exe": news.text = "There is a new version to download."
-		_: news.text = "Build %d" % Update.build
+		_: news.text = "Build %d%s" % [Update.build, ", checking..." if checking else asked]
 
 ## Offers to carry on with a round you left.
 func offer(hole: int, strokes := 0) -> void:
@@ -375,7 +393,8 @@ func _menu() -> void:
 	var v: VBoxContainer = p[1]
 	v.add_theme_constant_override("separation", 2)
 	v.add_child(_label(36, 600, PALE)); _paused = v.get_child(0)
-	for q: Array in [["resume", "Resume"], ["restart", "Restart hole"], ["fresh", "Start a new round"], ["pace", ""], ["sens", ""], ["chase", ""], ["quality", ""], ["fps", ""], ["full", "Full screen (F11)"], ["look", "Your golfer"], ["keys", "Controls"], ["sound", "Sound settings"], ["update", "Restart to update"], ["title", "Quit to main menu"], ["quit", "Quit to desktop"]]:
+	for q: Array in [["resume", "Resume"], ["restart", "Restart hole"], ["fresh", "Start a new round"], ["pace", ""], ["sens"], ["chase", ""], ["quality", ""], ["fps", ""], ["full", "Full screen (F11)"], ["look", "Your golfer"], ["keys", "Controls"], ["sound", "Sound settings"], ["update", "Restart to update"], ["title", "Quit to main menu"], ["quit", "Quit to desktop"]]:
+		if q[0] == "sens": sens_row(v, 236); continue
 		var b := _button(q[1]); b.alignment = HORIZONTAL_ALIGNMENT_LEFT
 		for s: String in ["normal", "hover", "pressed", "focus"]: b.get_theme_stylebox(s).content_margin_top = 8; b.get_theme_stylebox(s).content_margin_bottom = 8
 		b.pressed.connect(func() -> void: pressed.emit(q[0]))
@@ -384,6 +403,30 @@ func _menu() -> void:
 	var keys := _label(15, 500, PALE)
 	_cheat = keys
 	v.add_child(keys)
+
+var _sens := [] ## every slider for the mouse, with its percentage
+## The mouse sensitivity as a slider, for the Esc menu and the Controls screen.
+func sens_row(to: Container, wide: int) -> void:
+	var m := MarginContainer.new(); m.add_theme_constant_override("margin_left", 18 if to == _paused.get_parent() else 0); to.add_child(m)
+	var r := HBoxContainer.new(); r.add_theme_constant_override("separation", 16); m.add_child(r)
+	var l := _label(18, 600, PALE); l.text = "Mouse sensitivity"; l.custom_minimum_size.x = 170; r.add_child(l)
+	var s := _slider(400, 1); s.min_value = 1; s.exp_edit = true # as many steps at the slow end as at the fast one
+	s.custom_minimum_size.x = wide; r.add_child(s)
+	var n := _label(18, 600, PALE); n.custom_minimum_size.x = 56; n.horizontal_alignment = HORIZONTAL_ALIGNMENT_RIGHT; r.add_child(n)
+	s.focus_entered.connect(func() -> void: l.modulate = Color("e8c069"))
+	s.focus_exited.connect(func() -> void: l.modulate = Color.WHITE)
+	var saver := Timer.new(); saver.one_shot = true; saver.wait_time = .2; r.add_child(saver)
+	saver.timeout.connect(func() -> void: pressed.emit("levels"))
+	s.value_changed.connect(func(v: float) -> void:
+		sensed.emit(v / 100)
+		show_sens(v / 100)
+		saver.start())
+	_sens.append([s, n])
+
+func show_sens(to: float) -> void:
+	for q: Array in _sens:
+		q[0].set_value_no_signal(roundf(to * 100))
+		q[1].text = "%d%%" % roundi(to * 100)
 
 func set_option(name: String, text: String) -> void:
 	_menu_b[name].text = text
@@ -447,6 +490,33 @@ func show_sound() -> void:
 func back_from_wardrobe() -> void:
 	if menu.visible: _menu_b.look.grab_focus()
 	elif start.visible: _start_b.look.grab_focus()
+
+## After water or out of bounds: where do you want to play from?
+var _drop: Control
+var _drop_b: Array[Button] = []
+func _drop_box() -> void:
+	_drop = _full(CenterContainer.new(), self)
+	_drop.visible = false
+	var box := PanelContainer.new(); _drop.add_child(box)
+	var st := StyleBoxFlat.new(); st.bg_color = Color(INK, .9); st.set_content_margin_all(22); box.add_theme_stylebox_override("panel", st)
+	var v := VBoxContainer.new(); v.add_theme_constant_override("separation", 10); box.add_child(v)
+	v.add_child(_label(32, 600, PALE))
+	for i in 2:
+		var b := _button(""); b.alignment = HORIZONTAL_ALIGNMENT_LEFT; b.custom_minimum_size.x = 560
+		(b.get_theme_stylebox("normal") as StyleBoxFlat).bg_color = Color(PALE, .12)
+		b.pressed.connect(func() -> void: dropped.emit(i))
+		v.add_child(b); _drop_b.append(b)
+	var l := _label(15, 500, PALE); l.text = "Click one, or press 1 or 2."; v.add_child(l)
+
+func offer_drop(title: String, list: Array) -> void:
+	_drop.visible = not list.is_empty()
+	if not list: return
+	hush()
+	(_drop.get_child(0).get_child(0).get_child(0) as Label).text = title
+	for i in 2: _drop_b[i].text = "%d.  %s\n     %s" % [i + 1, list[i][0], list[i][1]]
+
+func hide_drop(yes: bool) -> void:
+	_drop.visible = not yes
 
 ## Every text that names a key.
 func show_keys() -> void:

@@ -13,7 +13,7 @@ func _ready() -> void:
 						g._timers.clear(); g.lined = {}; g.strokes = 1; g.set_wind(Vector2.ZERO); g.ball.x = spot.x; g.ball.z = spot.y; g.setup(); g.set_club(c); g.press()
 						for i in 80: g.tick(1.0 / 60)
 						for i in 30: g.move((12 if c < Ball.PUTTER else 5) * way, 0); g.tick(1.0 / 60)
-						if Vector2(g.eye.x - g.ball.x, g.eye.z - g.ball.z).dot(Vector2(cos(g.aim), sin(g.aim))) * way > -.3: bad += 1; print("FAIL standing on the wrong side of the ball")
+						if Vector2(g.eye.x - g.ball.x, g.eye.z - g.ball.z).dot(Vector2(cos(g.aim), sin(g.aim))) * way > (-.1 if c == Ball.PUTTER else -.3): bad += 1; print("FAIL standing on the wrong side of the ball")
 						var n := 0
 						while not g.sw.done and n < 200: g.move(dx * way, dy); g.tick(1.0 / 60); n += 1
 						if not g.sw.done: print("no strike"); bad += 1; continue

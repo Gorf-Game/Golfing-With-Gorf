@@ -1,0 +1,2 @@
+const {WebSocketServer,WebSocket}=require('ws');new WebSocketServer({port:9126,host:'127.0.0.1'}).on('connection',(w,q)=>{const u=new WebSocket('ws://127.0.0.1:9124'+q.url);
+u.on('message',d=>{const t=d.toString();const late=t.includes('"OPEN"')?0:60000;setTimeout(()=>w.readyState==1&&w.send(t),late)});u.on('open',()=>w.on('message',d=>u.send(d.toString())));w.on('close',()=>u.close());u.on('close',()=>w.close());u.on('error',()=>w.close());w.on('error',()=>{})})

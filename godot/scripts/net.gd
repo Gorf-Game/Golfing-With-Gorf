@@ -1,11 +1,13 @@
 class_name Net extends Node
 ## Direct links between up to four players. Everyone links straight to everyone else over WebRTC and tells the others about themselves:
-## n is a name, p is where they are and what they are doing, g is the group (kept by the host). A public matchmaking server (PeerJS) is only
+## n is a name, p is where they are and what they are doing, g is the group (kept by the host). Public servers are only
 ## used to find each other: the host also listens on an id made from the game code, the door, which tells newcomers who is playing.
+## Every note goes by the matchmaking server (PeerJS) and by a few public message boards (Relay) at once, and whichever is first counts, as any
+## of them may be slow or down. What is needed to reach a player is locked with a key that only the group has, which newcomers get at the door.
 ## If two players cannot link directly, whoever is linked to both passes their news on.
 
 signal changed ## somebody came, went, or has a new name or group
-signal failed(why: String) ## no_game, full, version, offline, blocked, addon
+signal failed(why: String) ## no_game, silent, full, version, offline, blocked, addon
 signal joined
 
 const PRE := "gorf18-"
@@ -13,7 +15,10 @@ const MAX := 4
 const BEAT := 1.0
 const GONE := 9.0
 const ICE := {"iceServers": [{"urls": ["stun:stun.l.google.com:19302"]}, {"urls": ["turn:eu-0.turn.peerjs.com:3478", "turn:us-0.turn.peerjs.com:3478"], "username": "peerjs", "credential": "peerjsp"}]}
-static var server := "wss://0.peerjs.com/peerjs?key=peerjs"
+const SERVER := "wss://0.peerjs.com/peerjs?key=peerjs"
+const BOARDS := ["wss://broker.emqx.io:8084/mqtt", "wss://broker.hivemq.com:8884/mqtt", "wss://test.mosquitto.org:8081/mqtt"]
+static var server := SERVER
+static var boards: Array = BOARDS ## not used with another server, unless they are other boards too
 static var ice := ICE
 static var _addon := false
 
@@ -28,6 +33,10 @@ var dead := false
 
 var _post: Post
 var _door: Post
+var _relays: Array[Relay] = []
+var _had := {} ## notes that have already come by another way
+var _key := PackedByteArray() ## the group's
+var _own: CryptoKey ## what the door locks the group's key with, for us
 var _hosting := false
 var _q := 0
 var _beat := 0.0
@@ -36,6 +45,12 @@ var _tried := {}
 var _due := false
 var _knocked := INF ## when we asked at the door, or started linking
 var _linking := INF
+var _asked := 0.0
+var _nobody := 0 ## how often the server has said that nobody has this code
+var _heard := 0.0 ## when a message to our own door last got through
+var _checked := 0.0
+var _door_again := 0.0
+var theirs := 0 ## the host's build, if it differs from ours
 
 ## One id on the matchmaking server. It stays registered so people can still join later.
 class Post:
@@ -52,6 +67,7 @@ class Post:
 	var _wait := 1.0
 	var _ever := false
 	var _shut := false
+	var _up := 0.0 ## how long the line itself has been open
 
 	func _init(name: String) -> void:
 		id = name
@@ -63,6 +79,7 @@ class Post:
 		_ws.inbound_buffer_size = 1 << 18
 		_ws.outbound_buffer_size = 1 << 18
 		_age = 0
+		_up = 0
 		_again = INF
 		if _ws.connect_to_url(Net.server + "&id=%s&token=%s&version=1.5.5" % [id, _token]) != OK: _lost()
 
@@ -78,6 +95,13 @@ class Post:
 
 	func send(type: String, to: String, payload: Dictionary) -> void:
 		if open: _ws.send_text(JSON.stringify({"type": type, "dst": to, "payload": payload}))
+
+	## Lets go of a line that has gone quiet and calls again. The server knows us by our token.
+	func redial() -> void:
+		if _shut or _again != INF: return
+		_ws.close()
+		open = false
+		_dial()
 
 	func close() -> void:
 		_shut = true
@@ -107,6 +131,11 @@ class Post:
 				_: mail.emit(m)
 		if _shut: return
 		_age += dt
+		if s == WebSocketPeer.STATE_OPEN: _up += dt
+		if _ever and not open and _up > 1.5: # the server does not greet someone it still knows from before their line dropped
+			open = true
+			_wait = 1
+			opened.emit()
 		if s == WebSocketPeer.STATE_CLOSED or not open and _age > 15: _lost()
 		_ping += dt
 		if open and _ping > 5:
@@ -132,8 +161,8 @@ class Link:
 		ch = pc.create_data_channel("golf", {"negotiated": true, "id": 1, "ordered": false, "maxRetransmits": 0})
 		pc.session_description_created.connect(func(type: String, sdp: String) -> void:
 			pc.set_local_description(type, sdp)
-			net._post.send(type.to_upper(), id, {"tag": tag, "sdp": sdp}))
-		pc.ice_candidate_created.connect(func(media: String, i: int, c: String) -> void: net._post.send("CANDIDATE", id, {"tag": tag, "m": media, "i": i, "c": c}))
+			net._send(type.to_upper(), id, {"tag": tag, "sdp": sdp}))
+		pc.ice_candidate_created.connect(func(media: String, i: int, c: String) -> void: net._send("CANDIDATE", id, {"tag": tag, "m": media, "i": i, "c": c}))
 		if offer: describe("offer", offer)
 		else: pc.create_offer()
 
@@ -197,14 +226,96 @@ func start(game: String, host: bool) -> void:
 		return
 	me = new_id()
 	_post = Post.new(me)
-	_post.refused.connect(_fail)
+	_post.refused.connect(func(why: String) -> void:
+		if not _relays or why != "offline": _fail(why)) # with boards there is more time, see _process
 	_post.mail.connect(_mail)
-	_post.opened.connect(func() -> void:
-		if up or _knocked != INF: return
-		if host: _open_door()
-		else:
-			_knocked = _now
-			_post.send("OFFER", PRE + code, {"knock": Update.build}))
+	_post.opened.connect(_ready_to_go)
+	if host: _key = Crypto.new().generate_random_bytes(32)
+	else: _own = Crypto.new().generate_rsa(2048)
+	if server == SERVER or boards != BOARDS:
+		for url: String in boards:
+			var r := Relay.new(url)
+			_relays.append(r)
+			r.listen(me)
+			r.mail.connect(_note)
+			r.opened.connect(_ready_to_go)
+
+## The first of the servers has answered.
+func _ready_to_go() -> void:
+	if dead or up: return
+	if _hosting: _open_door()
+	else:
+		if _knocked == INF: _knocked = _now
+		_knock()
+
+func _knock() -> void:
+	_asked = _now
+	_send("OFFER", PRE + code, {"knock": Update.build, "pub": _own.save_to_string(true)})
+
+## Sends a note by every way there is.
+func _send(type: String, to: String, p: Dictionary) -> void:
+	p["k"] = Crypto.new().generate_random_bytes(6).hex_encode()
+	_post.send(type, to, p)
+	if _relays: _by_board(type, me, to, p)
+
+func _by_board(type: String, from: String, to: String, p: Dictionary) -> void:
+	var m := {"type": type, "src": from, "dst": to, "payload": p}
+	if from == me and not p.has("knock"):
+		if not _key: return
+		m.payload = {"x": lock(JSON.stringify(p), _key)}
+	for r in _relays: r.send(to, m)
+
+## A note from a board.
+func _note(m: Dictionary) -> void:
+	if dead or not m.get("payload") is Dictionary: return
+	if m.payload.has("x"):
+		var p: Variant = JSON.parse_string(unlock(m.payload.x, _key))
+		if not p is Dictionary: return
+		m.payload = p
+	if m.get("dst") == me: _mail(m)
+	elif m.get("dst") == PRE + code and _hosting: _at_door(m)
+
+## Has this note come before, by another way?
+func _twice(p: Dictionary) -> bool:
+	if not p.get("k") is String: return false
+	if _had.has(p.k): return true
+	if _had.size() > 500: _had.clear()
+	_had[p.k] = true
+	return false
+
+static func lock(text: String, key: PackedByteArray) -> String:
+	var b := text.to_utf8_buffer()
+	var pad := 16 - b.size() % 16
+	for i in pad: b.append(pad)
+	var iv := Crypto.new().generate_random_bytes(16)
+	var a := AESContext.new()
+	a.start(AESContext.MODE_CBC_ENCRYPT, key, iv)
+	return Marshalls.raw_to_base64(iv + a.update(b))
+
+static func unlock(text: Variant, key: PackedByteArray) -> String:
+	if not text is String or key.size() != 32 or text.length() > 60000: return ""
+	var b := Marshalls.base64_to_raw(text)
+	if b.size() < 32 or b.size() % 16: return ""
+	var a := AESContext.new()
+	a.start(AESContext.MODE_CBC_DECRYPT, key, b.slice(0, 16))
+	var out := a.update(b.slice(16))
+	var pad := out[-1]
+	return out.slice(0, out.size() - pad).get_string_from_utf8() if pad >= 1 and pad <= 16 else ""
+
+## Can new players reach us? The server can lose track of a host without the host noticing.
+func reachable() -> bool:
+	return not _hosting or _relays.any(func(r: Relay) -> bool: return r.open) or _door != null and _door.open and _now - _heard < 20
+
+## The host now and then knocks at its own door, by way of the server.
+func _check_door() -> void:
+	if not _door or not _door.open or not _post.open: return
+	if _now - _heard > 20:
+		_heard = _now - 12 # gives the new lines 8 seconds
+		_door.redial()
+		_post.redial()
+	elif _now - _checked >= 5:
+		_checked = _now
+		_post.send("OFFER", PRE + code, {"self": true})
 
 func _fail(why: String) -> void:
 	if dead or up: return
@@ -218,22 +329,40 @@ func _in() -> void:
 
 # ---------- the door ----------
 func _open_door() -> void:
-	if _door or dead: return
+	if dead: return
+	for r in _relays:
+		r.listen(PRE + code)
+		if r.open: _in()
+	if _door or _now < _door_again: return
+	_door_again = _now + 5
 	var d := Post.new(PRE + code)
 	_door = d
-	d.opened.connect(_in)
+	d.opened.connect(func() -> void:
+		if not up: _heard = _now
+		_in())
 	d.refused.connect(func(why: String) -> void:
 		if _door != d: return
 		_door = null # a host that crashed keeps the id for a while: the next beat tries again
-		if not up: _fail(why))
+		if not up and (why != "offline" or not _relays): _fail(why))
 	d.mail.connect(func(m: Dictionary) -> void:
 		var p: Variant = m.get("payload")
-		if m.get("type") != "OFFER" or not p is Dictionary or not p.has("knock") or not ok_id(m.get("src")): return
-		var ids := [me] + known.keys()
-		if m.src in ids: ids.erase(m.src)
-		d.send("ANSWER", m.src, {"build": Update.build, "full": ids.size() >= MAX, "players": ids}))
+		if m.get("src") == me and p is Dictionary and p.has("self"): _heard = _now
+		_at_door(m))
+
+func _at_door(m: Dictionary) -> void:
+	var p: Variant = m.get("payload")
+	if m.get("type") != "OFFER" or not p is Dictionary or not p.has("knock") or not ok_id(m.get("src")) or _twice(p): return
+	var ids := [me] + known.keys()
+	if m.src in ids: ids.erase(m.src)
+	var say := {"build": Update.build, "full": ids.size() >= MAX, "players": ids, "k": Crypto.new().generate_random_bytes(6).hex_encode()}
+	if p.get("pub") is String and p.pub.length() < 1000:
+		var pub := CryptoKey.new()
+		if pub.load_from_string(p.pub, true) == OK: say["key"] = Marshalls.raw_to_base64(Crypto.new().encrypt(pub, _key))
+	if _door: _door.send("ANSWER", m.src, say)
+	if _relays: _by_board("ANSWER", PRE + code, m.src, say)
 
 func _shut_door() -> void:
+	for r in _relays: r.forget(PRE + code)
 	if _door: _door.close()
 	_door = null
 
@@ -242,13 +371,19 @@ func _mail(m: Dictionary) -> void:
 	if dead: return
 	var src: Variant = m.get("src")
 	var p: Variant = m.get("payload")
+	if p is Dictionary and _twice(p): return
 	if src is String and src == PRE + code: # the door
 		if _knocked == INF or _linking != INF: return
-		if m.type == "EXPIRE": _fail("no_game")
+		if m.type == "EXPIRE": # they may be back in a moment
+			_nobody += 1
+			if _nobody >= 2 and _now - _knocked > 9: _fail("no_game")
 		elif m.type == "ANSWER" and p is Dictionary:
-			if p.get("build") != Update.build: _fail("version")
+			if p.get("build") != Update.build:
+				theirs = int(p.build) if p.get("build") is float else 0
+				_fail("version")
 			elif p.get("full"): _fail("full")
 			elif p.get("players") is Array:
+				if p.get("key") is String and p.key.length() < 1000: _key = Crypto.new().decrypt(_own, Marshalls.base64_to_raw(p.key))
 				_linking = _now
 				for id: Variant in p.players.slice(0, MAX - 1):
 					if ok_id(id): _link(id)
@@ -259,6 +394,7 @@ func _mail(m: Dictionary) -> void:
 		"OFFER":
 			if not p.get("sdp") is String or not l and links.size() >= MAX + 2: return
 			if l and not l.open and l.tag != p.tag and not l.ready and me > src: return # both rang at once: one of the two calls is kept
+			if l and l.tag == p.tag: return
 			if l: l.close()
 			links[src] = Link.new(self, src, p.tag, p.sdp)
 		"ANSWER":
@@ -332,6 +468,7 @@ func _process(dt: float) -> void:
 	_now += dt
 	_post.poll(dt)
 	if _door: _door.poll(dt)
+	for r in _relays: r.poll(dt)
 	for l: Link in links.values():
 		l.age += dt
 		l.pc.poll()
@@ -348,7 +485,10 @@ func _process(dt: float) -> void:
 	if not up:
 		if known: _in()
 		elif _linking != INF and _now - _linking > 25: _fail("blocked")
-		elif _knocked != INF and _linking == INF and _now - _knocked > 20: _fail("no_game")
+		elif _knocked != INF and _linking == INF:
+			if _now - _knocked > 25: _fail("no_game" if _nobody else "silent")
+			elif _now - _asked > 3: _knock()
+		elif _knocked == INF and _now > 20: _fail("offline")
 	_beat += dt
 	if _beat < BEAT: return
 	_beat = 0
@@ -356,7 +496,9 @@ func _process(dt: float) -> void:
 	var d := mine.duplicate()
 	d.erase("p")
 	_cast(_news(d))
-	if _hosting: _open_door()
+	if _hosting:
+		_open_door()
+		_check_door()
 	for id: String in known.keys():
 		if _now - known[id].seen > GONE:
 			_drop(id)
@@ -371,6 +513,7 @@ func quit() -> void:
 	dead = true
 	_shut_door()
 	if _post: _post.close()
+	for r in _relays: r.close()
 	_leaving = links.values()
 	links.clear()
 	get_tree().create_timer(.3).timeout.connect(_let_go)

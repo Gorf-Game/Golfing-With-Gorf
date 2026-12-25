@@ -1,10 +1,10 @@
 extends Node
-## One player of a networking test, started by tests/net.sh: -- <server> <name> <host|join> <code> <seconds> [quiet]
+## One player of a networking test, started by tests/net.sh: -- <server, or server|board,board> <name> <host|join> <code> <seconds> [quiet]
 var n := Net.new()
 var t := 0.0
 var seen := {}
 func _ready() -> void:
-	var a := OS.get_cmdline_user_args(); Net.server = a[0]; Net.ice = {}
+	var a := OS.get_cmdline_user_args(); Net.server = a[0].get_slice("|", 0); Net.boards = Array(a[0].get_slice("|", 1).split(",")) if "|" in a[0] else Net.BOARDS; Net.ice = {}
 	n.failed.connect(func(w: String) -> void: print(a[1], " FAILED ", w); get_tree().quit())
 	n.joined.connect(func() -> void: print(a[1], " joined at %.1f" % t))
 	add_child(n); n.mine = {"n": a[1]}
