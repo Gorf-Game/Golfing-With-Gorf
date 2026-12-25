@@ -6,6 +6,8 @@ var heads: Array[Node3D] = []
 var shaft: MeshInstance3D
 var grip: MeshInstance3D
 var ghosts: Array[MeshInstance3D] = []
+var _hand := 1.0 ## how large the hands are
+var _tall := 1.0
 var _steel: Material
 var _graphite: Material
 
@@ -51,6 +53,9 @@ func wear(l: Look) -> void:
 		for c in n.get_children():
 			n.remove_child(c)
 			c.queue_free()
+	_hand = l.hand()
+	_tall = l.tall()
+	for i in 3: ghosts[i].scale = Vector3(_tall * [1 + l.fat() * .2, l.thick(), 1.0][i], _tall, _tall * [1 + l.fat() * .35, l.thick(), 1.0][i])
 	for i in 2:
 		Figure.make_arm(arms[i], l)
 		if l.gloved(i): Figure.make_cuff(arms[i], l)
@@ -60,7 +65,7 @@ func wear(l: Look) -> void:
 
 ## Runs an arm from the wrist of a hand towards the shoulder.
 func _reach(i: int, shoulder: Vector3, back: Vector3) -> void:
-	var w := hands[i].position + hands[i].basis * (Figure.WRIST * Vector3(-1 if i == 0 else 1, 1, 1))
+	var w := hands[i].position + hands[i].basis * (Figure.WRIST * Vector3(-1 if i == 0 else 1, 1, 1) * _hand)
 	arms[i].transform = Transform3D(Figure._along(w - shoulder, back), w)
 
 static func along(d: Vector3) -> Basis:
@@ -108,9 +113,9 @@ static func open(a: float, putt: bool) -> float:
 	return -1.8 * sin(clampf(a * 1.35, -PI / 2, PI / 2)) * (.04 if putt else 1.0)
 
 func _body(at: Vector3, lean: Vector3) -> void:
-	ghosts[0].position = at + Vector3(0, 1.12, 0)
-	ghosts[1].position = at + Vector3(0, .5, 0)
-	ghosts[2].position = at + Vector3(0, 1.62, 0) + lean
+	ghosts[0].position = at + Vector3(0, 1.12 * _tall, 0)
+	ghosts[1].position = at + Vector3(0, .5 * _tall, 0)
+	ghosts[2].position = at + Vector3(0, 1.62 * _tall, 0) + lean
 
 ## org: ground under the ball. eye: where your eyes are. F: towards the target, R: away from you. e: how far you have stepped up.
 func pose(club: int, sw: Swing, org: Vector3, eye: Vector3, F: Vector3, R: Vector3, e: float) -> void:

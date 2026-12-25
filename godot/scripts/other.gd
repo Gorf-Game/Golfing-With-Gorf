@@ -235,11 +235,13 @@ func _pose(dt: float) -> void:
 		_dir = (f * .42 - up).normalized()
 		_right = x
 		hands = [Figure.grip((up * .84 + f * (.54 + run * .3)).normalized(), up, hang[0]), Figure.grip(-_dir, up, held)]
-		tip = held + _dir * minf(.92, (held.y - g0 - off - .03) / -_dir.y)
 	var elbows: Array[Vector3] = []
 	for e: float in [-1, 1]: elbows.append(-up + x * e * .5 if how == 1 else -up * .5 - f + x * e * .4)
-	body.put(hip, lean, x, gaze, feet, x.cross(up) * -1 if how != 1 else f_flat, hands, up if how == 3 else f, elbows)
+	body.put(hip, lean, x, gaze, feet, x.cross(up) * -1 if how != 1 else f_flat, hands, up if how == 3 else f, elbows, Figure.SEAT if how == 3 else Figure.HOLD if how == 1 else Figure.FREE)
 	var on := held != Vector3.INF
+	if on and how != 1: # the club goes where the hand is
+		held = hands[1].origin
+		tip = held + _dir * minf(.92, (held.y - g0 - clampf(v[LIFT], 0, 6) - .03) / -_dir.y)
 	_shaft.visible = on
 	_grip.visible = on
 	for i in _clubs.size(): _clubs[i].visible = on and i == club

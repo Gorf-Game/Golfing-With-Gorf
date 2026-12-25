@@ -18,8 +18,16 @@ varying vec3 way;
 float hs(vec2 p) { vec3 q = fract(vec3(p.xyx) * 0.1031); q += dot(q, q.yzx + 33.33); return fract((q.x + q.y) * q.z); }
 float ns(vec2 p) { vec2 i = floor(p), f = fract(p); f = f * f * (3.0 - 2.0 * f); return mix(mix(hs(i), hs(i + vec2(1, 0)), f.x), mix(hs(i + vec2(0, 1)), hs(i + vec2(1, 1)), f.x), f.y); }
 
+uniform float cheeks = 0.0; // -1 thin, 1 round
+// How far the cheeks and what is under the chin stand out, going round the head by a and up by y.
+float plump(float a, float y) {
+	vec2 side = vec2((abs(a) - 0.85) / 0.42, (y + 0.050) / 0.030), under_ = vec2(a / 0.9, (y + 0.108) / 0.022);
+	return cheeks * (0.0075 * exp(-dot(side, side)) + (cheeks > 0.0 ? 0.010 : 0.002) * exp(-dot(under_, under_)));
+}
+
 void vertex() {
 	rest = beard > 0 ? VERTEX : vec3(UV, UV2.x);
+	if (beard > 0) VERTEX += NORMAL * plump(atan(rest.x, 0.012 - rest.z), rest.y);
 	layer = (float(INSTANCE_ID) + 0.5) / layers;
 	vec3 out_ = rest - whorl;
 	vec3 along = beard > 0 ? vec3(0.0, -1.0, -0.15) : normalize(out_ - axis * dot(out_, axis) * 0.2) - axis * 0.35;

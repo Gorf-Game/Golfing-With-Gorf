@@ -15,8 +15,18 @@ uniform mat4 box[3];
 uniform vec4 cell[3]; // which part of the picture
 uniform vec3 ink[3] : source_color;
 varying vec3 at;
+uniform float belly = 0.0; // for tops and trousers: -1 slim, 1 heavy
+uniform vec3 lean = vec3(0.0, 1.0, 0.0); // which way the trunk goes
 
-void vertex() { at = vec3(UV, UV2.x); }
+void vertex() {
+	at = vec3(UV, UV2.x);
+	if (belly != 0.0) { // rounder at the waist, most of all in front
+		float wide = at.y > 1.09 ? 0.125 : 0.080, up = (at.y - 1.09) / wide; // it hangs a little over the belt
+		float out_ = belly * (1.0 - smoothstep(0.17, 0.23, abs(at.x))) * exp(-up * up) * (belly > 0.0 ? mix(0.020, 0.085, smoothstep(0.03, -0.10, at.z)) : 0.008);
+		VERTEX += NORMAL * out_;
+		NORMAL = normalize(NORMAL + lean * out_ * 2.0 * up / wide);
+	}
+}
 
 float hs(vec2 p) { return fract(sin(dot(p, vec2(12.98, 78.23))) * 43758.5); }
 float band(float x, float w) { float e = fwidth(x) + 0.0005; return smoothstep(-e, e, w - abs(x)); }

@@ -12,6 +12,9 @@ const BROWS := [1.0, 1.0, 1.0, .75, 1.1, 1.0, .8, 1.0, .75, 1.0, .6, .7] ## how 
 const EYES := [.0294, .0294, .0294, .0287, .0294, .0294, .0287, .0293, .0278, .0294, .0288, .0293] ## how far each face's eyes are from the middle
 const LAYERS := 14
 var look := Look.new()
+var tall := 1.0 ## against the standard golfer
+var fat := 0.0 ## -1 slim, 1 heavy
+var _round: Array[ShaderMaterial] = [] ## the clothes that go over the belly
 var head := Node3D.new()
 var hands: Array[Node3D] = [Node3D.new(), Node3D.new()] ## left, right
 var _cuffs: Array[Node3D] = [Node3D.new(), Node3D.new()]
@@ -44,14 +47,14 @@ static func make_hand(to: Node3D, pose: String, l: Look, left: bool, own := true
 	h.mesh = part("hand_" + pose)
 	h.material_override = cloth(l.shade("glove_c"), Color.WHITE, l.shade("glove_c"), l.shade("glove_c"), 2.0) if glove else skin(l, false, true)
 	if glove: Brand.glove(h.material_override, pose, l.v.glove_b, l.shade("glove_c"), left, own)
-	h.scale = flip
+	h.scale = flip * l.hand()
 	to.add_child(h)
 	if not glove: return
 	if pose == "grip": return # there the cuff goes with the forearm
 	var c := MeshInstance3D.new()
 	c.mesh = part("cuff_" + pose)
 	c.material_override = _cuff_cloth(l)
-	c.scale = flip
+	c.scale = flip * l.hand()
 	to.add_child(c)
 
 static func _cuff_cloth(l: Look) -> ShaderMaterial:
@@ -62,25 +65,26 @@ static func _cuff_cloth(l: Look) -> ShaderMaterial:
 static func make_cuff(to: Node3D, l: Look) -> void:
 	_add_tube(to, [Vector2(.001, -.0275), Vector2(.015, -.0255), Vector2(.0242, -.016), Vector2(.0272, .0), Vector2(.0285, .016)], cloth(l.shade("glove_c"), Color.WHITE, Color.WHITE, Color.WHITE, 2.0))
 	_add_tube(to, [Vector2(.0275, .010), Vector2(.0310, .012), Vector2(.0318, .032), Vector2(.0285, .035)], _cuff_cloth(l))
+	for c in to.get_children().slice(-2): c.scale = Vector3(l.hand(), 1, l.hand())
 
 ## An arm as you see your own: from the wrist, at nought, up past the shoulder. The profile is half the width at each length.
 static func make_arm(to: Node3D, l: Look) -> void:
-	_add_tube(to, [Vector2(.001, -.0235), Vector2(.013, -.0215), Vector2(.0205, -.013), Vector2(.0235, .0), Vector2(.0255, .04), Vector2(.034, .12), Vector2(.040, .18), Vector2(.0385, .24), Vector2(.043, .33), Vector2(.050, .46), Vector2(.052, 1.2)], skin(l))
+	_add_tube(to, [Vector2(.001, -.0235), Vector2(.013, -.0215), Vector2(.0205, -.013), Vector2(.0235, .0), Vector2(.0255, .04), Vector2(.034, .12), Vector2(.040, .18), Vector2(.0385, .24), Vector2(.043, .33), Vector2(.050, .46), Vector2(.052, 1.2)], skin(l), l.thick())
 	var m := top_cloth(l)
 	m.set_shader_parameter("many", 0) # the marks are on the chest and the back
 	if l.long():
-		_add_tube(to, [Vector2(.026, .008), Vector2(.0325, .010), Vector2(.0335, .034), Vector2(.0335, .038), Vector2(.041, .046), Vector2(.049, .16), Vector2(.053, .25), Vector2(.060, .42), Vector2(.064, 1.2)], m)
+		_add_tube(to, [Vector2(.026, .008), Vector2(.0325, .010), Vector2(.0335, .034), Vector2(.0335, .038), Vector2(.041, .046), Vector2(.049, .16), Vector2(.053, .25), Vector2(.060, .42), Vector2(.064, 1.2)], m, l.thick())
 	else:
-		_add_tube(to, [Vector2(.048, .325), Vector2(.061, .327), Vector2(.062, .346), Vector2(.0615, .350), Vector2(.064, .44), Vector2(.066, 1.2)], cloth(l.shade("top_2"), Color.WHITE) if l.mesh("top") == "vest" else m)
+		_add_tube(to, [Vector2(.048, .325), Vector2(.061, .327), Vector2(.062, .346), Vector2(.0615, .350), Vector2(.064, .44), Vector2(.066, 1.2)], cloth(l.shade("top_2"), Color.WHITE) if l.mesh("top") == "vest" else m, l.thick())
 
-static func _add_tube(to: Node3D, line: Array, mat: Material) -> void:
+static func _add_tube(to: Node3D, line: Array, mat: Material, thick := 1.0) -> void:
 	var st := SurfaceTool.new()
 	st.begin(Mesh.PRIMITIVE_TRIANGLES)
 	const N := 28
 	for p: Vector2 in line:
 		for i in N + 1:
 			var a := i * TAU / N
-			var r := p.x * (1 + .025 * sin(p.y * 47 + a * 2) * sin(a * 3 + p.y * 20)) # not quite round
+			var r := p.x * (1 + (thick - 1) * lerpf(.35, 1, smoothstep(0, .15, p.y))) * (1 + .025 * sin(p.y * 47 + a * 2) * sin(a * 3 + p.y * 20)) # not quite round
 			st.set_smooth_group(0)
 			st.set_uv(Vector2(sin(a) * p.x, p.y)) # the same threads as on the body
 			st.set_uv2(Vector2(cos(a) * p.x, 0))
@@ -150,6 +154,14 @@ func _fur(name: String, how: Dictionary, layers := LAYERS) -> void:
 	head.add_child(o)
 	_worn.append(o)
 
+## Takes on the height and weight of a look.
+func shape(l: Look) -> void:
+	tall = l.tall()
+	fat = l.fat()
+	for m in _round: m.set_shader_parameter("belly", fat)
+	for m: Node in _worn:
+		if m is GeometryInstance3D and m.material_override is ShaderMaterial: m.material_override.set_shader_parameter("cheeks", fat)
+
 func wear(l: Look) -> void:
 	look = l
 	for o in _worn: o.queue_free()
@@ -189,8 +201,10 @@ func wear(l: Look) -> void:
 		var kind := l.mesh("hat")
 		Brand.put(h.material_override, kind if kind in ["cap", "beanie"] else "low", l.v.hat_b, l.shade("hat_c"))
 		if l.v.hat == 2: h.transform = Transform3D(Basis(Vector3.UP, PI) * Basis(Vector3.RIGHT, .10), Vector3(0, -.004, .022))
-	_add("top_" + l.mesh("top"), top_cloth(l))
-	_add("bottom_" + l.mesh("legs"), cloth(l.shade("legs_c"), Color("3a281c"), Color.WHITE, Color("c9c4b4")))
+	var top := top_cloth(l)
+	_add("top_" + l.mesh("top"), top)
+	var bottom := _add("bottom_" + l.mesh("legs"), cloth(l.shade("legs_c"), Color("3a281c"), Color.WHITE, Color("c9c4b4")))
+	_round = [top, bottom.material_override]
 	if l.mesh("legs") == "shorts": _add("legs", skin(l))
 	if l.mesh("legs") in ["shorts", "plus"]: _add("socks_long" if l.mesh("legs") == "plus" else "socks_short", cloth(l.shade("top_c") if l.mesh("legs") == "plus" else Look.CLOTH[0], Color.WHITE, Color.WHITE, Color.WHITE, 1.0))
 	var pale := l.shade("shoes_c").get_luminance() > .5
@@ -199,12 +213,13 @@ func wear(l: Look) -> void:
 	for i in 2:
 		make_hand(hands[i], "grip", l, i == 0, false)
 		if l.gloved(i): make_cuff(_cuffs[i], l)
+	shape(l)
 
 func _bone(i: int, basis: Basis, at: Vector3) -> void:
 	_bones.set_bone_pose(i, Transform3D(basis, at))
 
 ## Lays two bones from a towards b and returns where the end really gets to.
-func _limb(first: int, a: Vector3, b: Vector3, l1: float, l2: float, pole: Vector3, back: float) -> Vector3:
+func _limb(first: int, a: Vector3, b: Vector3, l1: float, l2: float, pole: Vector3, back: float, thick: float, thin: float) -> Vector3:
 	var d := b - a
 	var l := clampf(d.length(), .05, l1 + l2 - .001)
 	d = d.normalized()
@@ -212,8 +227,8 @@ func _limb(first: int, a: Vector3, b: Vector3, l1: float, l2: float, pole: Vecto
 	var p := (pole - d * pole.dot(d)).normalized()
 	var j := a + d * c * l1 + p * sqrt(1 - c * c) * l1
 	var end := a + d * l
-	_bone(first, _along(j - a, p * back), a)
-	_bone(first + 1, _along(end - j, p * back), j)
+	_bone(first, _along(j - a, p * back) * Basis.from_scale(Vector3(thick, tall, thick)), a)
+	_bone(first + 1, _along(end - j, p * back) * Basis.from_scale(Vector3(thin, tall, thin)), j)
 	return end
 
 static func frame(x: Vector3, u: Vector3) -> Basis:
@@ -228,28 +243,53 @@ static func grip(y: Vector3, a: Vector3, at: Vector3) -> Transform3D:
 	return Transform3D(Basis(x, y, x.cross(y)), at)
 
 ## hip, lean: the bottom of the trunk and which way it goes. x: to the golfer's right, across the shoulders. gaze: where the golfer looks.
-## feet: the ankles. holds: how each hand grips, see grip().
-func put(hip: Vector3, lean: Vector3, x: Vector3, gaze: Vector3, feet: Array[Vector3], toes: Vector3, holds: Array[Transform3D], knees: Vector3, elbows: Array[Vector3]) -> void:
-	_bone(TRUNK, frame(x, lean), hip)
-	var s := hip + lean * .485
+## feet: the ankles. holds: how each hand grips, see grip(). All of it is given for a golfer of standard size; this fits it to how tall and heavy they are.
+## mode: FREE hands go along with the body, and holds is changed to where they really are; hands that HOLD stay where they are; SEATed, the hips do too.
+enum {FREE, HOLD, SEAT}
+func put(hip: Vector3, lean: Vector3, x: Vector3, gaze: Vector3, feet: Array[Vector3], toes: Vector3, holds: Array[Transform3D], knees: Vector3, elbows: Array[Vector3], mode := HOLD) -> void:
+	var wide := 1 + fat * (.09 if fat > 0 else .10)
+	var deep := 1 + fat * .12
+	var shoulder := .185 * tall * wide
+	if mode != SEAT:
+		var on := (feet[0] + feet[1]) / 2 - Vector3(0, .075, 0)
+		var was := hip
+		hip = on + (hip - on) * tall
+		feet = [on + (feet[0] - on) * tall, on + (feet[1] - on) * tall]
+		if mode == FREE:
+			for i in 2: holds[i].origin = hip + (holds[i].origin - was) * tall + x * (-1 if i == 0 else 1) * (shoulder - .185 * tall + maxf(fat, 0) * .035)
+	if mode != FREE: # too far to reach? then bend to it, half from the hips and half with the knees
+		for k in 4:
+			var want := Vector3.ZERO
+			for i in 2:
+				var e := -1.0 if i == 0 else 1.0
+				var d := holds[i] * (WRIST * Vector3(e, 1, 1) * look.hand()) - (hip + lean * .485 * tall + x * e * shoulder)
+				want += d.normalized() * maxf(0, d.length() - (UPPER + FORE) * tall * .995) * .6
+			hip += want * .5 if mode == HOLD else Vector3(want.x, 0, want.z) * .5 # sitting, further forward on the seat
+			lean = (lean * .485 * tall + want * .5).normalized()
+			x = (x - lean * x.dot(lean)).normalized() if absf(x.dot(lean)) > .3 else x
+	for m in _round: m.set_shader_parameter("lean", lean)
+	_bone(TRUNK, frame(x, lean) * Basis.from_scale(Vector3(tall * wide, tall, tall * deep)), hip)
+	var s := hip + lean * .485 * tall
 	var lx := gaze.cross(Vector3.UP).normalized()
 	if lx.length_squared() < .5: lx = x
+	var hs := lerpf(1, tall, .5)
 	var hb := frame(lx, lx.cross(gaze).normalized())
-	var neck := s + lean * .10
-	head.transform = Transform3D(hb, neck + hb * Vector3(0, .137, 0))
-	_bone(HEAD, hb, head.position)
+	var neck := s + lean * .10 * tall
+	head.transform = Transform3D(hb * Basis.from_scale(Vector3(hs * (1 + fat * .035), hs, hs)), neck + hb * Vector3(0, .137 * hs, 0))
+	_bone(HEAD, head.basis, head.position)
+	var thick := look.thick()
+	var fore := 1 + (thick - 1) * .6
 	for i in 2:
 		var e := -1.0 if i == 0 else 1.0
-		var foot := _limb(THIGH_L if i == 0 else THIGH_R, hip + x * e * .088 - lean * .03, feet[i], LEG, LEG, knees, -1)
+		var foot := _limb(THIGH_L if i == 0 else THIGH_R, hip + (x * e * .088 * wide - lean * .03) * tall, feet[i], LEG * tall, LEG * tall, knees, -1, thick, fore)
 		var tb := frame(toes.cross(Vector3.UP).normalized(), Vector3.UP)
-		_bone(FOOT_L if i == 0 else FOOT_R, tb * Basis(Vector3.UP, -e * .16), foot)
-		var a := s + x * e * .185
+		_bone(FOOT_L if i == 0 else FOOT_R, tb * Basis(Vector3.UP, -e * .16) * Basis.from_scale(Vector3.ONE * tall), foot)
+		var a := s + x * e * shoulder
 		var g := holds[i]
-		var w := WRIST * Vector3(e, 1, 1)
-		var end := _limb(UPPER_L if i == 0 else UPPER_R, a, g * w, UPPER, FORE, elbows[i], 1)
+		var w := WRIST * Vector3(e, 1, 1) * look.hand()
+		var end := _limb(UPPER_L if i == 0 else UPPER_R, a, g * w, UPPER * tall, FORE * tall, elbows[i], 1, thick, fore)
 		hands[i].transform = Transform3D(g.basis, end - g.basis * w)
-		_cuffs[i].transform = _bones.get_bone_pose(FORE_L if i == 0 else FORE_R)
-		_cuffs[i].position = end
+		_cuffs[i].transform = Transform3D(_bones.get_bone_pose(FORE_L if i == 0 else FORE_R).basis.orthonormalized(), end)
 
 ## Standing at ease, facing -z, with a club in the right hand. Returns how the club is held.
 func ease(t: float, gaze := Vector3.FORWARD) -> Transform3D:
@@ -264,5 +304,5 @@ func ease(t: float, gaze := Vector3.FORWARD) -> Transform3D:
 	var holds: Array[Transform3D] = [grip(Vector3(0, .84, .54).normalized(), up, hip + Vector3(-.270, -.075, -.060)), grip(-club, Vector3.FORWARD, held)]
 	var feet: Array[Vector3] = [Vector3(-.125, .075, .01), Vector3(.125, .075, -.01)]
 	var elbows: Array[Vector3] = [Vector3(-.45, -.1, 1), Vector3(.55, -.1, 1)]
-	put(hip, lean, x, gaze, feet, Vector3.FORWARD, holds, Vector3.FORWARD, elbows)
-	return Transform3D(grip(-club, Vector3.FORWARD, held).basis, held)
+	put(hip, lean, x, gaze, feet, Vector3.FORWARD, holds, Vector3.FORWARD, elbows, FREE)
+	return holds[1]

@@ -30,21 +30,41 @@ func _ready() -> void:
 		for k: String in Look.KEYS: if l.v[k] < 0 or l.v[k] >= l.many(k): fail(false, "nonsense gives %s %s" % [k, l.v[k]])
 		f.wear(l)
 	fail(true, "nonsense from outside is harmless")
-	# hands stay on the wrists, however far away something is to be held
-	for i in 200:
+	fail(was.tall() == 1.0 and was.fat() == 0.0, "and the standard height and weight")
+	# hands stay on the wrists, however far away something is to be held, and whatever size the golfer is
+	for i in 300:
+		var l := Look.new(); l.v.height = [23, 0, 46][i % 3]; l.v.weight = [10, 0, 20, 5][i % 4]; f.shape(l); f.look = l
 		var h: Array[Transform3D] = []; var e: Array[Vector3] = [Vector3.DOWN, Vector3.DOWN]; var feet: Array[Vector3] = [Vector3(-.1, .07, 0), Vector3(.1, .07, 0)]
 		for s in 2: h.append(Transform3D(Basis(Quaternion.from_euler(Vector3(randf(), randf(), randf()) * 6)), Vector3(randf_range(-1, 1), randf_range(.5, 2), randf_range(-1, 1))))
 		f.put(Vector3(0, .93, 0), Vector3.UP, Vector3.RIGHT, Vector3.FORWARD, feet, Vector3.FORWARD, h, Vector3.FORWARD, e)
 		for s in 2:
-			var w: Vector3 = f.hands[s].transform * (Figure.WRIST * Vector3(-1 if s == 0 else 1, 1, 1))
+			var w: Vector3 = f.hands[s].transform * (Figure.WRIST * Vector3(-1 if s == 0 else 1, 1, 1) * l.hand())
 			var elbow: Vector3 = f._bones.get_bone_pose(Figure.FORE_L if s == 0 else Figure.FORE_R).origin
-			if absf(w.distance_to(elbow) - Figure.FORE) > .002 or not w.is_finite(): fail(false, "hand %d off its arm by %.3f" % [s, w.distance_to(elbow) - Figure.FORE])
+			if absf(w.distance_to(elbow) - Figure.FORE * l.tall()) > .002 or not w.is_finite(): fail(false, "hand %d off its arm by %.3f" % [s, w.distance_to(elbow) - Figure.FORE * l.tall()])
 	fail(true, "hands stay on their arms")
+	# over the ball every size of golfer has both hands on the club, wherever it is in the swing
+	var furthest := 0.0
+	for size: Array in [[23, 10], [0, 0], [0, 20], [46, 0], [46, 20]]:
+		var l := Look.new(); l.v.height = size[0]; l.v.weight = size[1]
+		var o := Other.new(0, "x"); add_child(o); o.dress(l.pack())
+		for club: float in [0.0, 6.0, float(Ball.PUTTER)]:
+			for a: float in [0.0, .5, 1.2, 2.2, 2.8, -.6, -1.5, -2.4]:
+				if club == Ball.PUTTER and absf(a) > .6: continue
+				var v := range(Other.SIZE).map(func(_i: int) -> float: return 0.0)
+				v[Other.A] = a; v[Other.HAND] = a
+				o.hear(Other.check({"r": 1.0, "h": 1.0, "c": club, "v": v})); o.v = o.news.v; o._pose(.02)
+				for h in 2: furthest = maxf(furthest, Geometry3D.get_closest_point_to_segment_uncapped(o.body.hands[h].position, o._grip.position, o._grip.position + o._dir).distance_to(o.body.hands[h].position))
+		o.queue_free()
+	fail(furthest < .03, "hands on the club at every size (at most %.3f m off)" % furthest)
 	var g: Node3D = load("res://main.tscn").instantiate(); add_child(g); g.outfit = Look.new(); g._save()
 	g.hud._start_b.look.pressed.emit(); await get_tree().process_frame
 	var w: Wardrobe = g.hud.wardrobe; fail(w.visible, "the title screen opens it")
 	for t: String in Wardrobe.TABS:
-		w._tabs[t].pressed.emit(); fail(buttons(w).size() > 5, "%s: %d to choose from" % [t, buttons(w).size()])
+		w._tabs[t].pressed.emit(); fail(buttons(w).size() > 5 or t == "Body" and w._rows.find_children("*", "HSlider", true, false).size() == 2, "%s: %d to choose from" % [t, buttons(w).size()])
+	w._tabs.Body.pressed.emit()
+	var sl := w._rows.find_children("*", "HSlider", true, false)
+	sl[0].value = 46; sl[1].value = 20
+	fail(w.figure.tall > 1.1 and w.figure.fat == 1.0 and (w._rows.get_child(0) as Label).text == "Height: 6 ft 7 in (201 cm)", "the sliders change the golfer: " + (w._rows.get_child(2) as Label).text)
 	w._tabs.Legs.pressed.emit()
 	for b: Button in buttons(w): if b.get_meta("spot") == ["legs", 2]: b.grab_focus(); b.pressed.emit(); break
 	fail(w.look.v.legs == 2 and g.outfit.v.legs == 0, "shorts are tried on, not worn yet")
@@ -52,7 +72,7 @@ func _ready() -> void:
 	w._tabs.Gloves.pressed.emit()
 	for b: Button in buttons(w): if b.get_meta("spot") == ["glove", 0]: b.pressed.emit(); break
 	var e := InputEventAction.new(); e.action = "ui_cancel"; e.pressed = true; g._unhandled_input(e)
-	fail(not w.visible and g.outfit.v.legs == 2 and g.hud.start.visible, "Esc keeps them and goes back")
+	fail(not w.visible and g.outfit.v.legs == 2 and g.outfit.v.height == 46 and g.outfit.v.weight == 20 and g.hud.start.visible, "Esc keeps them and goes back")
 	var c := ConfigFile.new(); c.load("user://settings.cfg"); fail(Look.from(c.get_value("game", "look")).v == g.outfit.v, "they are remembered")
 	g._menu("go"); g.pause(true); g._menu("look"); fail(w.visible, "the Esc menu opens it too"); w.close(); fail(g.hud.menu.visible and g.paused, "and it comes back to the menu"); g.pause(false)
 	print("problems: ", bad); get_tree().quit()

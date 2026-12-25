@@ -97,6 +97,7 @@ func _hand(to: Node3D, pose: String, l: Look, left: bool, at: Vector3, stub: Vec
 	Figure.make_hand(h, pose, l, left)
 	var arm := Node3D.new()
 	var wrist := Vector3(.064, -.088, .010) if pose == "pinch" else Vector3(.054, -.052, .062)
+	wrist *= l.hand()
 	var flip := Vector3(-1 if left else 1, 1, 1)
 	arm.transform = Transform3D(Figure._along((wrist - stub) * flip, Vector3.DOWN), wrist * flip)
 	h.add_child(arm)

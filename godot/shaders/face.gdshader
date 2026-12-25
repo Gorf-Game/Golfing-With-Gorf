@@ -17,7 +17,18 @@ float ns(vec3 p) {
 	return mix(mix(mix(hs(i), hs(i + vec3(1, 0, 0)), f.x), mix(hs(i + vec3(0, 1, 0)), hs(i + vec3(1, 1, 0)), f.x), f.y),
 		mix(mix(hs(i + vec3(0, 0, 1)), hs(i + vec3(1, 0, 1)), f.x), mix(hs(i + vec3(0, 1, 1)), hs(i + vec3(1, 1, 1)), f.x), f.y), f.z);
 }
-void vertex() { rest = VERTEX * 1.0; }
+
+uniform float cheeks = 0.0; // -1 thin, 1 round
+// How far the cheeks and what is under the chin stand out, going round the head by a and up by y.
+float plump(float a, float y) {
+	vec2 side = vec2((abs(a) - 0.85) / 0.42, (y + 0.050) / 0.030), under_ = vec2(a / 0.9, (y + 0.108) / 0.022);
+	return cheeks * (0.0075 * exp(-dot(side, side)) + (cheeks > 0.0 ? 0.010 : 0.002) * exp(-dot(under_, under_)));
+}
+
+void vertex() {
+	rest = vec3(UV.x * 0.27, UV.y * -0.24, UV2.x); // not VERTEX, which moves as the golfer does
+	if (COLOR.r < 0.2) VERTEX += NORMAL * plump((UV.x - 0.5) * 3.5, 0.08 - UV.y * 0.24);
+}
 
 void fragment() {
 	vec4 m = texture(map, UV);

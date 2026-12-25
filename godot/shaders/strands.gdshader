@@ -11,8 +11,16 @@ varying vec3 rest;
 varying vec3 along;
 varying float shift;
 
+uniform float cheeks = 0.0; // -1 thin, 1 round
+// How far the cheeks and what is under the chin stand out, going round the head by a and up by y.
+float plump(float a, float y) {
+	vec2 side = vec2((abs(a) - 0.85) / 0.42, (y + 0.050) / 0.030), under_ = vec2(a / 0.9, (y + 0.108) / 0.022);
+	return cheeks * (0.0075 * exp(-dot(side, side)) + (cheeks > 0.0 ? 0.010 : 0.002) * exp(-dot(under_, under_)));
+}
+
 void vertex() {
 	rest = VERTEX;
+	if (beard > 0) VERTEX += NORMAL * plump(atan(rest.x, 0.012 - rest.z), rest.y);
 	along = (MODELVIEW_MATRIX * vec4(TANGENT, 0.0)).xyz;
 	if ((beard == 2 && UV2.x < 0.5) || (beard == 3 && UV2.y < 0.5)) VERTEX = vec3(0.0); // folded away
 	vec3 middle = vec3(0.0, VERTEX.y, 0.009);

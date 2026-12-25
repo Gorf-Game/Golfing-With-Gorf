@@ -372,16 +372,7 @@ func _mixer() -> void:
 	for q: Array in [["Master", "Everything"], ["Nature", "Wind and birds"], ["Shots", "Golf shots"], ["Buggy", "Buggy"], ["Steps", "Footsteps and clicks"]]:
 		var r := HBoxContainer.new(); r.add_theme_constant_override("separation", 16); v.add_child(r)
 		var l := _label(18, 600, PALE); l.text = q[1]; l.custom_minimum_size.x = 200; r.add_child(l)
-		var s := HSlider.new()
-		s.max_value = 100; s.step = 5
-		s.custom_minimum_size = Vector2(270, 32)
-		s.size_flags_horizontal = Control.SIZE_EXPAND_FILL
-		for n: String in ["slider", "grabber_area", "grabber_area_highlight"]:
-			var x := StyleBoxFlat.new()
-			x.bg_color = Color(PALE, .25) if n == "slider" else PALE
-			x.set_corner_radius_all(3)
-			x.content_margin_top = 3; x.content_margin_bottom = 3
-			s.add_theme_stylebox_override(n, x)
+		var s := _slider(100, 5)
 		r.add_child(s); sliders[q[0]] = s
 		var n := _label(18, 600, PALE); n.custom_minimum_size.x = 56; n.horizontal_alignment = HORIZONTAL_ALIGNMENT_RIGHT; r.add_child(n); _percent[q[0]] = n
 		s.focus_entered.connect(func() -> void: l.modulate = Color("e8c069"))
@@ -395,6 +386,19 @@ func _mixer() -> void:
 	var b := HBoxContainer.new(); b.add_theme_constant_override("separation", 12); v.add_child(b)
 	_mute = _button(""); _mute.pressed.connect(func() -> void: pressed.emit("mute")); b.add_child(_mute)
 	var done := _button("Done"); done.pressed.connect(func() -> void: open_mixer(false)); b.add_child(done)
+
+func _slider(most: float, by: float) -> HSlider:
+	var s := HSlider.new()
+	s.max_value = most; s.step = by
+	s.custom_minimum_size = Vector2(270, 32)
+	s.size_flags_horizontal = Control.SIZE_EXPAND_FILL
+	for n: String in ["slider", "grabber_area", "grabber_area_highlight"]:
+		var x := StyleBoxFlat.new()
+		x.bg_color = Color(PALE, .25) if n == "slider" else PALE
+		x.set_corner_radius_all(3)
+		x.content_margin_top = 3; x.content_margin_bottom = 3
+		s.add_theme_stylebox_override(n, x)
+	return s
 
 func show_sound() -> void:
 	for k: String in sliders:

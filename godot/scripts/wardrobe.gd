@@ -2,11 +2,12 @@ class_name Wardrobe extends ColorRect
 ## The character screen: choices on the left, your golfer on the right. Drag to turn, scroll to come closer.
 signal done(look: Look)
 const TABS := {
-	"Face": ["face", 1.635, .56], "Hair": ["hair", 1.61, .62], "Headwear": ["hat", 1.65, .60], "Top": ["top", 1.22, 1.45], "Legs": ["legs", .62, 1.75], "Gloves": ["glove", .98, 1.05], "Shoes": ["shoes", .16, .85]}
+	"Body": ["height", .95, 2.35], "Face": ["face", 1.635, .56], "Hair": ["hair", 1.61, .62], "Hats": ["hat", 1.65, .60], "Top": ["top", 1.22, 1.45], "Legs": ["legs", .62, 1.75], "Gloves": ["glove", .98, 1.05], "Shoes": ["shoes", .16, .85]}
 const ROWS := {
+	"Body": [["height", "Height"], ["weight", "Weight"]],
 	"Face": [["face", "Person"], ["skin", "Skin"], ["eyes", "Eyes"], ["beard", "Beard"], ["glasses", "Glasses"]],
 	"Hair": [["hair", "Style"], ["hair_c", "Colour"]],
-	"Headwear": [["hat", "Style"], ["hat_c", "Colour"], ["hat_2", "Peak"], ["hat_b", "Brand"]],
+	"Hats": [["hat", "Style"], ["hat_c", "Colour"], ["hat_2", "Peak"], ["hat_b", "Brand"]],
 	"Top": [["top", "Style"], ["top_c", "Colour"], ["top_p", "Pattern"], ["top_2", "Second colour"], ["top_b", "Brand"]],
 	"Legs": [["legs", "Style"], ["legs_c", "Colour"]],
 	"Gloves": [["glove", "Wear"], ["glove_c", "Colour"], ["glove_b", "Brand"]],
@@ -179,6 +180,9 @@ func open_tab(n: String) -> void:
 		var l := _hud._label(16, 600, Hud.PALE)
 		l.text = r[1]
 		_rows.add_child(l)
+		if n == "Body":
+			_body_row(k, l, r[1], spot == [k])
+			continue
 		var f := HFlowContainer.new()
 		f.add_theme_constant_override("h_separation", 6)
 		f.add_theme_constant_override("v_separation", 6)
@@ -195,6 +199,25 @@ func open_tab(n: String) -> void:
 			b.set_meta("spot", [k, i])
 			f.add_child(b)
 			if spot == [k, i]: b.grab_focus()
+
+## Height or weight: a slider, with what it comes to above it.
+func _body_row(k: String, l: Label, title: String, focus: bool) -> void:
+	var s := _hud._slider(look.many(k) - 1, 1)
+	s.set_value_no_signal(look.v[k])
+	s.set_meta("spot", [k])
+	s.custom_minimum_size = Vector2(420, 40)
+	s.size_flags_horizontal = Control.SIZE_SHRINK_BEGIN
+	_rows.add_child(s)
+	l.set_meta("say", func() -> void: l.text = "%s: %s" % [title, look.height_text() if k == "height" else look.weight_text()])
+	l.get_meta("say").call()
+	s.focus_entered.connect(func() -> void: l.modulate = Color("e8c069"))
+	s.focus_exited.connect(func() -> void: l.modulate = Color.WHITE)
+	s.value_changed.connect(func(to: float) -> void:
+		look.v[k] = int(to)
+		figure.shape(look)
+		for c in _rows.get_children(): if c.has_meta("say"): c.get_meta("say").call()) # somebody taller weighs more
+	s.drag_ended.connect(func(_moved: bool) -> void: figure.wear(look)) # the hands are made to measure
+	if focus: s.grab_focus()
 
 func _swatch(c: Color, on: bool, then: Callable) -> Button:
 	var b := Button.new()
@@ -223,7 +246,7 @@ func _process(dt: float) -> void:
 	var want: Array = TABS[tab]
 	var far: float = want[2] * near / tan(deg_to_rad(15)) * .5
 	var low := clampf((near - 1) / 1.4, 0, 1)
-	_eye = _eye.lerp(Vector3(0, lerpf(want[1], .95, low), far), 1 - exp(-dt * 7))
+	_eye = _eye.lerp(Vector3(0, lerpf(want[1] * (1.0 if tab == "Body" else figure.tall), .95, low), far), 1 - exp(-dt * 7))
 	# the golfer stands in the middle of what the choices leave free
 	var room := size.x if size.x > 0 else 1.0
 	var aside := (570 / room) * tan(deg_to_rad(15)) * _view.size.aspect() * _eye.z
@@ -232,7 +255,7 @@ func _process(dt: float) -> void:
 	figure.rotation.y = PI + turn
 	var held := figure.ease(_t, Vector3(sin(_t * .23) * .15, -.02, -1).normalized())
 	var y := held.basis.y
-	var tip := held.origin - y * .86
+	var tip := held.origin - y * minf(.86, (held.origin.y - .02) / y.y)
 	Golfer.between(_shaft, tip, held.origin + y * .12)
 	_grip.transform = Transform3D(Golfer.along(y), held.origin)
 	_head.transform = Transform3D(Figure.frame(Vector3(0, 0, -1), y), tip)

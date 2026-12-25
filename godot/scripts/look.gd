@@ -4,6 +4,9 @@ const SKIN: Array[Color] = [Color("f0c9ae"), Color("e2b08e"), Color("d09a75"), C
 const HAIR: Array[Color] = [Color("17130f"), Color("33231a"), Color("543621"), Color("7b5130"), Color("a9743c"), Color("d2a862"), Color("e8d29a"), Color("7a4426"), Color("7d7b78"), Color("dedbd4"), Color("2f5f8a"), Color("b04a78")]
 const EYES: Array[Color] = [Color("4a2f1b"), Color("7a5a2c"), Color("4f7350"), Color("4a7ba6"), Color("7f8a92")]
 const CLOTH: Array[Color] = [Color("f2efe6"), Color("b9b6ae"), Color("6d7174"), Color("23272a"), Color("22344f"), Color("4a7fa8"), Color("9cc3d6"), Color("2f5d43"), Color("8fae6b"), Color("d8b13c"), Color("d27a35"), Color("b5362c"), Color("6e2436"), Color("d98ca0"), Color("705a8c"), Color("b89a6e")]
+const TALL: Array[int] = [155, 156, 157, 158, 159, 160, 161, 162, 163, 164, 165, 166, 167, 168, 169, 170, 171, 172, 173, 174, 175, 176, 177, 178, 179, 180, 181, 182, 183, 184, 185, 186, 187, 188, 189, 190, 191, 192, 193, 194, 195, 196, 197, 198, 199, 200, 201] ## cm; everything in figure.gd is laid out for STANDARD
+const STANDARD := 178.0
+const BUILD: Array[int] = [0, 1, 2, 3, 4, 5, 6, 7, 8, 9, 10, 11, 12, 13, 14, 15, 16, 17, 18, 19, 20] ## from slim to heavy
 ## Each choice: its names, or its colours, and what a new player starts with.
 const ALL := {
 	face = [["1", "2", "3", "4", "5", "6", "7", "8", "9", "10", "11", "12"], 0], skin = [SKIN, 1], eyes = [EYES, 3],
@@ -14,8 +17,9 @@ const ALL := {
 	legs = [["Trousers", "Slim trousers", "Shorts", "Plus fours"], 0], legs_c = [CLOTH, 15],
 	glove = [["None", "Left hand", "Both hands"], 1], glove_c = [CLOTH, 0],
 	shoes = [["Golf shoes", "Trainers", "High tops"], 0], shoes_c = [CLOTH, 0], shoes_2 = [CLOTH, 4],
-	hat_b = [Brand.NAMES, 1], top_b = [Brand.NAMES, 1], glove_b = [Brand.NAMES, 1], shoes_b = [Brand.NAMES, 1]}
-const KEYS := ["face", "skin", "eyes", "hair", "hair_c", "beard", "glasses", "hat", "hat_c", "hat_2", "top", "top_c", "top_2", "top_p", "legs", "legs_c", "glove", "glove_c", "shoes", "shoes_c", "shoes_2", "hat_b", "top_b", "glove_b", "shoes_b"]
+	hat_b = [Brand.NAMES, 1], top_b = [Brand.NAMES, 1], glove_b = [Brand.NAMES, 1], shoes_b = [Brand.NAMES, 1],
+	height = [TALL, 23], weight = [BUILD, 10]}
+const KEYS := ["face", "skin", "eyes", "hair", "hair_c", "beard", "glasses", "hat", "hat_c", "hat_2", "top", "top_c", "top_2", "top_p", "legs", "legs_c", "glove", "glove_c", "shoes", "shoes_c", "shoes_2", "hat_b", "top_b", "glove_b", "shoes_b", "height", "weight"]
 const FIRST := 21 ## how many there were in the first version: a look from it has no brands
 const BUILT := {top = ["polo", "tee", "long", "jumper", "vest", "hoodie"], legs = ["trousers", "slim", "shorts", "plus"], hat = ["", "cap", "cap", "visor", "bucket", "beanie", "flat"],
 	hair = ["", "buzz", "short", "parting", "curly", "long", "ponytail", "bun"], beard = ["", "", "moustache", "goatee", "beard"], shoes = ["golf", "trainer", "boot"]}
@@ -33,6 +37,29 @@ func shade(k: String) -> Color:
 func mesh(k: String) -> String:
 	return BUILT[k][v[k]]
 
+## How tall, against the standard golfer, and how heavy, from -1 to 1. For looks only: nothing in the game goes by them.
+func tall() -> float:
+	return TALL[v.height] / STANDARD
+
+func fat() -> float:
+	return v.weight / 10.0 - 1
+
+## How thick the arms and legs are, against the standard golfer. The hands change less.
+func thick() -> float:
+	return 1 + fat() * (.26 if fat() > 0 else .18)
+
+func hand() -> float:
+	return 1 + (thick() - 1) * .35
+
+func height_text() -> String:
+	var inches := roundi(TALL[v.height] / 2.54)
+	return "%d ft %d in (%d cm)" % [inches / 12, inches % 12, TALL[v.height]]
+
+func weight_text() -> String:
+	var kg := (24.0 + fat() * (13.0 if fat() > 0 else 6.0)) * pow(TALL[v.height] / 100.0, 2)
+	var lb := roundi(kg * 2.20462)
+	return "%d st %d lb (%d kg)" % [lb / 14, lb % 14, roundi(kg)]
+
 ## The sleeves come down to the wrist.
 func long() -> bool:
 	return mesh("top") in ["long", "jumper", "hoodie"]
@@ -47,7 +74,7 @@ func pack() -> Array:
 static func from(list: Variant, place := 0) -> Look:
 	var o := Look.new()
 	if list is Array and list.size() >= FIRST:
-		for k: String in KEYS.slice(list.size()): o.v[k] = 0
+		for k: String in KEYS.slice(list.size()): if k.ends_with("_b"): o.v[k] = 0
 		for i in mini(KEYS.size(), list.size()):
 			var n: Variant = list[i]
 			if (n is float or n is int) and is_finite(n): o.v[KEYS[i]] = clampi(int(clampf(n, 0, 99)), 0, o.many(KEYS[i]) - 1)
@@ -57,4 +84,5 @@ static func from(list: Variant, place := 0) -> Look:
 
 func shuffle() -> void:
 	for k: String in KEYS: v[k] = randi() % many(k)
+	for k: String in ["height", "weight"]: v[k] = roundi((randf() + randf()) * .5 * (many(k) - 1)) # mostly near the middle
 	if v.hair_c > 9 and randf() < .7: v.hair_c = randi() % 10
