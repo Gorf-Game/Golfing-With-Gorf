@@ -345,7 +345,7 @@ def second_colour(kind):
         if kind == "long":
             d = np.minimum(d, np.maximum(0.180 - far, 0.3 - out))
         if kind == "vest":
-            d = np.minimum(d, np.maximum(0.085 - t, 0.19 - out))
+            d = np.minimum(d, np.maximum(np.maximum(0.085 - t, 0.19 - out), rod(side(p), SHOULDER, ELBOW, 0.085)))  # the sleeves of the shirt below, not the hips
             d = np.minimum(d, np.maximum(egg(side(p), (0.0, HIP + 0.545, -0.115), (0.050, 0.120, 0.075)), p[..., 2]))
         if kind == "hoodie":
             d = np.minimum(d, chain(side(p), STRINGS, [0.0030] * 3))
