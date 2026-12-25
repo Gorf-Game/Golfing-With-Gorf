@@ -35,6 +35,8 @@ var arrow: Control
 var arrow_angle := 0.0
 var mark := Vector2(-1, -1)
 var feedback: Feedback
+var spin: SpinPick
+var spot: Spot ## where you would land, from above
 var _dot: Control
 var _msg: VBoxContainer
 var _msg_t := 0.0
@@ -159,6 +161,8 @@ func _ready() -> void:
 		b.pressed.connect(func() -> void: club_picked.emit(i))
 		row.add_child(b); clubs.append(b)
 	feedback = Feedback.new(); play.add_child(feedback)
+	spin = SpinPick.new(); play.add_child(spin)
+	spot = Spot.new(); play.add_child(spot)
 	_dot = _full(Control.new(), play)
 	_dot.mouse_filter = Control.MOUSE_FILTER_IGNORE
 	_dot.draw.connect(func() -> void:
@@ -189,7 +193,7 @@ func _start() -> void:
 	var box := PanelContainer.new()
 	var st := StyleBoxFlat.new(); st.bg_color = Color(INK, .78); st.set_content_margin_all(18); box.add_theme_stylebox_override("panel", st)
 	var how := _label(17, 500, PALE); how.autowrap_mode = TextServer.AUTOWRAP_WORD_SMART; how.custom_minimum_size.x = 600
-	how.text = "Aim with the mouse and scroll to change club. Hold the left button or Space to step up to the ball, sweep right to take the club back, then left to swing. How far back you go and how fast you swipe through set the power. Stay level to hit it straight: drift down and it draws, drift up and it fades. The panel in the bottom right shows your speed, path and shot shape. Walk with WASD, jump with Space, or press E by the buggy to drive. Hold right click for the rangefinder, Tab for your scorecard, and N for the map. Play the holes in order: the arrow leads you to the next tee."
+	how.text = "Aim with the mouse and scroll to change club. Hold the left button or Space to step up to the ball, sweep right to take the club back, then left to swing. How far back you go and how fast you swipe through set the power. Stay level to hit it straight: drift down and it draws, drift up and it fades. The panel in the bottom right shows your speed, path and shot shape. Walk with WASD, jump with Space, or press E by the buggy to drive. Hold C and move the mouse to add spin. Hold right click for the rangefinder, Tab for your scorecard, and N for the map. Play the holes in order: the arrow leads you to the next tee."
 	box.add_child(how); v.add_child(box)
 	var g := Control.new(); g.custom_minimum_size.y = 10; v.add_child(g)
 	var row := HBoxContainer.new(); row.add_theme_constant_override("separation", 12); v.add_child(row)
@@ -334,7 +338,7 @@ func _menu() -> void:
 		v.add_child(b); _menu_b[q[0]] = b
 	_news()
 	var keys := _label(15, 500, PALE)
-	keys.text = "\nHold click: step up and swing      Scroll, Q, E: change club\n1, 3 to 9: that club (5 again: 5 wood)      0: wedges      P: putter\nWASD, Shift: walk, run      Space: jump      F: go to your ball or the next tee\nKeep Space down, hold A or D and turn the same way: every hop gets faster\nE: get in or out of the buggy      B: call it over\nHold Space in a turn to drift the buggy\nRight click or G: rangefinder      Tab: scorecard      N: map\nR: restart hole      M: sound on or off"
+	keys.text = "\nHold click: step up and swing      Scroll, Q, E: change club\n1, 3 to 9: that club (5 again: 5 wood)      0: wedges      P: putter\nWASD, Shift: walk, run      Space: jump      F: go to your ball or the next tee\nKeep Space down, hold A or D and turn the same way: every hop gets faster\nE: get in or out of the buggy      B: call it over      Space in a turn: drift\nHold C or the wheel and move the mouse: spin      Tap C: normal spin\nRight click or G: rangefinder      Tab: scorecard      N: map\nR: restart hole      M: sound on or off"
 	v.add_child(keys)
 
 func set_option(name: String, text: String) -> void:
@@ -453,4 +457,6 @@ func _process(dt: float) -> void:
 	if scope.visible: scope.queue_redraw()
 	# bottom right, lifted above the club names when the window is narrow
 	feedback.position = play.size - Feedback.SIZE - Vector2(22, 22 if play.size.x > 1300 else 100)
+	spin.position = Vector2(22, play.size.y - SpinPick.SIZE.y - (22 if play.size.x > 1300 else 100))
+	spot.position = Vector2(play.size.x - Spot.SIZE.x - 22, 62 + 190 + 10)
 	_dot.queue_redraw()

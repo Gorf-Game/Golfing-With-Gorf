@@ -24,6 +24,18 @@ var ov := 0.0
 var pk := 0.0 ## fastest hand speed of the downswing
 var drag := 1.0 ## how much of its speed the club keeps through the ground
 var rate := 0.0 ## that speed as a share of full power
+var spin := Vector2.ZERO ## what you chose, within the limits: x bends the shot (-1 left, 1 right), y runs from -1 for the most backspin to 1 for the most run
+
+## How much of each kind of spin a club can give from a lie: x for bend, y for backspin, and a third number for run.
+static func limits(c: Dictionary, lie: String) -> Vector3:
+	if c.putt: return Vector3.ZERO
+	var clean: float = {"rough": .4, "deep": .12, "sand": .3, "path": .7}.get(lie, 1.0) # grass or sand between the face and the ball
+	var k := clampf((float(c.l) - 12.5) / 18.5, 0, 1) # 0 for a driver, 1 from a gap wedge up
+	return Vector3(1 - .35 * k, .35 + .65 * k, 1) * clean
+
+## What a choice does: x multiplies the backspin, y tilts it, z is added to the launch, both in degrees, and w multiplies the speed. Backspin costs a little distance.
+static func effect(s: Vector2) -> Vector4:
+	return Vector4(1 - s.y * (.9 if s.y < 0 else .55), s.x * 20, maxf(s.y, 0) * 2.2, 1 + minf(s.y, 0) * .09)
 
 func reset() -> void:
 	raw = 0; hand = 0; hv = 0; a = 0; w = 0; top = 0; done = false; reach = 0; off = 0; ov = 0; pk = 0; rate = 0
@@ -124,17 +136,18 @@ func strike(ball: Ball, aim: float, uphill: float, across: float, lie: String, m
 	var hard_tilt := late * 2.6
 	var path_tilt := 0.0 if putt else q * (48 if club.h == "wood" else 40)
 	var slope_tilt := 0.0 if putt else -across * .9
-	var lean := clampf(hard_tilt + (path_tilt + slope_tilt) + grab, -55, 55)
+	var chosen := Vector4(1, 0, 0, 1) if putt else effect(spin)
+	var lean := clampf(hard_tilt + (path_tilt + slope_tilt) + grab + chosen.y, -55, 55)
 	var tilt := lean * D
-	var sp: float = club.v * (eff if putt else pow(eff, .82)) * (1.0 if putt else pow(Course.share(lie, club.l) * lost, .6)) * (1 - (.12 if putt else .16) * u)
+	var sp: float = club.v * (eff if putt else pow(eff, .82)) * (1.0 if putt else pow(Course.share(lie, club.l) * lost, .6)) * (1 - (.12 if putt else .16) * u) * chosen.w
 	var loft: float = club.l * (1 - .14 * u)
 	if lie == "deep": loft *= .88 # it comes out low and hot
 	elif lie == "sand": loft += 5 if club.l >= 30 else -2 # a wedge splashes it up on a cushion of sand
-	var la := 0.0 if putt else maxf(loft + uphill * .75, 3) * D
+	var la := 0.0 if putt else maxf(loft + chosen.z + uphill * .75, 3) * D
 	ball.vx = sin(dir) * cos(la) * sp
 	ball.vy = sin(la) * sp
 	ball.vz = -cos(dir) * cos(la) * sp
-	var s: float = club.s * PI / 30 * (.65 if lie == "rough" else .4 if lie == "deep" else .8 if lie == "sand" else 1.0) * sqrt(eff)
+	var s: float = club.s * PI / 30 * (.65 if lie == "rough" else .4 if lie == "deep" else .8 if lie == "sand" else 1.0) * sqrt(eff) * chosen.x
 	ball.wx = cos(dir) * cos(tilt) * s
 	ball.wy = -sin(tilt) * s
 	ball.wz = sin(dir) * cos(tilt) * s
@@ -154,8 +167,10 @@ func strike(ball: Ball, aim: float, uphill: float, across: float, lie: String, m
 			note = shape + (", swung too hard" if late > 1.5 else ", the club was too far out" if q > 0 else ", you pulled the club in")
 		else:
 			note = "Swung too hard, so the face was left open" if late > 1.5 else "Square face"
+		if absf(spin.x) > .12: note += ", with spin to the " + ("right" if spin.x > 0 else "left")
+		if absf(spin.y) > .12: note += (" and " if absf(spin.x) > .12 else ", with ") + ("extra run" if spin.y > 0 else "backspin")
 		if bad > 0:
 			var gone := roundi((1 - Course.share(lie, club.l) * lost) * 100)
 			note = {"rough": "The rough took %d%%", "deep": "The long grass grabbed the club and took %d%%", "sand": "The sand took %d%%"}[lie] % gone + ("" if note == "Square face" else ". " + note)
 		note = "Swing speed %d%%. %s" % [roundi(rate * 100), note]
-	return {eff = eff, u = u, note = note, start = rad_to_deg(dir - aim), tilt = lean, path_tilt = path_tilt, hard_tilt = hard_tilt, slope_tilt = slope_tilt, lie_tilt = grab}
+	return {eff = eff, u = u, note = note, start = rad_to_deg(dir - aim), tilt = lean, path_tilt = path_tilt, hard_tilt = hard_tilt, slope_tilt = slope_tilt, lie_tilt = grab, spin_tilt = chosen.y}

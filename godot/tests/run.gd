@@ -25,6 +25,17 @@ func _ready() -> void:
 			var run := (-b.z - carry) * Course.YD
 			var r: Array = REAL.get("%d %s" % [c, s], [-5, 45])
 			if run < r[0] or run > r[1] or hops.size() > 7: bad += 1; print("FAIL that is not like a golf ball")
+	# chosen spin on a green: the most backspin, none, and the most run
+	for c: int in [6, 9, 11, 12]:
+		var got := []
+		for pick: float in [-1.0, 0.0, 1.0]:
+			var q: Dictionary = Ball.CLUBS[c]; var l := Swing.limits(q, "fairway"); var e := Swing.effect(Vector2(0, pick * (l.y if pick < 0 else l.z))); var b := Flat.new(); b.on = "green"; b.moving = true; b.y = .03
+			var a := deg_to_rad(q.l + e.z); b.vy = q.v * e.w * sin(a); b.vz = -q.v * e.w * cos(a); b.wx = q.s * PI / 30 * e.x; var down := []
+			b.bounced.connect(func(_s: String, _v: float, p: Vector3, _d: float) -> void: down.append(-p.z))
+			while b.moving and b.time < 44: b.step(1.0 / 240)
+			got.append((-b.z - down[0]) * Course.YD)
+		print("%-15s on a green runs %.1f with backspin, %.1f, %.1f with run" % [Ball.CLUBS[c].n, got[0], got[1], got[2]])
+		if got[0] > got[1] - 2 or got[2] < got[1] + 3: bad += 1; print("FAIL spin should matter more")
 	# putts: a stimpmeter lets a ball go at 1.83 m/s, and it runs 8 to 11 feet on a normal green
 	var p := Flat.new(); p.on = "green"; p.rolling = true; p.moving = true; p.y = .03; p.vz = -1.83
 	while p.moving: p.step(1.0 / 240)

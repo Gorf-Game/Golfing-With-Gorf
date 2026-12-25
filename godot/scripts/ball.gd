@@ -64,15 +64,22 @@ static func _static_init() -> void:
 		c.v = (a + b) / 2
 
 static func _carry(c: Dictionary, speed: float) -> float:
+	return flight(c, speed).y
+
+## A straight shot in still air, until it is back at the height it left: how far it ends up right of the line, and how far it goes. effect: see Swing.effect.
+static func flight(c: Dictionary, speed: float, effect := Vector4(1, 0, 0, 1)) -> Vector2:
 	var b := Ball.new()
-	var a: float = c.l * PI / 180
+	var a: float = (c.l + effect.z) * PI / 180
+	speed *= effect.w
 	b.vy = speed * sin(a)
 	b.vz = -speed * cos(a)
-	b.wx = c.s * PI / 30
+	var s: float = c.s * PI / 30 * effect.x
+	b.wx = cos(deg_to_rad(effect.y)) * s
+	b.wy = -sin(deg_to_rad(effect.y)) * s
 	b.fly(1.0 / 120)
 	while b.y > 0:
 		b.fly(1.0 / 120)
-	return -b.z
+	return Vector2(b.x, -b.z)
 
 func pos() -> Vector3:
 	return Vector3(x, y, z)

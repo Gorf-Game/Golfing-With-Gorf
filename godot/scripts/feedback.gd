@@ -61,11 +61,11 @@ func result(sw: Swing, r: Dictionary) -> void:
 		reason = "Straight through the ball"
 		# name whatever bent it most, as long as it bent it the way the ball goes
 		var most := 0.0
-		for q: Array in [[r.path_tilt, "Club too far out" if r.path_tilt > 0 else "Club pulled in"], [r.hard_tilt, "Swung too hard, face open"], [r.slope_tilt, "Curved by the slope"], [r.lie_tilt, "The grass turned the club"]]:
+		for q: Array in [[r.path_tilt, "Club too far out" if r.path_tilt > 0 else "Club pulled in"], [r.hard_tilt, "Swung too hard, face open"], [r.slope_tilt, "Curved by the slope"], [r.lie_tilt, "The grass turned the club"], [r.spin_tilt, "Bent by the spin you chose"]]:
 			var push: float = q[0] * signf(curve)
 			if absf(curve) >= .12 and push > most: most = push; reason = q[1]
 		if absf(curve) < .12 and r.hard_tilt > 4: reason = "Swung too hard, so it starts right"
-		elif absf(curve) < .12 and absf(hit_off) > LANE: reason = "Off line, but the slope evened it out"
+		elif absf(curve) < .12 and absf(hit_off) > LANE: reason = "Off line, but your spin evened it out" if absf(r.spin_tilt) > absf(r.slope_tilt) else "Off line, but the slope evened it out"
 	queue_redraw()
 
 func _speed_colour() -> Color:
