@@ -30,6 +30,19 @@ vec4 smooth_field(vec2 q) { // rounds the corners between the stored points
 	vec2 a = (i - 0.5 + w1 / g0) / size, b = (i + 1.5 + w3 / g1) / size;
 	return g0.y * (g0.x * texture(field, a) + g1.x * texture(field, vec2(b.x, a.y))) + g1.y * (g0.x * texture(field, vec2(a.x, b.y)) + g1.x * texture(field, b));
 }
+// One scattering of fallen leaves, a leaf at most to each square: its colour, and 1 where it lies.
+vec4 fallen(vec2 q, float cell, float much) {
+	vec2 u = q / cell, i = floor(u);
+	float a = hs(i + 3.7), b = hs(i + 17.3), t = hs(i + 41.9) * 6.283;
+	if (a > much) return vec4(0.0);
+	vec2 f = fract(u) - 0.5 - (vec2(b, fract(b * 13.7)) - 0.5) * 0.36;
+	f = vec2(f.x * cos(t) + f.y * sin(t), f.y * cos(t) - f.x * sin(t)) / 0.46;
+	float broad = (0.42 + 0.22 * fract(a * 31.0)) * (1.0 - f.x * f.x) * (0.86 + 0.14 * sin(f.x * 17.0));
+	if (abs(f.x) > 1.0 || abs(f.y) > broad) return vec4(0.0);
+	float k = fract(b * 7.9);
+	vec3 c = k < 0.30 ? vec3(0.46, 0.20, 0.045) : k < 0.55 ? vec3(0.56, 0.32, 0.055) : k < 0.72 ? vec3(0.34, 0.085, 0.035) : vec3(0.25, 0.14, 0.065);
+	return vec4(c * (0.72 + 0.5 * fract(a * 57.0)) * (1.0 - 0.35 * smoothstep(0.07, 0.0, abs(f.y))) * (0.8 + 0.35 * step(0.0, f.y)), 1.0);
+}
 float edge(float d) { float w = max(fwidth(d), 0.05); return 1.0 - smoothstep(-w, w, d); }
 
 void fragment() {
@@ -97,6 +110,35 @@ void fragment() {
 		bump += sand * exp(-ds * 0.12) * vec2(0.0, 0.13 * cos(q.y * 34.0 + ns(q * 1.7) * 7.0));
 	}
 	if (way > 0.004) bump += way * exp(-ds * 0.10) * (1.0 - 0.7 * clamp(rut, 0.0, 1.0)) * 0.9 * (vec2(texture(stones, q / 1.2 + vec2(px, 0.0)).a, texture(stones, q / 1.2 + vec2(0.0, px)).a) - st.a);
+	if (autumn > 0.0) {
+		c *= mix(vec3(1.0), vec3(1.16, 0.97, 0.66), autumn * turfy * mix(0.75, 0.25, max(shorty, isG)));
+		float lots = clamp(0.03 + 0.95 * under(q) * (0.6 + 0.8 * ns(q * 0.7)), 0.0, 0.92) * mix(1.0, 0.30, shorty) * mix(1.0, 0.25, isG);
+		float fine_ = 1.0 - smoothstep(0.018, 0.07, fwidth(q.x) + fwidth(q.y));
+		vec3 mean = vec3(0.36, 0.175, 0.055) * (0.75 + 0.5 * ns(q * 0.9));
+		vec3 plain_ = mix(c, mean, lots * 0.72);
+		if (fine_ > 0.0) {
+			vec3 near_ = mix(c, mean * 0.62, lots * lots * 0.6);
+			vec2 r = mat2(vec2(0.8, 0.6), vec2(-0.6, 0.8)) * q;
+			for (int i = 0; i < 3; i++) {
+				float cell = 0.115 + 0.022 * float(i);
+				vec2 at = (i == 1 ? r : q) + float(i) * 5.31;
+				float dim = fallen(at + sun_dir.xz * 0.014, cell, lots).a;
+				near_ *= 1.0 - 0.35 * dim;
+				vec4 l = fallen(at, cell, lots);
+				near_ = mix(near_, l.rgb, l.a);
+				bump *= 1.0 - 0.7 * l.a;
+			}
+			plain_ = mix(plain_, near_, fine_);
+		}
+		c = plain_;
+	}
+	if (frost > 0.0) {
+		float wh = frost * rime(q) * mix(0.70, 0.50, max(shorty, isG)) * mix(1.0, 0.35, max(sand, way));
+		c = mix(c, vec3(dot(c, vec3(0.3, 0.6, 0.1))) * vec3(1.10, 1.04, 0.80), frost * turfy * 0.45); // winter grass has little green in it
+		c = mix(c, vec3(0.46, 0.52, 0.57) * (0.45 + 0.55 * clamp(dot(det, vec3(0.33)), 0.3, 1.6)), wh);
+		vec2 g = floor(q * 260.0);
+		c += vec3(0.9, 0.95, 1.0) * step(0.9965, hs(g)) * step(0.4, fract(hs(g + 7.0) + dot(CAMERA_POSITION_WORLD.xz, vec2(1.7, 2.3)))) * wh * exp(-ds * 0.22) * 1.6; // glints
+	}
 	float dsnd;
 	float dv = divot(q, (ns(q * 46.0) - 0.5) * 0.42 + (ns(q * 140.0) - 0.5) * 0.25, dsnd);
 	if (dv > 0.0) {

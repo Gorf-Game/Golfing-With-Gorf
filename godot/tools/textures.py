@@ -1,14 +1,16 @@
-"""Makes the textures for gravel, sand and clouds. Usage: python3 tools/textures.py assets/textures   (needs numpy, scipy and Pillow)
+"""Makes the textures for gravel, sand and clouds. Usage: python3 tools/textures.py assets/textures [names]   (needs numpy, scipy and Pillow)
 
 gravel.png  colour of the stones, with their height in alpha. One tile is 1.2 m.
 sand.png    red: height of the grains and lumps, green: how light the grain is. One tile is 1.1 m.
 clouds.png  red: where the heaped clouds are, blue: high wisps.
 lumps.png   the billows of the heaped clouds: a solid block, cut into 64 slices.
-All of them repeat without a seam.
+All of those repeat without a seam.
+twigs.png   a spray of bare twigs, for trees in winter: it goes where the leaves were.
 """
+import math
 import sys
 import numpy as np
-from PIL import Image
+from PIL import Image, ImageDraw
 from scipy.ndimage import gaussian_filter, map_coordinates
 from scipy.spatial import cKDTree
 
@@ -96,5 +98,37 @@ def lumps(n=64):
     return o.reshape(8, 8, n, n).transpose(0, 2, 1, 3).reshape(8 * n, 8 * n)
 
 
-for name, make in (("gravel", gravel), ("sand", sand), ("clouds", clouds), ("lumps", lumps)):
+def twigs(n=256, fine=4):
+    """A spray of twigs that grows up from the middle of the bottom edge, forking as it goes."""
+    pic = Image.new("RGBA", (n * fine, n * fine), (92, 80, 68, 0))
+    pen = ImageDraw.Draw(pic)
+
+    def grow(x, y, way, left, thick, tone):
+        steps = max(3, int(left / 17))
+        for i in range(steps):
+            way += rng.normal(0, 0.09) + 0.035 * math.sin(-math.pi / 2 - way)  # a little towards the light
+            x2, y2 = x + math.cos(way) * left / steps, y + math.sin(way) * left / steps
+            w = thick * (1 - 0.6 * i / steps)
+            pen.line([x * fine, y * fine, x2 * fine, y2 * fine], fill=tone + (255,), width=max(4, round(w * fine)))
+            x, y = x2, y2
+            if left > 30 and i > 0 and rng.random() < 0.5:
+                k = rng.uniform(0.85, 1.12)
+                turn = (1 if (i % 2) else -1) * rng.uniform(0.35, 0.80)
+                grow(x, y, way + turn, left * (1 - 0.72 * i / steps) * rng.uniform(0.38, 0.55), w * 0.75, tuple(int(c * k) for c in tone))
+
+    for a, much in ((0.06, 0.93), (-0.50, 0.70), (0.52, 0.66)):
+        grow(n / 2, n - 1, -math.pi / 2 + a, n * much, 3.4, (112, 98, 84))
+    a = np.asarray(pic, float)
+    solid = a[..., 3] / 255
+    # the colour carries on past the edge of a twig, so that no rim shows
+    thin = np.maximum(gaussian_filter(solid, 6), 1e-3)
+    rgb = np.dstack([gaussian_filter(a[..., i] * solid, 6) / thin for i in range(3)])
+    small = np.dstack([np.asarray(Image.fromarray(np.clip(c, 0, 255).astype(np.uint8)).resize((n, n), Image.BOX), float) for c in (*np.moveaxis(rgb, 2, 0), a[..., 3])])
+    small[..., :3] = np.where(small[..., :3].sum(2, keepdims=True) < 200, [108, 95, 81], small[..., :3])
+    return small / 255
+
+
+only = sys.argv[2:]
+for name, make in (("gravel", gravel), ("sand", sand), ("clouds", clouds), ("lumps", lumps), ("twigs", twigs)):
+    if only and name not in only: continue
     Image.fromarray((make() * 255 + 0.5).astype(np.uint8)).save(f"{sys.argv[1]}/{name}.png")

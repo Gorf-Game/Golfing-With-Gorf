@@ -1,0 +1,33 @@
+extends Node
+## Changes between the courses on the title screen: each keeps a round of its own, over a restart too, and a round from before there were several is still there. godot --headless tests/courses.tscn
+var bad := 0
+func fail(ok: bool, what: String) -> void:
+	print("ok   " if ok else "FAIL ", what); bad += int(not ok)
+func game() -> Node3D: return get_tree().current_scene
+func wait(s: float) -> void: await get_tree().create_timer(s).timeout
+func _ready() -> void:
+	if get_tree().current_scene == self: # the game replaces this scene, so the test goes on beside it
+		var d := Node.new(); d.set_script(get_script()); get_tree().root.add_child.call_deferred(d); return
+	var c := ConfigFile.new() # as build 17 left it: on the fifth, two strokes played
+	var old: Dictionary = Course.holes[4]
+	var at := Course.along(old, old.length * .9)
+	c.set_value("game", "scores", [4, 3, 5, 6]); c.set_value("game", "mid", [4, 2, at[0], at[1]]); c.set_value("game", "totals", [80, 91]); c.save("user://settings.cfg")
+	get_tree().change_scene_to_file("res://main.tscn"); await wait(3)
+	var g := game()
+	fail(Course.id == 0 and g.scores == [4, 3, 5, 6] and g.strokes == 2 and absf(g.ball.x - at[0]) < .01 and g.totals == [80, 91], "the round from build 17 is still there")
+	fail(g.hud._start_b.go.text == "Carry on at hole 5", g.hud._start_b.go.text)
+	for i in Courses.ALL.size():
+		var t := Time.get_ticks_msec()
+		g.hud.courses[i].pressed.emit(); await wait(.3)
+		while g._moving: await wait(.1)
+		print("     course %d in %d ms" % [i, Time.get_ticks_msec() - t])
+		var par := 0; for h: Dictionary in Course.holes: par += h.par
+		fail(Course.id == i and par == 72 and Course.holes.size() == 18 and g.hud.courses.map(func(b: Button) -> bool: return b.button_pressed).count(true) == 1 and g.hud.courses[i].button_pressed, "on %s: %s" % [Course.about.name, g.hud.start.get_child(0).get_child(1).text])
+		if i: fail(g.scores.is_empty() and g.strokes == 0 and g.totals.is_empty() and g.hud._start_b.go.text == "Tee off", "with a clean card")
+		if i: g._menu("go"); await wait(.5); g.scores.assign([3 + i]); g.hole = 1; g.new_hole(); g._menu("title"); await wait(3); g = game(); fail(Course.id == i and g.scores == [3 + i] and g.hud._start_b.go.text == "Carry on at hole 2", "left part way, and it comes back to the same course")
+	g.hud.courses[0].pressed.emit(); await wait(2)
+	fail(Course.id == 0 and g.scores == [4, 3, 5, 6] and g.strokes == 2 and g.totals == [80, 91], "and the first course's round is as it was")
+	for i in range(1, Courses.ALL.size()): g.hud.courses[i].pressed.emit(); await wait(2); fail(g.scores == [3 + i], "so is the one on " + Course.about.name)
+	g.hud.courses[1].pressed.emit(); g.hud.courses[0].pressed.emit(); await wait(3); fail(Course.id == 1 and g.hud.courses[1].button_pressed, "a second press while one is being put up changes nothing")
+	DirAccess.remove_absolute(ProjectSettings.globalize_path("user://settings.cfg"))
+	print("problems: ", bad); get_tree().quit()

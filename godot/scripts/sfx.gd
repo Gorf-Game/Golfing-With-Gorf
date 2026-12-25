@@ -130,5 +130,5 @@ func _process(dt: float) -> void:
 	_tune("trees", (.03 + .16 * w) * (.35 + .65 * _near_now))
 	_bird -= dt
 	if _bird < 0:
-		_bird = randf_range(5, 17)
+		_bird = randf_range(5, 17) * (3.0 if Course.bare else 1.0) # few sing in winter
 		play("bird", randf_range(.015, .06), randf_range(.95, 1.05))

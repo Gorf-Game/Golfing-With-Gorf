@@ -3,6 +3,7 @@ const INK := Color("20281f")
 const PALE := Color("f4f1e8")
 signal club_picked(i: int)
 signal pressed(what: String)
+signal course(i: int)
 signal join_game(code: String, host: bool)
 
 var pin: Label
@@ -57,6 +58,8 @@ var _lobby_go: Button
 var _lobby_who: VBoxContainer
 var _why: Label
 var _solo_row: Control
+var courses: Array[Button] = [] ## one for each course, on the title screen
+var _course_row: Control
 var _group: VBoxContainer
 var _group_box: PanelContainer
 var _bold := font(600)
@@ -200,6 +203,19 @@ func _start() -> void:
 	how.text = "Aim with the mouse and scroll to change club. Hold the left button or Space to step up to the ball, sweep right to take the club back, then left to swing (the other way round if you choose left-handed under Your golfer). How far back you go and how fast you swipe through set the power. Stay level to hit it straight: drift down and it draws, drift up and it fades. The panel in the bottom right shows your speed, path and shot shape. Walk with WASD, jump with Space, or press E by the buggy to drive. Hold C and move the mouse to add spin. Hold right click for the rangefinder, Tab for your scorecard, and N for the map. Play the holes in order: the arrow leads you to the next tee."
 	box.add_child(how); v.add_child(box)
 	var g := Control.new(); g.custom_minimum_size.y = 10; v.add_child(g)
+	var land := HBoxContainer.new(); land.add_theme_constant_override("separation", 12); v.add_child(land)
+	for i in Courses.ALL.size():
+		var b := _button("%s\n%s" % [Courses.ALL[i].name, Courses.ALL[i].time], true)
+		b.toggle_mode = true; b.alignment = HORIZONTAL_ALIGNMENT_LEFT; b.custom_minimum_size.x = 150
+		var lit: StyleBoxFlat = b.get_theme_stylebox("pressed"); lit.bg_color = PALE
+		for c: String in ["font_pressed_color", "font_hover_pressed_color"]: b.add_theme_color_override(c, INK)
+		b.add_theme_stylebox_override("hover_pressed", lit)
+		b.pressed.connect(func() -> void:
+			b.set_pressed_no_signal(true)
+			course.emit(i))
+		land.add_child(b); courses.append(b)
+	_course_row = land
+	var air := Control.new(); air.custom_minimum_size.y = 6; v.add_child(air)
 	var row := HBoxContainer.new(); row.add_theme_constant_override("separation", 12); v.add_child(row)
 	for q: Array in [["go", "Tee off"], ["fresh", "New round"]]:
 		var b := _button(q[1], true); b.pressed.connect(func() -> void: pressed.emit(q[0])); row.add_child(b); _start_b[q[0]] = b
@@ -270,6 +286,14 @@ func _play_together(v: VBoxContainer) -> void:
 	x.pressed.connect(func() -> void: pressed.emit("leave_game"))
 	box.visible = false
 
+## Says which course this is. coming: one that is being put up.
+func show_course(coming := -1) -> void:
+	var yards := 0
+	for i in 18: yards += Course.yards(i)
+	var q: Dictionary = Courses.ALL[Course.id if coming < 0 else coming]
+	(start.get_child(0).get_child(1) as Label).text = "%s, %s. Eighteen holes, par 72, %s yards." % [q.name, q.time.to_lower(), "%d,%03d" % [yards / 1000, yards % 1000]] if coming < 0 else "Going to %s..." % q.name
+	for i in courses.size(): courses[i].set_pressed_no_signal(i == (Course.id if coming < 0 else coming))
+
 func why(text: String) -> void:
 	_why.text = text
 	_why.visible = text != ""
@@ -305,6 +329,7 @@ func lobby(p: Party) -> void:
 	_friends.visible = not inside
 	_solo_row.visible = not inside
 	(start.get_child(0).get_child(3) as Control).visible = not inside
+	_course_row.visible = not inside or p.host
 	if not inside: return
 	why("")
 	var ready := p.net.up and not p.g.is_empty()
@@ -313,8 +338,9 @@ func lobby(p: Party) -> void:
 	if ready:
 		for i in p.g.pl.size(): lines.append([Other.COL[i], p.named(p.g.pl[i]) + (" (you)" if p.g.pl[i] == p.net.me else "")])
 	_list(_lobby_who, lines, 20)
+	var where: String = "" if not ready else "Course: %s, %s.\n" % [Courses.ALL[p.g.c].name, Courses.ALL[p.g.c].time.to_lower()]
 	_lobby_go.visible = ready and p.host
-	_lobby_text.text = "This can take a few seconds." if not ready else ("Give this code to your friends. They type it in and press Join with code." if p.g.pl.size() < 2 else "Start when everyone is here. People can still join later.") if p.host else "Joining the round" if p.g.st == "play" else "Waiting for the host to start"
+	_lobby_text.text = where + ("This can take a few seconds." if not ready else ("Give this code to your friends. They type it in and press Join with code." if p.g.pl.size() < 2 else "Start when everyone is here. People can still join later.") if p.host else "Joining the round" if p.g.st == "play" else "Waiting for the host to start")
 
 ## What the updater is doing, next to the buttons on the title screen.
 func _news() -> void:

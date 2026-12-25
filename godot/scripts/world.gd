@@ -1,7 +1,8 @@
 class_name World extends Node3D
 ## Everything you see on the course that is not the player: ground, lake, trees, grass, sky, flag.
 
-const SUN := Vector3(-.78, .3, -.5)
+var look: Dictionary ## the season: light, colours and what grows, see Courses.LOOKS
+var sun_dir: Vector3
 var ground_mat: ShaderMaterial
 var grass: Array[Dictionary] = []
 var mirrors := 1 ## 0: none, 1: half size, 2: finer
@@ -10,6 +11,7 @@ var sun: DirectionalLight3D
 var flags: Array[MeshInstance3D] = []
 var _heights: ImageTexture
 var _field: ImageTexture
+var _woods: ImageTexture
 var divots := PackedVector4Array()
 var next_divot := 0
 var mirror: SubViewport ## what the lakes reflect
@@ -64,10 +66,13 @@ static func lumps() -> ImageTexture3D:
 
 func _ready() -> void:
 	divots.resize(12)
+	look = Courses.LOOKS[Course.about.season]
+	sun_dir = (look.sun as Vector3).normalized()
 	_heights = ImageTexture.create_from_image(Image.create_from_data(Course.NX + 1, Course.NZ + 1, false, Image.FORMAT_RF, Course.grid.to_byte_array()))
 	var f := Image.create_from_data(Course.NX + 1, Course.NZ + 1, false, Image.FORMAT_RGBAF, Course.field.to_byte_array())
 	f.convert(Image.FORMAT_RGBAH) # every graphics card can blend between these
 	_field = ImageTexture.create_from_image(f)
+	if look.autumn > 0: _woods = _under_trees()
 	_light()
 	_ground()
 	_ridges()
@@ -77,13 +82,38 @@ func _ready() -> void:
 	_flags()
 	_house()
 	_leaves()
+	for m: ShaderMaterial in [ground_mat, _lake] + _cups + grass.map(func(g: Dictionary) -> ShaderMaterial: return g.mat):
+		m.set_shader_parameter("autumn", look.autumn)
+		m.set_shader_parameter("frost", look.frost)
+		if _woods: m.set_shader_parameter("woods", _woods)
+
+## Where leaves would fall: 1 under a tree, fading out a few metres beyond it. One dot is 3 m.
+func _under_trees() -> ImageTexture:
+	const D := 3.0
+	var w := int(Course.NX * Course.CELL / D)
+	var h := int(Course.NZ * Course.CELL / D)
+	var a := PackedFloat32Array()
+	a.resize(w * h)
+	for t: Dictionary in Course.trees:
+		var r: float = Course.SPECIES[t.k].cr * t.s
+		var much: float = .2 if t.k < 2 else 1.0 # evergreens drop little
+		var x: float = (t.x - Course.X0) / D - .5
+		var z: float = (t.z - Course.Z0) / D - .5
+		var far := (r + 5) / D
+		for j in range(maxi(0, ceili(z - far)), mini(h - 1, floori(z + far)) + 1):
+			for i in range(maxi(0, ceili(x - far)), mini(w - 1, floori(x + far)) + 1):
+				var k := j * w + i
+				a[k] = minf(1, a[k] + much * (1 - smoothstep(r * .5, r + 5, Vector2(i - x, j - z).length() * D)))
+	var img := Image.create_from_data(w, h, false, Image.FORMAT_RF, a.to_byte_array())
+	img.convert(Image.FORMAT_R8)
+	return ImageTexture.create_from_image(img)
 
 func _light() -> void:
-	var dir := SUN.normalized()
+	var dir := sun_dir
 	sun = DirectionalLight3D.new()
 	sun.basis = Basis.looking_at(-dir)
-	sun.light_color = Color(1.0, .83, .60)
-	sun.light_energy = 2.5
+	sun.light_color = look.colour
+	sun.light_energy = look.energy
 	sun.light_angular_distance = .5
 	sun.shadow_enabled = true
 	sun.directional_shadow_mode = DirectionalLight3D.SHADOW_PARALLEL_4_SPLITS
@@ -98,18 +128,19 @@ func _light() -> void:
 	env = Environment.new()
 	var sky := Sky.new()
 	sky.sky_material = shader_mat("sky", {sun_dir = dir, heaps = tex("clouds"), lumps = lumps()})
+	for k: String in look.sky: (sky.sky_material as ShaderMaterial).set_shader_parameter(k, look.sky[k])
 	sky.process_mode = Sky.PROCESS_MODE_QUALITY
 	sky.radiance_size = Sky.RADIANCE_SIZE_256
 	env.background_mode = Environment.BG_SKY
 	env.sky = sky
 	env.ambient_light_source = Environment.AMBIENT_SOURCE_SKY
-	env.ambient_light_energy = .85
+	env.ambient_light_energy = look.ambient
 	env.tonemap_mode = Environment.TONE_MAPPER_ACES
 	env.tonemap_white = 6.0
 	env.tonemap_exposure = .9
 	env.fog_enabled = true
-	env.fog_light_color = Color(.50, .56, .60).linear_to_srgb()
-	env.fog_density = .0007
+	env.fog_light_color = look.haze.linear_to_srgb()
+	env.fog_density = look.fog
 	env.fog_sky_affect = 0.0
 	env.fog_aerial_perspective = .5
 	env.fog_sun_scatter = .25
@@ -121,7 +152,7 @@ func _light() -> void:
 	env.ssr_fade_out = 1.0
 	env.adjustment_enabled = true
 	env.adjustment_contrast = 1.04
-	env.adjustment_saturation = 1.04
+	env.adjustment_saturation = look.rich
 	env.glow_enabled = true
 	env.glow_intensity = .35
 	env.glow_bloom = .02
@@ -145,7 +176,7 @@ func _ground() -> void:
 	nrm.resize(pts.size())
 	nrm.fill(Vector3.UP)
 	var m := _cells(pts, nrm, idx)
-	ground_mat = shader_mat("ground", {mown = tex("turf_mown"), long_t = tex("turf_long"), stones = tex("gravel"), grains = tex("sand"), sun_dir = SUN.normalized(), dvt = divots, heights = _heights, field = _field})
+	ground_mat = shader_mat("ground", {mown = tex("turf_mown"), long_t = tex("turf_long"), stones = tex("gravel"), grains = tex("sand"), sun_dir = sun_dir, dvt = divots, heights = _heights, field = _field})
 	for j in Course.NZ / N:
 		for i in Course.NX / N:
 			var low := 1e9
@@ -174,7 +205,7 @@ func _ground() -> void:
 				for k in cut:
 					for t in 6: rest[k + t] = rest[k] # flattened to nothing
 				mine = _cells(pts, nrm, rest)
-				var cm := shader_mat("ground_cup", {mown = tex("turf_mown"), long_t = tex("turf_long"), stones = tex("gravel"), grains = tex("sand"), sun_dir = SUN.normalized(), dvt = divots, heights = _heights, field = _field, pin = h.pin})
+				var cm := shader_mat("ground_cup", {mown = tex("turf_mown"), long_t = tex("turf_long"), stones = tex("gravel"), grains = tex("sand"), sun_dir = sun_dir, dvt = divots, heights = _heights, field = _field, pin = h.pin})
 				_cups.append(cm)
 				var near := put(_cells(pts, nrm, out), cm, Vector3(Course.X0 + i * N * Course.CELL, 0, Course.Z0 + j * N * Course.CELL), false)
 				near.custom_aabb = AABB(Vector3(c.x * Course.CELL, Course.ground(h.pin.x, h.pin.y) - 1, c.y * Course.CELL), Vector3(4, 2, 4))
@@ -221,9 +252,9 @@ func _lakes() -> void:
 	e.adjustment_enabled = false
 	_mirror_cam.environment = e
 	mirror.add_child(_mirror_cam)
-	_lake = shader_mat("lake", {heights = _heights, field = _field, ripples = t, sun_dir = SUN.normalized(), mirror = mirror.get_texture()})
+	_lake = shader_mat("lake", {heights = _heights, field = _field, ripples = t, sun_dir = sun_dir, mirror = mirror.get_texture()})
 	var disc := _disc()
-	for l: Array in Course.LAKES:
+	for l: Array in Course.lakes:
 		var o := put(disc, _lake, Vector3(l[0], Course.WATER, l[1]), false)
 		o.rotation.y = -l[4]
 		o.scale = Vector3(l[2] * 1.46, 1, l[3] * 1.46)
@@ -253,7 +284,7 @@ func water(dt: float, eye: Vector3) -> void:
 func _reflect(cam: Camera3D) -> void:
 	var seen := false
 	if mirrors and cam.position.y > Course.WATER:
-		for l: Array in Course.LAKES:
+		for l: Array in Course.lakes:
 			var c := Vector3(l[0], Course.WATER, l[1])
 			var r: float = maxf(l[2], l[3]) * 1.5
 			if cam.position.distance_to(c) < r + 420 and cam.get_frustum().all(func(p: Plane) -> bool: return p.distance_to(c) < r):
@@ -303,7 +334,8 @@ func _cup(at: Vector2) -> void:
 ## Leaves on the wind, round wherever you are.
 func _leaves() -> void:
 	leaves = GPUParticles3D.new()
-	leaves.amount = 160
+	leaves.amount = maxi(1, look.leaves)
+	leaves.visible = look.leaves > 0
 	leaves.lifetime = 9
 	leaves.preprocess = 9
 	leaves.local_coords = false
@@ -324,7 +356,7 @@ func _leaves() -> void:
 	m.turbulence_influence_max = .16
 	var g := Gradient.new()
 	g.offsets = PackedFloat32Array([0, .3, .6, 1])
-	g.colors = PackedColorArray([Color("7f8a3a"), Color("c29a3c"), Color("b8742c"), Color("8a4f26")])
+	g.colors = PackedColorArray(look.falling)
 	var gt := GradientTexture1D.new()
 	gt.gradient = g
 	m.color_initial_ramp = gt
@@ -332,7 +364,7 @@ func _leaves() -> void:
 	# a leaf: pointed at both ends and folded along the middle
 	var st := SurfaceTool.new()
 	st.begin(Mesh.PRIMITIVE_TRIANGLES)
-	var side := [Vector2(0, -.034), Vector2(.013, -.016), Vector2(.018, .002), Vector2(.012, .020), Vector2(0, .036)]
+	var side: Array[Vector2] = [Vector2(0, -.034), Vector2(.013, -.016), Vector2(.018, .002), Vector2(.012, .020), Vector2(0, .036)]
 	for e: float in [-1, 1]:
 		for i in 4:
 			for p: Vector2 in [Vector2(0, side[i].y), side[i], side[i + 1], Vector2(0, side[i].y), side[i + 1], Vector2(0, side[i + 1].y)]:
@@ -353,7 +385,7 @@ func _disc() -> ArrayMesh:
 	return st.commit()
 
 func _ridges() -> void:
-	for q: Array in [[930.0, 62.0, Color("8f9a88")], [1350.0, 135.0, Color("a9aea0")]]:
+	for q: Array in [[930.0, 62.0, look.hills[0]], [1350.0, 135.0, look.hills[1]]]:
 		var st := SurfaceTool.new()
 		st.begin(Mesh.PRIMITIVE_TRIANGLE_STRIP)
 		for i in 161:
@@ -378,8 +410,13 @@ func _plants() -> void:
 		for i in d.m.size() / 16:
 			squares.get_or_add(Vector2i(floori(d.m[i * 16 + 12] / SQUARE), floori(d.m[i * 16 + 14] / SQUARE)), []).append(i)
 		for part: String in ["leaf", "wood"]:
-			var mat := shader_mat("leaves", {tex = tex("leaf_" + kind), sun_dir = SUN.normalized()}) if part == "leaf" else shader_mat("bark", {tex = tex("bark_" + kind)})
-			var mesh: Mesh = load("res://assets/meshes/%s_%s.res" % [name, part])
+			var changes: bool = kind in ["oak", "birch", "gorse"] # sheds its leaves
+			var bare: bool = changes and look.bare
+			var mat := shader_mat("bark", {tex = tex("bark_" + kind)})
+			if part == "leaf":
+				if bare: mat = shader_mat("twigs", {tex = tex("twigs"), frost = look.frost})
+				else: mat = shader_mat("leaves", {tex = tex("leaf_" + kind), sun_dir = sun_dir, turned = 1.0 if changes and look.autumn > 0 else 0.0, frost = look.frost})
+			var mesh: Mesh = load("res://assets/meshes/%s_%s.res" % ["bare_" + name if bare and kind != "gorse" else name, part])
 			for sq: Vector2i in squares:
 				var mm := MultiMesh.new()
 				mm.transform_format = MultiMesh.TRANSFORM_3D
@@ -450,7 +487,7 @@ func _grass() -> void:
 		o.custom_aabb = AABB(Vector3(-700, -50, -700), Vector3(1400, 200, 1400))
 		o.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
 		o.layers = 2
-		var mat := shader_mat("grass", {heights = _heights, field = _field, size = q[0], wide = q[4], kind = grass.size(), sun_dir = SUN.normalized(), dvt = divots})
+		var mat := shader_mat("grass", {heights = _heights, field = _field, size = q[0], wide = q[4], kind = grass.size(), sun_dir = sun_dir, dvt = divots})
 		o.material_override = mat
 		add_child(o)
 		grass.append({mat = mat, size = q[0], node = o})
@@ -520,7 +557,7 @@ func _box(size: Vector3, at: Vector3, mat: Material, to: Node3D) -> MeshInstance
 
 ## The clubhouse, between the first tee and the last green.
 func _house() -> void:
-	var h: Array = Course.HOUSE
+	var h: Array = Course.house
 	var root := Node3D.new()
 	var floor_y := -1e9
 	for x: float in [-1, 1]:

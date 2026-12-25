@@ -157,14 +157,14 @@ func _end(what: Signal) -> void:
 
 ## Bounces off the clubhouse.
 func _walls() -> void:
-	if absf(x - Course.HOUSE[0]) > 18 or absf(z - Course.HOUSE[1]) > 18 or Course.d_house(x, z) > RADIUS: return
+	if absf(x - Course.house[0]) > 18 or absf(z - Course.house[1]) > 18 or Course.d_house(x, z) > RADIUS: return
 	var p := Course.house_xy(x, z)
-	if y > Course.ground(Course.HOUSE[0], Course.HOUSE[1]) + Course.HOUSE[5]: # on the roof: slide off
+	if y > Course.ground(Course.house[0], Course.house[1]) + Course.house[5]: # on the roof: slide off
 		vy = maxf(vy, 2)
 		return
-	var c := cos(Course.HOUSE[4])
-	var s := sin(Course.HOUSE[4])
-	var side := absf(p.x) - Course.HOUSE[2] > absf(p.y) - Course.HOUSE[3]
+	var c := cos(Course.house[4])
+	var s := sin(Course.house[4])
+	var side: bool = absf(p.x) - Course.house[2] > absf(p.y) - Course.house[3]
 	var nx: float = (c if side else s) * signf(p.x if side else p.y)
 	var nz: float = (-s if side else c) * signf(p.x if side else p.y)
 	var vn := vx * nx + vz * nz
@@ -194,7 +194,7 @@ func _trees(dt: float) -> void:
 				vz = (vz - 1.4 * n * dz / l) * .6
 				hit_tree.emit(false)
 		elif l < Course.canopy(t.k, h) * .9 * t.s:
-			var k := exp(-dt * 11)
+			var k := exp(-dt * (3.5 if Course.bare and t.k > 1 else 11.0)) # twigs hold it up less than leaves
 			vx *= k
 			vz *= k
 			vy *= exp(-dt * 5)

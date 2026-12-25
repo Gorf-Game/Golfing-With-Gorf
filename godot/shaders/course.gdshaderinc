@@ -6,6 +6,9 @@ const vec2 CORNER = vec2(-575.0, -576.0);
 const vec2 CELLS = vec2(768.0, 704.0);
 const float CELL = 1.5;
 const float WATER = -1.3;
+uniform float autumn = 0.0; // 1 where the leaves have fallen
+uniform float frost = 0.0; // 1 on a freezing morning
+uniform sampler2D woods : filter_linear, repeat_disable; // how much of the ground is under trees
 uniform vec2 drift = vec2(3.0, 1.5); // how the clouds move, metres a second
 
 float hs(vec2 p) { return fract(sin(dot(p, vec2(12.98, 78.23))) * 43758.5); }
@@ -16,6 +19,9 @@ float ns(vec2 p) {
 }
 // Mowing stripes: light and dark by turns, with a soft join.
 float stripe(float x) { x = fract(x); return smoothstep(0.46, 0.54, x) * (1.0 - smoothstep(0.96, 1.0, x)) + 0.5 * (1.0 - smoothstep(0.0, 0.04, x)); }
+float under(vec2 q) { return autumn > 0.0 ? textureLod(woods, (q - CORNER) / (CELL * CELLS), 0.0).r : 0.0; }
+// How white the grass is with frost, here: thick in the hollows and long grass, thin where it has begun to melt.
+float rime(vec2 q) { return smoothstep(0.10, 0.75, ns(q * 0.045 + 3.0) * 0.6 + ns(q * 0.21) * 0.3 + ns(q * 1.1) * 0.22); }
 // The first cut: how much of the fairway is left this far outside its edge.
 float first_cut(float d) { return 1.0 - smoothstep(-0.20, 0.95, d); }
 // The shade of passing clouds.

@@ -1,5 +1,14 @@
 shader_type sky;
 uniform vec3 sun_dir;
+// the colours: low down, half way and overhead, the glow round the sun, and the clouds in shade and in sun
+uniform vec3 low = vec3(0.74, 0.70, 0.60);
+uniform vec3 mid = vec3(0.34, 0.53, 0.74);
+uniform vec3 top = vec3(0.11, 0.26, 0.52);
+uniform vec3 glow = vec3(0.5, 0.32, 0.13);
+uniform vec3 shaded = vec3(0.36, 0.41, 0.50);
+uniform vec3 sunlit = vec3(0.80, 0.62, 0.40);
+uniform vec3 earth = vec3(0.11, 0.14, 0.055);
+uniform float clouds = 0.665; // less for more of them
 uniform int steps = 32;
 uniform sampler2D heaps : repeat_enable, filter_linear_mipmap; // see tools/textures.py
 uniform sampler3D lumps : repeat_enable, filter_linear;
@@ -9,7 +18,7 @@ const float TALL = 750.0;
 // How thick the cloud is here: h runs from the underside, 0, to the highest top, 1.
 float thick(vec2 q, float h, float lod) {
 	vec2 w = q + TIME * vec2(3.6, 1.8);
-	float d = textureLod(heaps, w / 9000.0, lod + 2.0).r - 0.665 - 0.28 * h * h;
+	float d = textureLod(heaps, w / 9000.0, lod + 2.0).r - clouds - 0.28 * h * h;
 	if (d < -0.24) return 0.0;
 	vec3 p = vec3(w.x, h * TALL, w.y);
 	d += (textureLod(lumps, p / 1500.0, 0.0).r - 0.50) * 0.42;
@@ -20,9 +29,9 @@ float thick(vec2 q, float h, float lod) {
 void sky() {
 	vec3 v = EYEDIR;
 	float y = max(v.y, 0.0), s = max(dot(v, sun_dir), 0.0);
-	vec3 c = mix(mix(vec3(0.74, 0.70, 0.60), vec3(0.34, 0.53, 0.74), smoothstep(0.0, 0.26, y)), vec3(0.11, 0.26, 0.52), smoothstep(0.18, 0.95, y));
+	vec3 c = mix(mix(low, mid, smoothstep(0.0, 0.26, y)), top, smoothstep(0.18, 0.95, y));
 	vec3 haze = c;
-	c += vec3(0.5, 0.32, 0.13) * pow(s, 6.0) * 0.75 + vec3(1.0, 0.85, 0.6) * pow(s, 90.0) * 0.35;
+	c += glow * pow(s, 6.0) * 0.75 + vec3(1.0, 0.85, 0.6) * pow(s, 90.0) * 0.35;
 	if (!AT_CUBEMAP_PASS) c += vec3(3.0, 2.5, 1.7) * smoothstep(0.9994, 0.9997, s);
 	if (y > 0.015) {
 		// high wisps
@@ -42,7 +51,7 @@ void sky() {
 			if (d <= 0.0) continue;
 			float shade = thick(q + sun_dir.xz * 170.0, h + 0.10, lod + 0.5) + 0.7 * thick(q + sun_dir.xz * 420.0, h + 0.24, lod + 1.0);
 			float sunny = exp(-shade * 1.8) * (0.55 + 0.45 * h);
-			vec3 col = mix(vec3(0.36, 0.41, 0.50), vec3(0.56, 0.61, 0.69), h) + vec3(0.80, 0.62, 0.40) * sunny * (1.0 + 1.3 * pow(s, 8.0));
+			vec3 col = mix(shaded, shaded + vec3(0.20, 0.20, 0.19), h) + sunlit * sunny * (1.0 + 1.3 * pow(s, 8.0));
 			float gone = exp(-d * min(len, 120.0) * 0.022);
 			lit += clear * (1.0 - gone) * col;
 			clear *= gone;
@@ -51,6 +60,6 @@ void sky() {
 		vec3 cl = lit + c * clear;
 		c = mix(c, mix(mix(haze, vec3(0.72, 0.70, 0.66), 0.3) * (1.0 - clear) + c * clear, cl, far), smoothstep(0.015, 0.07, y));
 	}
-	if (v.y < 0.0) c = mix(c, vec3(0.11, 0.14, 0.055), smoothstep(0.0, -0.08, v.y));
+	if (v.y < 0.0) c = mix(c, earth, smoothstep(0.0, -0.08, v.y));
 	COLOR = c;
 }

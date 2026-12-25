@@ -1,5 +1,5 @@
 extends Node
-## Plays all eighteen holes by itself through the real controls, tries the wrong tee, and checks nothing gets stuck. godot --headless tests/play.tscn
+## Plays all eighteen holes by itself through the real controls, tries the wrong tee, and checks nothing gets stuck. godot --headless tests/play.tscn -- [how many holes] [which course]
 var g: Node3D
 var seen := {}
 func t(n: int) -> void:
@@ -27,8 +27,10 @@ func fail(ok: bool, what: String) -> void:
 
 func _ready() -> void:
 	seed(5); g = load("res://main.tscn").instantiate(); add_child(g); g.set_process(false); g.scores.clear(); g.hole = 0; g.new_hole(); g._menu("go")
+	var a := OS.get_cmdline_user_args(); var c := int(a[1]) if a.size() > 1 else 0
+	if Course.id != c: g.phase = "menu"; await g.change_course(c); fail(Course.id == c, "goes to course %d" % c); g._menu("fresh")
 	var lies := {}; var wrong := 0
-	var most := 18 if not OS.get_cmdline_user_args() else int(OS.get_cmdline_user_args()[0])
+	var most := 18 if not a else int(a[0])
 	while g.scores.size() < most and bad < 5:
 		var hole: int = g.hole; var h: Dictionary = Course.holes[hole]
 		fail(g.in_hand and g.strokes == 0, "hole %d starts clean" % (hole + 1))
@@ -47,7 +49,7 @@ func _ready() -> void:
 			g.dirs(); var full: float = g.metres(g.sw.max_back())
 			shot(clampf(d * 1.12 / full if g.sw.club.putt else pow(clampf(d * .95 / full, 0, 1), 1 / .78), .1, 1))
 		if g.scores.size() <= hole and not g.phase == "done": print("gave up on hole ", hole + 1, " at ", g.ball.pos()); bad += 1; break
-	print("scores ", g.scores, " total ", g.total(), "; shots from ", lies, "; wrong tees refused ", wrong)
+	print(Course.about.name, " scores ", g.scores, " total ", g.total(), "; shots from ", lies, "; wrong tees refused ", wrong)
 	if most == 18:
 		fail(g.phase == "done" and g.held.card_up, "round ends with the card up"); key(KEY_SPACE); key(KEY_SPACE, false); t(60)
 		fail(g.hole == 0 and g.scores.is_empty() and g.phase == "aim", "a click starts a new round")

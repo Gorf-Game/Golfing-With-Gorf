@@ -1,7 +1,7 @@
 extends Node
-## The shape of the whole course: eighteen holes on one piece of land. The ball, the ground you see and the buggy all use this.
-## Heights and distances are worked out once by tools/bake.tscn and stored in assets/course.bin. If you change anything here that
-## alters the ground, run: godot --headless tools/bake.tscn
+## The shape of the course being played: eighteen holes on one piece of land. The ball, the ground you see and the buggy all use this.
+## scripts/courses.gd lists the courses; use() changes to another. Heights and distances are worked out once by tools/bake.tscn and stored
+## in assets/course.bin (course_1.bin and so on for the others). If you change anything that alters the ground, run: godot --headless tools/bake.tscn -- <which course>
 
 const X0 := -575.0
 const Z0 := -576.0
@@ -41,41 +41,15 @@ const SPECIES := [
 	{n = "birch", tr = .13, th = 5.0, y0 = 3.4, y1 = 11.8, cr = 2.2, cone = false, cy = 7.6},
 	{n = "oak", tr = .36, th = 3.6, y0 = 2.8, y1 = 10.6, cr = 4.5, cone = false, cy = 6.7}]
 
-## Each hole: par, the tee, a bend (or none), the green, the green's size, and which side the buggy path runs (1 is right).
-## The first hole keeps the exact shape it had when it was the only one.
-const PLAN := [
-	{par = 4, at = [[0, 0], [45, -330]], r = 13.5, path = -1},
-	{par = 3, at = [[95, -384], [205, -404]], r = 12.5, path = 1},
-	{par = 4, at = [[205, -352], [165, -160], [185, 20]], r = 14.0, path = 1},
-	{par = 5, at = [[238, 62], [292, -150], [285, -418]], r = 15.0, path = 1},
-	{par = 3, at = [[332, -446], [470, -412]], r = 14.5, path = -1},
-	{par = 4, at = [[488, -360], [425, -190], [452, -40]], r = 13.0, path = 1},
-	{par = 5, at = [[498, 5], [520, 250], [330, 372]], r = 15.0, path = -1},
-	{par = 3, at = [[285, 392], [165, 352]], r = 12.0, path = 1},
-	{par = 4, at = [[215, 290], [178, 120], [48, 104]], r = 14.0, path = 1},
-	{par = 4, at = [[-80, 24], [-108, -160], [-78, -334]], r = 13.5, path = -1},
-	{par = 3, at = [[-112, -392], [-238, -404]], r = 13.0, path = 1},
-	{par = 5, at = [[-222, -348], [-180, -130], [-192, 116]], r = 14.5, path = 1},
-	{par = 4, at = [[-238, 160], [-292, 0], [-284, -186]], r = 13.0, path = 1},
-	{par = 4, at = [[-322, -226], [-318, -400], [-432, -478]], r = 13.5, path = 1},
-	{par = 5, at = [[-478, -440], [-452, -220], [-396, 8]], r = 15.0, path = -1},
-	{par = 4, at = [[-398, 58], [-408, 240], [-292, 352]], r = 13.0, path = 1},
-	{par = 4, at = [[-246, 382], [-110, 398], [22, 386]], r = 13.5, path = 1},
-	{par = 4, at = [[74, 372], [62, 210], [-62, 128]], r = 15.0, path = 1}]
-
-## Lakes: centre, half width, half length, turn, and a scale that keeps the first one as it was.
-const LAKES := [
-	[66.0, -205.0, 29.0, 58.0, 0.0, 30.0], [402.0, -425.0, 34.0, 22.0, .25, 24.0], [425.0, 200.0, 32.0, 62.0, -.15, 36.0],
-	[-142.0, -40.0, 15.0, 46.0, .1, 18.0], [-20.0, 292.0, 42.0, 34.0, .3, 36.0], [-502.0, -150.0, 22.0, 56.0, -.1, 26.0],
-	[-176.0, -432.0, 26.0, 13.0, -.1, 16.0], [-338.0, 212.0, 17.0, 30.0, .2, 20.0]]
-const BUNKERS_1 := [[-13.0, -212.0, 8.5], [27.0, -322.0, 5.5], [62.0, -338.0, 6.0], [40.0, -309.0, 4.5]]
-## The clubhouse: centre, half width, half depth, turn, height.
-const HOUSE := [-22.0, 72.0, 13.0, 6.0, .25, 4.2]
-
 const TILE := 36.0
 const TX := 33
 const TZ := 30
 
+var id := 0 ## which course this is
+var about: Dictionary ## its entry in Courses.ALL
+var lakes: Array
+var bare := false ## the broad trees have no leaves to stop a ball
+var house: Array ## the clubhouse: centre, half width, half depth, turn, height
 var grid := PackedFloat32Array() ## height of every corner of the ground
 var field := PackedFloat32Array() ## distance to short grass, green, sand and path; four for every corner
 var paths: Array[PackedVector2Array] = []
@@ -85,20 +59,37 @@ var trees: Array[Dictionary] = []
 var plants := {}
 var pin := Vector2(48, -333) ## the hole being played
 var _near: Array[Dictionary] = []
+var _yard := 0.0 ## how high the ground is by the clubhouse
 var _wood := {} ## trees by 16 m square
 
 func _init() -> void:
+	use(0)
+
+## Changes to another course. Whoever shows the old one has to be made anew.
+func use(which: int) -> void:
+	id = clampi(which, 0, Courses.ALL.size() - 1)
+	about = Courses.ALL[id]
+	lakes = about.lakes
+	house = about.house
+	bare = Courses.LOOKS[about.season].bare
+	for a: Array in [paths, holes, bunkers, trees, _near]: a.clear()
+	_wood.clear()
 	_plan()
-	if ResourceLoader.exists("res://assets/course.bin") or FileAccess.file_exists("res://assets/course.bin"): _load()
+	if FileAccess.file_exists(file("course", "bin")): _load()
+
+## The name of a file that every course has its own of.
+func file(what: String, ending: String) -> String:
+	return "res://assets/%s%s.%s" % [what, "_%d" % id if id else "", ending]
 
 func _plan() -> void:
 	var rng := RandomNumberGenerator.new()
-	for i in PLAN.size():
-		var p: Dictionary = PLAN[i]
-		rng.seed = 100 + i * 17
+	for i: int in about.plan.size():
+		var p: Dictionary = about.plan[i]
+		var first: bool = i == 0 and id == 0 # it keeps the exact shape it had when it was the only hole
+		rng.seed = 100 + i * 17 + id * 1000
 		var a: Array = p.at
 		var line := []
-		if i == 0:
+		if first:
 			for k in 23: line.append([fair_x(-15.0 * k), -15.0 * k])
 		elif a.size() == 2: line = a.duplicate(true)
 		else: # a smooth bend that passes close to the middle point
@@ -111,10 +102,10 @@ func _plan() -> void:
 				line.append([(1 - t) * (1 - t) * a[0][0] + 2 * t * (1 - t) * mx + t * t * a[2][0], (1 - t) * (1 - t) * a[0][1] + 2 * t * (1 - t) * mz + t * t * a[2][1]])
 		var s := [0.0]
 		for k in range(1, line.size()): s.append(s[-1] + hyp(line[k][0] - line[k - 1][0], line[k][1] - line[k - 1][1]))
-		var h := {n = i + 1, par = p.par, line = line, s = s, length = s[-1], tx = float(a[0][0]), tz = float(a[0][1]), gx = float(a[-1][0]), gz = float(a[-1][1]), r = float(p.r), side = p.path}
+		var h := {n = i + 1, old = first, par = p.par, line = line, s = s, length = s[-1], tx = float(a[0][0]), tz = float(a[0][1]), gx = float(a[-1][0]), gz = float(a[-1][1]), r = float(p.r), side = p.path}
 		var d := Vector2(line[1][0] - line[0][0], line[1][1] - line[0][1]).normalized()
-		h.dx = 0.0 if i == 0 else float(d.x)
-		h.dz = -1.0 if i == 0 else float(d.y)
+		h.dx = 0.0 if first else float(d.x)
+		h.dz = -1.0 if first else float(d.y)
 		var e := Vector2(line[-1][0] - line[-2][0], line[-1][1] - line[-2][1]).normalized()
 		h.ex = float(e.x)
 		h.ez = float(e.y)
@@ -126,8 +117,8 @@ func _plan() -> void:
 		var a1 := rng.randf() * TAU
 		h.green = [rng.randf_range(.012, .022), rng.randf_range(-.012, .012), rng.randf_range(.12, .34), cos(a1), sin(a1), rng.randf_range(.08, .2), rng.randf() * TAU, rng.randf() * TAU]
 		holes.append(h)
-		if i == 0:
-			for b: Array in BUNKERS_1: bunkers.append(b)
+		if first:
+			for b: Array in Courses.BUNKERS_1: bunkers.append(b)
 			continue
 		# bunkers by the green, never straight in front, and beside where a good drive ends
 		var ang := [1.25, -1.35, 2.7] if rng.randf() < .5 else [-1.2, 1.4, -2.6]
@@ -150,22 +141,23 @@ func _plan() -> void:
 				if line_at(h, x, z)[0] < 26 + 62: n.h.append(h)
 			for b in bunkers:
 				if hyp(b[0] - x, b[1] - z) < 26 + 34: n.b.append(b)
-			for l: Array in LAKES:
+			for l: Array in lakes:
 				if _lake(l, x, z) < 64 + 26 * l[5] / minf(l[2], l[3]): n.l.append(l)
 			_near.append(n)
+	_yard = _wide(house[0], house[1]) - .4 if id else 0.0
 	# the level each green and tee sits at
 	for h in holes:
-		if h.n == 1:
+		if h.old:
 			h.gy = 5.2
 			h.ty = 8.2
 			continue
 		h.gy = _land(h.gx, h.gz) + .9
 		h.ty = _land(h.tx, h.tz) + 1.3
-	for h in holes: h.pin = Vector2(48, -333) if h.n == 1 else _pin(h)
+	for h in holes: h.pin = Vector2(48, -333) if h.old else _pin(h)
 
 func _pin(h: Dictionary) -> Vector2: # a fairly level spot on the green
 	var rng := RandomNumberGenerator.new()
-	rng.seed = 900 + h.n
+	rng.seed = 900 + h.n + id * 1000
 	var best := Vector2(h.gx, h.gz)
 	var least := 1e9
 	for i in 40:
@@ -178,12 +170,12 @@ func _pin(h: Dictionary) -> Vector2: # a fairly level spot on the green
 	return best
 
 func _load() -> void:
-	var f := FileAccess.open_compressed("res://assets/course.bin", FileAccess.READ, FileAccess.COMPRESSION_ZSTD)
+	var f := FileAccess.open_compressed(file("course", "bin"), FileAccess.READ, FileAccess.COMPRESSION_ZSTD)
 	var n := (NX + 1) * (NZ + 1)
 	grid = f.get_buffer(n * 4).to_float32_array()
 	field = f.get_buffer(n * 16).to_float32_array()
 	for i in f.get_32(): paths.append(f.get_var())
-	var d: Dictionary = JSON.parse_string(FileAccess.get_file_as_string("res://assets/plants.json"))
+	var d: Dictionary = JSON.parse_string(FileAccess.get_file_as_string(file("plants", "json")))
 	plants = d.inst
 	for t: Array in d.trees: add_tree({x = float(t[0]), z = float(t[1]), y = float(t[2]), s = float(t[3]), k = int(t[4]), tr = float(t[5]), quiet = 0.0})
 
@@ -248,7 +240,7 @@ static func along(h: Dictionary, s: float) -> Array:
 func d_fair(x: float, z: float) -> float:
 	var d := 1e3
 	for h: Dictionary in near(x, z).h:
-		if h.n == 1:
+		if h.old:
 			d = minf(d, hyp(maxf(absf(x - fair_x(z)) - (15 + 3 * sin(z * .03) - 8), 0), maxf(absf(-z - 182) - 114, 0)) - 8)
 			continue
 		var q := line_at(h, x, z)
@@ -308,7 +300,7 @@ func _sample(a: PackedFloat32Array, n: int, o: int, x: float, z: float) -> float
 	var k := (int(v) * (NX + 1) + int(u)) * n + o
 	return lerpf(lerpf(a[k], a[k + n], u - int(u)), lerpf(a[k + (NX + 1) * n], a[k + (NX + 2) * n], u - int(u)), v - int(v))
 
-static func _rolls(x: float, z: float) -> float:
+func _rolls(x: float, z: float) -> float:
 	var h := 4.3 + 1.5 * sin(x * .021 + 1) * cos(z * .017) + .7 * sin(x * .05 + z * .043)
 	return h + (1.25 * sin(z * .062 + x * .03 + .8) + .42 * sin(x * .16 - z * .05 + 2) + .3 * sin(z * .17 + x * .06)) # rolls and hollows
 
@@ -320,7 +312,7 @@ func _first(x: float, z: float) -> float:
 	h += 1.25 * sin(z * .062 + x * .03 + .8) + .42 * sin(x * .16 - z * .05 + 2) + .3 * sin(z * .17 + x * .06)
 	h += (x - fx) * -.03 # the whole fairway leans towards the lake
 	h += (11 + 4 * sin(z * .021 + x * .01)) * ss(55, 190, off) + 13 * ss(372, 470, -z) + 4 * ss(20, 80, z)
-	h = lerpf(-3.6, h, ss(-7, 17, _lake(LAKES[0], x, z)))
+	h = lerpf(-3.6, h, ss(-7, 17, _lake(Courses.LAKES[0], x, z)))
 	var gx := x - 45.0
 	var gz := z + 330.0
 	# two-tier green: a ridge behind the pin, and a swale that drains it front right
@@ -329,12 +321,19 @@ func _first(x: float, z: float) -> float:
 	return lerpf(8.2, h, ss(0, 34, maxf(absf(x) - 4, absf(z) - 5)))
 
 ## 1 where the ground is the first hole's own, 0 where it is the rest of the course.
-static func first_share(x: float, z: float) -> float:
+func first_share(x: float, z: float) -> float:
+	if id: return 0
 	var o := x - fair_x(z)
 	return 1 - ss(0, 35, hyp(maxf(maxf(-50 - o, o - 95), 0), maxf(maxf(-358 - z, z - 40), 0)))
 
 func _wide(x: float, z: float) -> float: # the land away from the first hole, before greens and tees are cut into it
-	var h := _rolls(x, z) + 4.2 + 3.4 * sin(x * .0083 + .6) * cos(z * .0071 - .4) + 2.2 * sin(x * .0047 - z * .0059 + 1)
+	var h: float
+	if id == 0: h = _rolls(x, z) + 4.2 + 3.4 * sin(x * .0083 + .6) * cos(z * .0071 - .4) + 2.2 * sin(x * .0047 - z * .0059 + 1)
+	else: # the same kind of country somewhere else, with hills and hollows of its own
+		var o: Vector2 = about.at
+		var u := x * .96 + z * .28 + o.x
+		var v := z * .96 - x * .28 + o.y
+		h = 4.3 + (_rolls(u, v) - 4.3) * about.rolls + 5.4 + about.hills * (3.4 * sin(u * .0083 + .6) * cos(v * .0071 - .4) + 2.2 * sin(u * .0047 - v * .0059 + 1))
 	var e := minf(minf(x - X0, X1 - x), minf(z - Z0, Z1 - z))
 	h += 13 * (1 - ss(0, 80, e))
 	if h < 2.5: h = 2.5 - (2.5 - h) * .25
@@ -344,6 +343,9 @@ func _wide(x: float, z: float) -> float: # the land away from the first hole, be
 	return lerpf(-3.6, h, ss(-7, 17, d))
 
 func _land(x: float, z: float) -> float:
+	if id: # level ground round the clubhouse
+		var o := hyp(x - house[0], z - house[1])
+		return _wide(x, z) if o > 42 else lerpf(_yard, _wide(x, z), ss(4, 26, d_house(x, z)))
 	var k := first_share(x, z)
 	return _first(x, z) if k >= 1 else _wide(x, z) if k <= 0 else lerpf(_wide(x, z), _first(x, z), k)
 
@@ -351,7 +353,7 @@ func height(x: float, z: float) -> float:
 	var h := _land(x, z)
 	var n := near(x, z)
 	for q: Dictionary in n.h:
-		if q.n == 1: continue
+		if q.old: continue
 		var e := blob(x, z, q.gx, q.gz, q.r)
 		if e < 13:
 			var f: float = (x - q.gx) * q.ex + (z - q.gz) * q.ez # towards the back
@@ -404,14 +406,14 @@ static func is_out(x: float, z: float) -> bool:
 	return x < X0 + EDGE or x > X1 - EDGE or z < Z0 + EDGE or z > Z1 - EDGE
 
 ## Where in the clubhouse's own directions a point is, and how far outside its walls.
-static func house_xy(x: float, z: float) -> Vector2:
-	var c := cos(HOUSE[4])
-	var s := sin(HOUSE[4])
-	return Vector2((x - HOUSE[0]) * c - (z - HOUSE[1]) * s, (x - HOUSE[0]) * s + (z - HOUSE[1]) * c)
+func house_xy(x: float, z: float) -> Vector2:
+	var c := cos(house[4])
+	var s := sin(house[4])
+	return Vector2((x - house[0]) * c - (z - house[1]) * s, (x - house[0]) * s + (z - house[1]) * c)
 
-static func d_house(x: float, z: float) -> float:
+func d_house(x: float, z: float) -> float:
 	var p := house_xy(x, z)
-	return maxf(absf(p.x) - HOUSE[2], absf(p.y) - HOUSE[3])
+	return maxf(absf(p.x) - house[2], absf(p.y) - house[3])
 
 static func canopy(k: int, y: float) -> float:
 	var q: Dictionary = SPECIES[k]
@@ -422,7 +424,7 @@ static func canopy(k: int, y: float) -> float:
 	return q.cr * sqrt(maxf(0, 1 - pow((y - q.cy) / (q.y1 - q.cy), 2)))
 
 func yards(i: int) -> int:
-	return roundi(PLAN_1_YARDS if i == 0 else holes[i].length * YD)
+	return roundi(PLAN_1_YARDS if holes[i].old else holes[i].length * YD)
 const PLAN_1_YARDS := 368.0
 
 ## Metres in, yards out, and feet once you are close.

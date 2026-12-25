@@ -31,7 +31,7 @@ func _score(n: int, par: int, r: Rect2) -> void:
 func _draw() -> void:
 	draw_rect(Rect2(Vector2.ZERO, SIZE), Color("f5f0e1"))
 	draw_rect(Rect2(0, 0, SIZE.x, 74), INK)
-	draw_string(_b, Vector2(30, 50), "Golfing With Gorf", HORIZONTAL_ALIGNMENT_LEFT, -1, 36, Color("f5f0e1"))
+	draw_string(_b, Vector2(30, 50), Course.about.name, HORIZONTAL_ALIGNMENT_LEFT, -1, 36, Color("f5f0e1"))
 	var total := 0
 	for h: Dictionary in Course.holes: total += Course.yards(h.n - 1)
 	var top := "Par 72    %d yd" % total

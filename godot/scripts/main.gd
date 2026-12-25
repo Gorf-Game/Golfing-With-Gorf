@@ -26,15 +26,15 @@ var buggy: Buggy
 var held: Held
 var paused := false
 var party: Party
-var _solo: Array[int] = [] ## your own round, kept while you play with others
-var _solo_mid: Array = []
+var rounds: Array[Dictionary] = [] ## for each course, your own round there: scores, mid (see _part_way) and the totals of finished rounds
+var home := 0 ## the course you chose, which a game with others may take you away from
+var _moving := false ## changing to another course
 var pick := Vector2.ZERO ## the spin you ask for, inside a circle: right, and up for more run. The club and the lie decide how much of it you get
 var picking := false ## C or the wheel is held
 var _picked := 0.0 ## how far the mouse has moved it, and since when
 var _pick_t := 0.0
 var _far := Vector2.ZERO ## see reach()
 var _far_for := []
-var _resume: Array = [] ## a hole you left part way: hole, strokes, and where the ball was
 var _asked := 0.0 ## when an update was last looked for
 var from := Vector2.ZERO ## where the last shot was played from
 var lined := {} ## your line, kept if you walk off and come back
@@ -96,6 +96,7 @@ var _drops: MultiMeshInstance3D
 var _drop_at: Array[Vector3] = [] ## x, z, seconds left
 
 func _ready() -> void:
+	_load()
 	world = World.new(); add_child(world)
 	me = Golfer.new(); add_child(me)
 	fx = Fx.new(); add_child(fx)
@@ -114,7 +115,10 @@ func _ready() -> void:
 	for n: Node3D in [me, held]: # your own arms are not in the lakes
 		for m: VisualInstance3D in n.find_children("*", "VisualInstance3D", true, false): m.layers = 2
 	hud.meter.watched = [get_viewport(), world.mirror]
-	_load()
+	hud.nick.text = _name
+	hud.course.connect(change_course)
+	hud.show_course()
+	_options()
 	Input.use_accumulated_input = false
 	get_window().size_changed.connect(_scale)
 	_scale()
@@ -138,16 +142,7 @@ func _ready() -> void:
 		Sfx.land(s, v, clampf(1.15 - at.distance_to(cam.position) / 190, .05, 1))
 		if v > 9 and s == "green": world.scar(at.x, at.z, dir, .055)
 		elif v > 5 and s == "sand": fx.burst("sand", 34, at, dir, 1.6, 2.4, .006))
-	hole = scores.size() if scores.size() < 18 else 0
-	new_hole()
-	if _resume and int(_resume[0]) == hole and int(_resume[1]) > 0 and not Course.is_out(_resume[2], _resume[3]) and not Course.is_wet(_resume[2], _resume[3]):
-		strokes = int(_resume[1])
-		ball.x = _resume[2]
-		ball.z = _resume[3]
-		in_hand = false
-	setup()
-	phase = "menu"
-	hud.offer(hole, strokes)
+	_take_up()
 	hud.why(_goodbye)
 	_goodbye = ""
 	await get_tree().process_frame
@@ -164,9 +159,10 @@ static var _again := false
 static var _goodbye := "" ## shown on the title screen after you leave a game
 
 func _begin() -> void:
-	if phase == "menu":
-		_solo = scores.duplicate()
-		_solo_mid = _part_way()
+	if phase == "menu": _keep()
+	if party.g.c != Course.id:
+		_build(party.g.c)
+		totals.assign(rounds[Course.id].totals)
 	pause(false)
 	hud.start.visible = false
 	hud.play.visible = true
@@ -179,6 +175,57 @@ func _begin() -> void:
 	later(func() -> void:
 		buggy.park(ball.x, ball.z, aim, party.slot)
 		hud.say("Play away" if hole == 0 else "The group is on the %s" % nth(hole), "Everyone plays at the same time", 3.5), .8)
+
+## Your round on this course, as you left it.
+func _take_up() -> void:
+	var r: Dictionary = rounds[Course.id]
+	scores.assign(r.scores)
+	totals.assign(r.totals)
+	hole = scores.size() if scores.size() < 18 else 0
+	new_hole()
+	var m: Array = r.mid ## a hole you left part way
+	if m and int(m[0]) == hole and int(m[1]) > 0 and not Course.is_out(m[2], m[3]) and not Course.is_wet(m[2], m[3]):
+		strokes = int(m[1])
+		ball.x = m[2]
+		ball.z = m[3]
+		in_hand = false
+	setup()
+	phase = "menu"
+	hud.offer(hole, strokes)
+
+func _keep() -> void:
+	rounds[Course.id].scores = scores.duplicate()
+	rounds[Course.id].mid = _part_way()
+	rounds[Course.id].totals = totals.duplicate()
+
+## Another course, chosen on the title screen. Each has a round of its own.
+func change_course(i: int) -> void:
+	if phase != "menu" or _moving or i == Course.id or party.net and not party.host: return
+	_moving = true
+	hud.show_course(i)
+	await get_tree().process_frame
+	await get_tree().process_frame
+	_moving = false
+	if phase != "menu": return
+	_keep()
+	_build(i)
+	home = i
+	_take_up()
+	_save()
+	hud.show_course()
+	party.pick_course()
+
+## Clears one course away and puts up another.
+func _build(i: int) -> void:
+	world.free()
+	Course.use(i)
+	world = World.new(); add_child(world)
+	hud.meter.watched = [get_viewport(), world.mirror]
+	hud.show_course()
+	hud.map.show_course()
+	hud.big_map.show_course()
+	_spot_for = []
+	_options()
 
 ## Back to the title screen.
 func _left(why: String) -> void:
@@ -202,18 +249,22 @@ func _scale() -> void:
 
 func _props() -> void:
 	var s := SphereMesh.new(); s.radius = Ball.RADIUS; s.height = Ball.RADIUS * 2
-	_ball_mesh = world.put(s, World.shader_mat("ball"))
+	var put := func(m: Mesh, mat: Material, shadow := false) -> MeshInstance3D: # these stay when the course changes
+		var o := world.put(m, mat, Vector3.ZERO, shadow)
+		o.reparent(self)
+		return o
+	_ball_mesh = put.call(s, World.shader_mat("ball"), true)
 	_peg = Node3D.new(); add_child(_peg)
 	var wood := World.plain(Color("e9dfc4"), .7)
 	for q: Array in [[.0026, .0018, .05, -.018], [.0072, .0028, .009, .010]]:
 		var o := MeshInstance3D.new(); o.mesh = Golfer.tube(q[0], q[1], q[2]); o.material_override = wood; o.position.y = q[3]; _peg.add_child(o)
 	var lm := World.plain(Color(1, .99, .95, .6)); lm.shading_mode = BaseMaterial3D.SHADING_MODE_UNSHADED; lm.transparency = BaseMaterial3D.TRANSPARENCY_ALPHA; lm.cull_mode = BaseMaterial3D.CULL_DISABLED; lm.disable_fog = true
-	_aim_line = world.put(null, lm, Vector3.ZERO, false)
-	_ring = world.put(null, lm, Vector3.ZERO, false)
+	_aim_line = put.call(null, lm)
+	_ring = put.call(null, lm)
 	var gm: StandardMaterial3D = lm.duplicate(); gm.no_depth_test = true; gm.albedo_color.a = .3
-	_ghost_ring = world.put(null, gm, Vector3.ZERO, false)
+	_ghost_ring = put.call(null, gm)
 	for o: MeshInstance3D in [_ring, _ghost_ring]: o.layers = 4 # not in the lakes, nor in the small picture from above
-	_trail = world.put(null, lm, Vector3.ZERO, false)
+	_trail = put.call(null, lm)
 	_drops = MultiMeshInstance3D.new()
 	var mm := MultiMesh.new(); mm.transform_format = MultiMesh.TRANSFORM_3D
 	var dm := SphereMesh.new(); dm.radius = .02; dm.height = .012; dm.radial_segments = 8; dm.rings = 3
@@ -234,13 +285,23 @@ func _load() -> void:
 	counting = bool(c.get_value("game", "fps", false))
 	Sfx.muted = bool(c.get_value("game", "muted", false))
 	for k: String in Sfx.KINDS: Sfx.set_level(k, float(c.get_value("sound", k, 1.0)))
-	for n: Variant in c.get_value("game", "totals", []): totals.append(int(n))
-	for n: Variant in c.get_value("game", "scores", []): scores.append(int(n))
-	if scores.size() >= 18: scores.clear()
-	var mid: Variant = c.get_value("game", "mid", [])
-	if mid is Array and mid.size() == 4 and mid.all(func(q: Variant) -> bool: return (q is float or q is int) and is_finite(q)): _resume = mid
-	hud.nick.text = Party.tidy(c.get_value("game", "name", ""))
-	_options()
+	rounds.clear()
+	for i in Courses.ALL.size():
+		var r := {scores = [], mid = [], totals = []}
+		for k: String in ["scores", "totals"]:
+			for n: Variant in c.get_value(_part(i), k, []): r[k].append(int(n))
+		if r.scores.size() >= 18: r.scores.clear()
+		var mid: Variant = c.get_value(_part(i), "mid", [])
+		if mid is Array and mid.size() == 4 and mid.all(func(q: Variant) -> bool: return (q is float or q is int) and is_finite(q)): r.mid = mid
+		rounds.append(r)
+	home = clampi(int(c.get_value("game", "course", 0)), 0, Courses.ALL.size() - 1)
+	if Course.id != home: Course.use(home)
+	_name = Party.tidy(c.get_value("game", "name", ""))
+
+var _name := ""
+## Where a course's round is in the settings. The first is where it was when there was only one course.
+static func _part(i: int) -> String:
+	return "course_%d" % i if i else "game"
 
 ## The hole you are on, so that you can leave and carry on from the same ball.
 func _part_way() -> Array:
@@ -250,9 +311,13 @@ func _part_way() -> Array:
 
 func _save() -> void:
 	var c := ConfigFile.new()
-	c.set_value("game", "mid", _solo_mid if party.on else _part_way())
+	if not party.on: _keep()
+	else: rounds[Course.id].totals = totals.duplicate()
+	for i in rounds.size():
+		for k: String in rounds[i]: c.set_value(_part(i), k, rounds[i][k])
+	c.set_value("game", "course", home)
 	c.set_value("game", "sensitivity", sens); c.set_value("game", "pace", sw.pace); c.set_value("game", "quality", quality); c.set_value("game", "chase", chasing); c.set_value("game", "fps", counting); c.set_value("game", "look", outfit.pack())
-	c.set_value("game", "muted", Sfx.muted); c.set_value("game", "totals", totals); c.set_value("game", "scores", _solo if party.on else scores); c.set_value("game", "name", hud.nick.text)
+	c.set_value("game", "muted", Sfx.muted); c.set_value("game", "name", hud.nick.text)
 	for k: String in Sfx.KINDS: c.set_value("sound", k, Sfx.level[k])
 	c.save("user://settings.cfg")
 

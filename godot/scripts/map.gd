@@ -8,7 +8,7 @@ var hole := 0
 var target := Vector2.ZERO ## the next tee, or the pin
 var ball := Vector2.INF
 var others: Array = [] ## [position, colour]
-var _pic: Texture2D = load("res://assets/textures/map.png")
+var _pic: Texture2D
 var _font := Hud.font(700)
 const INK := Color("20281f")
 const PALE := Color("f4f1e8")
@@ -16,6 +16,10 @@ const PALE := Color("f4f1e8")
 func _init() -> void:
 	mouse_filter = Control.MOUSE_FILTER_IGNORE
 	clip_contents = true
+	show_course()
+
+func show_course() -> void:
+	_pic = load(Course.file("textures/map", "png"))
 
 func _process(_dt: float) -> void:
 	if is_visible_in_tree(): queue_redraw()
@@ -26,7 +30,7 @@ func _draw() -> void:
 	var turn := 0.0 if big else -facing
 	var centre := Vector2(1, -48) if big else me
 	var to := func(p: Vector2) -> Vector2: return mid + ((p - centre) * zoom).rotated(turn)
-	draw_rect(Rect2(Vector2.ZERO, size), Color("59613f"))
+	draw_rect(Rect2(Vector2.ZERO, size), {"summer": Color("59613f"), "autumn": Color("7a6438"), "winter": Color("8d9896")}[Course.about.season])
 	draw_set_transform(mid, turn, Vector2.ONE * zoom * Course.CELL)
 	draw_texture(_pic, (Vector2(Course.X0, Course.Z0) - centre) / Course.CELL)
 	draw_set_transform(Vector2.ZERO)

@@ -66,6 +66,11 @@ void fragment() {
 	ALBEDO = under * (1.0 - f) * mix(0.6, 1.0, edge);
 	EMISSION = look * f * edge + under * 0.10;
 	ALBEDO = mix(ALBEDO, vec3(0.80, 0.84, 0.85), min(hit.z, 0.9));
+	if (frost > 0.0) { // a rim of thin ice along the bank
+		float ice = frost * (1.0 - smoothstep(0.10, 0.34, deep + (ns(q * 0.6) - 0.5) * 0.30 + (ns(q * 3.7) - 0.5) * 0.08));
+		ALBEDO = mix(ALBEDO, vec3(0.42, 0.48, 0.52) * (0.8 + 0.4 * ns(q * vec2(7.0, 19.0))), ice * 0.75);
+		EMISSION *= 1.0 - 0.6 * ice;
+	}
 	ROUGHNESS = 0.09;
 	SPECULAR = 0.5;
 	NORMAL = normalize((VIEW_MATRIX * vec4(n, 0.0)).xyz);

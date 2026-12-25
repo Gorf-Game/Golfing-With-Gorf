@@ -2,6 +2,8 @@ shader_type spatial;
 render_mode cull_disabled, diffuse_lambert, specular_disabled, alpha_to_coverage;
 uniform sampler2D tex : source_color, filter_linear_mipmap;
 uniform vec3 sun_dir;
+uniform float turned = 0.0; // 1 where the leaves have changed colour: they take the tree's own
+uniform float frost = 0.0;
 varying vec3 ww;
 varying vec3 vn;
 void vertex() {
@@ -18,6 +20,8 @@ void fragment() {
 	float lod = 0.5 * log2(max(1.0, max(dot(dFdx(tx), dFdx(tx)), dot(dFdy(tx), dFdy(tx)))));
 	vec3 view = normalize(ww - CAMERA_POSITION_WORLD);
 	ALBEDO = t.rgb * COLOR.rgb * 2.0 * (1.0 + vec3(0.85, 0.75, 0.3) * pow(max(dot(view, sun_dir), 0.0), 3.0));
+	if (turned > 0.0) ALBEDO = COLOR.rgb * clamp(0.30 + dot(t.rgb, vec3(0.3, 0.6, 0.1)) * 5.0, 0.3, 1.5) * (1.0 + vec3(1.1, 0.7, 0.2) * pow(max(dot(view, sun_dir), 0.0), 3.0));
+	if (frost > 0.0) ALBEDO = mix(ALBEDO, vec3(0.44, 0.49, 0.53), frost * clamp((INV_VIEW_MATRIX * vec4(vn, 0.0)).y * 0.40 + 0.18, 0.0, 0.6));
 	BACKLIGHT = ALBEDO * 0.35;
 	ALPHA = t.a * (1.0 + lod * 0.2);
 	ALPHA_SCISSOR_THRESHOLD = 0.42;

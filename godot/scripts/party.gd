@@ -1,6 +1,6 @@
 class_name Party extends Node3D
 ## Playing with other people. Everyone plays the same hole at the same time, and the next tee opens when the whole group has finished.
-## The host keeps the group: e counts its changes, r is the round, st is lobby or play, h the hole the host is on, w a seed for the wind, and
+## The host keeps the group: e counts its changes, r is the round, st is lobby or play, h the hole the host is on, c the course, w a seed for the wind, and
 ## pl the players in order. If the host leaves, the next player in the list takes over.
 
 signal changed ## something the lobby shows
@@ -65,7 +65,7 @@ func start(who: String, game: String, hosting: bool) -> void:
 	net.failed.connect(func(why: String) -> void: _leave(SAY.get(why, why)))
 	net.changed.connect(_sync)
 	net.joined.connect(func() -> void:
-		if hosting: _put({e = 1, r = 0, st = "lobby", h = 0, w = 0, pl = [net.me]})
+		if hosting: _put({e = 1, r = 0, st = "lobby", h = 0, c = Course.id, w = 0, pl = [net.me]})
 		_sync())
 	net.start(code, hosting)
 	changed.emit()
@@ -90,7 +90,8 @@ static func _good(x: Variant) -> Dictionary:
 	if not x is Dictionary or not x.get("pl") is Array: return {}
 	for k: String in ["e", "r", "h", "w"]:
 		if not (x.get(k) is float or x.get(k) is int) or not is_finite(x[k]): return {}
-	return {e = int(x.e), r = int(x.r), h = clampi(int(x.h), 0, 17), w = int(x.w), st = "play" if x.get("st") == "play" else "lobby", pl = x.pl.filter(Net.ok_id).slice(0, 4)}
+	var c: Variant = x.get("c", 0)
+	return {c = clampi(int(c), 0, Courses.ALL.size() - 1) if c is float or c is int else 0, e = int(x.e), r = int(x.r), h = clampi(int(x.h), 0, 17), w = int(x.w), st = "play" if x.get("st") == "play" else "lobby", pl = x.pl.filter(Net.ok_id).slice(0, 4)}
 
 func _put(x: Dictionary) -> void:
 	g = x
@@ -111,10 +112,15 @@ func named(id: String) -> String:
 func _here(id: String) -> bool:
 	return net and (id == net.me or net.known.has(id))
 
+## The host has changed the course on the title screen.
+func pick_course() -> void:
+	if net and host and g and not on and g.c != Course.id: _put(_with({c = Course.id}))
+	changed.emit()
+
 ## Starts the first round, or a new one.
 func play() -> void:
 	if not host: return
-	_put(_with({r = g.r + 1, st = "play", h = 0, w = randi() % 1_000_000}))
+	_put(_with({r = g.r + 1, st = "play", h = 0, c = Course.id, w = randi() % 1_000_000}))
 	_sync()
 
 func _sync() -> void:

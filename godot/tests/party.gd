@@ -37,7 +37,8 @@ func _process(dt: float) -> void:
 		_hosted = true; g.hud.join_game.emit(FileAccess.get_file_as_string(a[3]).strip_edges(), false)
 	if a[2] == "host" and not _hosted and g.party.net and g.party.net.up and g.party.g:
 		_hosted = true; var f := FileAccess.open(a[3], FileAccess.WRITE); f.store_string(g.party.code); f.close()
-	if a[2] == "host" and g.phase == "menu" and g.party.g and g.party.g.pl.size() == int(a[6]): say("starting with %d" % g.party.g.pl.size()); g._menu("start_game")
+	if a[2] == "host" and g.phase == "menu" and g.party.g and g.party.g.pl.size() == int(a[6]) and Course.id == 0: await g.change_course(1); return # the host picks the course for everyone
+	if a[2] == "host" and g.phase == "menu" and g.party.g and g.party.g.pl.size() == int(a[6]) and Course.id == 1 and g.party.g.c == 1: say("starting with %d" % g.party.g.pl.size()); g._menu("start_game")
 	for i in 6: step()
 func step() -> void:
 	g.tick(1.0 / 60)
@@ -75,6 +76,7 @@ func step() -> void:
 			elif g.sw.done: key(KEY_SPACE, false); _plan.next = g.time + .2
 func end() -> void:
 	_stop = true
+	fail(Course.id == 1 and g.home == (1 if a[2] == "host" else 0), "on the host's course, %d" % Course.id)
 	fail(early == 0, "teed off before the others were done %d times" % early)
 	fail(seen.size() == most * 2, "saw %d outfits on %d others" % [seen.size(), most])
 	say("scores %s, saw %d others, waited %d ticks, card %s, wind %s, host %s, problems %d" % [g.scores, most, waited, g.party.rows().map(func(r: Dictionary) -> String: return r.n + str(r.s)), g.ball.wind.snapped(Vector2(.01, .01)), g.party.host, bad])

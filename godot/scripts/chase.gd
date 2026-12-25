@@ -30,7 +30,7 @@ func tick(dt: float, ball: Ball, from: Vector3, left: float, aim: Vector2, putt:
 
 func _floor(x: float, z: float) -> float:
 	var g := maxf(Course.ground(x, z), Course.WATER)
-	if Course.d_house(x, z) < 1: g = maxf(g, Course.ground(Course.HOUSE[0], Course.HOUSE[1]) + Course.HOUSE[5] + 3)
+	if Course.d_house(x, z) < 1: g = maxf(g, Course.ground(Course.house[0], Course.house[1]) + Course.house[5] + 3)
 	return g
 
 ## Moves a spot out of trees, buildings and banks, to where the ball can be seen from it.

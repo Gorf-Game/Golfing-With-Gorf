@@ -14,7 +14,13 @@ func _ready() -> void:
 	if OS.get_cmdline_user_args(): g.quality = 0; g._options(); g.world.visible = false
 	for i in 5: await get_tree().process_frame
 	g.scores.clear(); g.hole = 0; g.new_hole(); g.hud.offer(0); await get_tree().process_frame; var b: Button = g.hud._start_b.go; var k := get_window().content_scale_factor
-	var at := (b.global_position + b.size / 2) * k
+	var at: Vector2
+	for i in [1, 0]: # the buttons for the courses
+		var o: Button = g.hud.courses[i]; at = (o.global_position + o.size / 2) * k; await click(at, true); await click(at, false)
+		for w in 200: if g._moving: await get_tree().process_frame
+		check("button for " + Courses.ALL[i].name, Course.id == i and g.phase == "menu")
+	g.scores.clear(); g.hole = 0; g.new_hole(); g.hud.offer(0); await get_tree().process_frame
+	at = (b.global_position + b.size / 2) * k
 	print(get_window().size, " ", k, " button at ", at, " under it: ", get_viewport().gui_get_hovered_control())
 	await click(at, true); await click(at, false); check("tee off button", g.phase == "aim")
 	var mid := Vector2(get_window().size) / 2
@@ -33,7 +39,7 @@ func _ready() -> void:
 	await key(KEY_RIGHT); await key(KEY_RIGHT, false); check("arrow keys move it", is_equal_approx(Sfx.level.Shots * 100, s.value))
 	await get_tree().create_timer(.4).timeout
 	var c := ConfigFile.new(); c.load("user://settings.cfg"); check("levels are saved", is_equal_approx(c.get_value("sound", "Shots"), Sfx.level.Shots) and Sfx.level.Shots < .5)
-	Sfx.set_level("Shots", 1); g._load(); check("and come back", s.value < 50)
+	Sfx.set_level("Shots", 1); g._load(); g._options(); check("and come back", s.value < 50)
 	await key(KEY_ESCAPE); check("Esc leaves the sound screen, not the menu", not g.hud.mixer.visible and g.paused); await key(KEY_ESCAPE, false); await key(KEY_ESCAPE); check("then the menu", not g.paused); await key(KEY_ESCAPE, false)
 	Sfx.set_level("Shots", 1); g._save()
 	await key(KEY_M); check("M mutes", Sfx.muted); await key(KEY_M, false); await key(KEY_M); check("M unmutes", not Sfx.muted); await key(KEY_M, false)
