@@ -61,7 +61,7 @@ func start(who: String, game: String, hosting: bool) -> void:
 		for i in 4: code += "ABCDEFGHJKLMNPRSTUVWXYZ"[Crypto.new().generate_random_bytes(1)[0] % 23]
 	net = Net.new()
 	add_child(net)
-	net.mine = {"n": name_}
+	net.mine = {"n": name_, "l": main.outfit.pack()}
 	net.failed.connect(func(why: String) -> void: _leave(SAY.get(why, why)))
 	net.changed.connect(_sync)
 	net.joined.connect(func() -> void:
@@ -264,6 +264,7 @@ func _process(dt: float) -> void:
 			o = Other.new(g.pl.find(id), named(id))
 			players[id] = o
 			add_child(o)
+		o.dress(net.known[id].pres.get("l"))
 		var raw: Dictionary = net.known[id].pres.p
 		if not is_same(o.raw, raw):
 			o.raw = raw

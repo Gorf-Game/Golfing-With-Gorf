@@ -1,6 +1,6 @@
 class_name Golfer extends Node3D
 ## Your sleeves, hands and club as you see them, and an invisible body that throws your shadow.
-var arms: Array[MeshInstance3D] = []
+var arms: Array[Node3D] = []
 var hands: Array[Node3D] = []
 var heads: Array[Node3D] = []
 var shaft: MeshInstance3D
@@ -22,13 +22,10 @@ static func tube(top: float, bottom: float, h := 1.0) -> CylinderMesh:
 	return c
 
 func _ready() -> void:
-	var cloth := World.plain(Color("39464a"))
-	for i in 2:
-		arms.append(_mesh(tube(.031, .05), cloth))
-	for n: String in ["hand_a", "hand_b"]:
-		var h: Node3D = load("res://assets/meshes/%s.scn" % n).instantiate()
-		add_child(h)
-		hands.append(h)
+	for list: Array[Node3D] in [arms, hands]:
+		for i in 2:
+			list.append(Node3D.new())
+			add_child(list[i])
 	for i in Ball.CLUBS.size():
 		var h: Node3D = load("res://assets/meshes/club_%d.scn" % i).instantiate()
 		add_child(h)
@@ -47,6 +44,24 @@ func _ready() -> void:
 		var g := _mesh(c, null)
 		g.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_SHADOWS_ONLY
 		ghosts.append(g)
+
+## Puts on the sleeves and gloves of a look. Your own arms are not in the lakes, so they are on a layer of their own.
+func wear(l: Look) -> void:
+	for n: Node3D in arms + hands:
+		for c in n.get_children():
+			n.remove_child(c)
+			c.queue_free()
+	for i in 2:
+		Figure.make_arm(arms[i], l)
+		if l.gloved(i): Figure.make_cuff(arms[i], l)
+		Figure.make_hand(hands[i], "grip", l, i == 0)
+	for n: Node3D in arms + hands:
+		for m: VisualInstance3D in n.find_children("*", "VisualInstance3D", true, false): m.layers = 2
+
+## Runs an arm from the wrist of a hand towards the shoulder.
+func _reach(i: int, shoulder: Vector3, back: Vector3) -> void:
+	var w := hands[i].position + hands[i].basis * (Figure.WRIST * Vector3(-1 if i == 0 else 1, 1, 1))
+	arms[i].transform = Transform3D(Figure._along(w - shoulder, back), w)
 
 static func along(d: Vector3) -> Basis:
 	return Basis(Quaternion(Vector3.UP, d.normalized())) if d.normalized().dot(Vector3.UP) > -.99999 else Basis(Vector3.RIGHT, PI)
@@ -78,8 +93,15 @@ func sit(b: Buggy, steering: bool) -> void:
 		var e := -1.0 if i == 0 else 1.0
 		hands[i].visible = steering
 		arms[i].visible = steering
-		hands[i].global_transform = b.wheel.global_transform.orthonormalized() * Transform3D(Basis.IDENTITY, Vector3(e * .165, .02, .012))
-		between(arms[i], b.transform * Vector3(-.27 + e * .27, 1.0, .62), hands[i].global_position)
+		var w := b.wheel.global_transform.orthonormalized()
+		hands[i].global_transform = w * Transform3D(Basis(Vector3.LEFT, Vector3.DOWN, Vector3.BACK), Vector3(e * .165, .02, .012))
+		_reach(i, b.transform * Vector3(-.27 + e * .27, 1.0, .62), Vector3.DOWN)
+
+## How a hand sits on the club: the club points along dir, and swings in the plane of r0 and back. The forearms turn as the club goes round.
+static func on_club(dir: Vector3, r0: Vector3, back: Vector3, a: float, putt: bool) -> Basis:
+	var n := back.cross(r0).normalized() # out of the plane, up and away from you
+	var b := Basis((-dir).cross(n), -dir, n)
+	return Basis(-dir, Golfer.open(a, putt) * .8) * b
 
 ## How far the face has turned open (or shut, after the ball) with the club this far round.
 static func open(a: float, putt: bool) -> float:
@@ -113,17 +135,15 @@ func pose(club: int, sw: Swing, org: Vector3, eye: Vector3, F: Vector3, R: Vecto
 	between(shaft, tip, hp - dir * .12)
 	var turned := along(-dir)
 	grip.transform = Transform3D(turned, hp + dir * .015)
-	hands[0].transform = Transform3D(along(dir), hp - dir * .04)
-	hands[1].transform = Transform3D(along(dir), hp + dir * .045)
+	var turn := on_club(dir, r0, back, sw.a, putt)
+	hands[0].transform = Transform3D(turn, hp - dir * .038)
+	hands[1].transform = Transform3D(turn, hp + dir * .046)
 	var tr := clampf(hg, -2.2, 2.6) * .2
 	var drop := Vector3(0, .03, 0)
 	var sl := c + F * .17 * cos(tr) + R * (-.12 + .17 * sin(tr)) - drop
 	var sr := c - F * .17 * cos(tr) + R * (-.12 - .17 * sin(tr)) - drop
-	# sleeves run on past the shoulder so no cut end shows
-	var ha := hp - dir * .05
-	var hb := hp + dir * .045
-	between(arms[0], hp + (sl - hp) * 1.9, ha)
-	between(arms[1], hp + (sr - hp) * 1.9, hb)
+	_reach(0, sl, Vector3.DOWN)
+	_reach(1, sr, Vector3.DOWN)
 	# head: x away from you, y up the shaft, flat on the ground at rest
 	var up := -dir
 	var x := (R - up * R.dot(up)).normalized()
@@ -132,7 +152,5 @@ func pose(club: int, sw: Swing, org: Vector3, eye: Vector3, F: Vector3, R: Vecto
 	# the forearms turn as the club goes back, so the toe points up at waist height, square at the ball, and turns over after it
 	var roll := Golfer.open(sw.a, putt)
 	held = Basis(up, roll) * held
-	hands[0].basis = Basis(up, roll * .8) * hands[0].basis
-	hands[1].basis = Basis(up, roll * .8) * hands[1].basis
 	heads[club].transform = Transform3D(held.slerp(flat, clampf(1 - absf(sw.a) * 7, 0, 1)), tip)
 	_body(Vector3(eye.x - R.x * .12, org.y, eye.z - R.z * .12), R * .12)

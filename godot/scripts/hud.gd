@@ -36,6 +36,7 @@ var arrow_angle := 0.0
 var mark := Vector2(-1, -1)
 var feedback: Feedback
 var spin: SpinPick
+var wardrobe: Wardrobe ## the character screen
 var meter: Meter ## frames a second
 var spot: Spot ## where you would land, from above
 var _dot: Control
@@ -176,6 +177,7 @@ func _ready() -> void:
 	fade = _full(ColorRect.new(), self)
 	fade.color = Color("dcd8cc"); fade.modulate.a = 0; fade.mouse_filter = Control.MOUSE_FILTER_IGNORE
 	_start(); _menu(); _chart(); _mixer()
+	wardrobe = Wardrobe.new(self); _full(wardrobe, self)
 	meter = Meter.new(); add_child(meter)
 	_let_through(play)
 	_let_through(chart)
@@ -207,6 +209,7 @@ func _start() -> void:
 	Update.changed.connect(_news); _news()
 
 	var sound := _button("Sound", true); sound.pressed.connect(func() -> void: pressed.emit("sound")); row.add_child(sound); _start_b.sound = sound
+	var you := _button("Your golfer", true); you.pressed.connect(func() -> void: pressed.emit("look")); row.add_child(you); row.move_child(you, 2); _start_b.look = you
 
 	_solo_row = row
 	_play_together(v)
@@ -334,7 +337,7 @@ func _menu() -> void:
 	var v: VBoxContainer = p[1]
 	v.add_theme_constant_override("separation", 2)
 	v.add_child(_label(36, 600, PALE)); _paused = v.get_child(0)
-	for q: Array in [["resume", "Resume"], ["restart", "Restart hole"], ["fresh", "Start a new round"], ["pace", ""], ["sens", ""], ["chase", ""], ["quality", ""], ["fps", ""], ["full", "Full screen (F11)"], ["sound", "Sound settings"], ["update", "Restart to update"], ["title", "Quit to main menu"], ["quit", "Quit to desktop"]]:
+	for q: Array in [["resume", "Resume"], ["restart", "Restart hole"], ["fresh", "Start a new round"], ["pace", ""], ["sens", ""], ["chase", ""], ["quality", ""], ["fps", ""], ["full", "Full screen (F11)"], ["look", "Your golfer"], ["sound", "Sound settings"], ["update", "Restart to update"], ["title", "Quit to main menu"], ["quit", "Quit to desktop"]]:
 		var b := _button(q[1]); b.alignment = HORIZONTAL_ALIGNMENT_LEFT
 		for s: String in ["normal", "hover", "pressed", "focus"]: b.get_theme_stylebox(s).content_margin_top = 8; b.get_theme_stylebox(s).content_margin_bottom = 8
 		b.pressed.connect(func() -> void: pressed.emit(q[0]))
@@ -399,6 +402,10 @@ func show_sound() -> void:
 		_percent[k].text = "%d%%" % roundi(Sfx.level[k] * 100)
 	_mute.text = "Turn sound on" if Sfx.muted else "Turn sound off"
 
+func back_from_wardrobe() -> void:
+	if menu.visible: _menu_b.look.grab_focus()
+	elif start.visible: _start_b.look.grab_focus()
+
 func open_mixer(on: bool) -> void:
 	mixer.visible = on
 	if on: sliders.Master.grab_focus()
@@ -462,5 +469,5 @@ func _process(dt: float) -> void:
 	feedback.position = play.size - Feedback.SIZE - Vector2(22, 22 if play.size.x > 1300 else 100)
 	spin.position = Vector2(22, play.size.y - SpinPick.SIZE.y - (22 if play.size.x > 1300 else 100))
 	spot.position = Vector2(play.size.x - Spot.SIZE.x - 22, 62 + 190 + 10)
-	meter.position.x = 22 if menu.visible or mixer.visible else (play.size.x - meter.size.x) / 2
+	meter.position.x = 22 if menu.visible or mixer.visible or wardrobe.visible else (play.size.x - meter.size.x) / 2
 	_dot.queue_redraw()

@@ -1,0 +1,236 @@
+class_name Figure extends Node3D
+## A golfer's body, dressed in a Look. The parts are made by tools/figure.py; they hang on simple bones, which put() lays out from where the hips, hands and feet should be.
+enum {TRUNK, HEAD, UPPER_L, FORE_L, UPPER_R, FORE_R, THIGH_L, SHIN_L, FOOT_L, THIGH_R, SHIN_R, FOOT_R}
+const HIP_Y := .941
+const HEAD_Y := 1.663
+const ARM := Vector3(.4226, -.9063, 0)
+const UPPER := .29
+const FORE := .215 ## elbow to wrist
+const LEG := .418
+const WRIST := Vector3(-.012, .070, .044) ## in a right hand that grips
+var look := Look.new()
+var head := Node3D.new()
+var hands: Array[Node3D] = [Node3D.new(), Node3D.new()] ## left, right
+var _cuffs: Array[Node3D] = [Node3D.new(), Node3D.new()]
+var _bones := Skeleton3D.new()
+var _skin: Skin
+var _worn: Array[Node] = []
+static var _meshes := {}
+
+static func part(name: String) -> Mesh:
+	if not _meshes.has(name): _meshes[name] = load("res://assets/figure/%s.res" % name)
+	return _meshes[name]
+
+static func skin(l: Look, stubble := false, nails := false) -> ShaderMaterial:
+	return World.shader_mat("skin", {tone = l.shade("skin"), beard = l.shade("hair_c"), stubble = 1.0 if stubble else 0.0, nails = 1.0 if nails else 0.0})
+
+static func cloth(main: Color, green := Color.WHITE, red := Color.WHITE, blue := Color.WHITE, knit := 0.0) -> ShaderMaterial:
+	return World.shader_mat("cloth", {"main": main, "green": green, "red": red, "blue": blue, "knit": knit})
+
+static func top_cloth(l: Look) -> ShaderMaterial:
+	var m := cloth(l.shade("top_c"), l.shade("top_2"), Color.WHITE, Color.WHITE, 1.0 if l.mesh("top") in ["jumper", "vest"] else 0.0)
+	m.set_shader_parameter("pattern", l.v.top_p)
+	return m
+
+## Puts a hand, bare or gloved, on a node. Both are modelled as right hands: the left is a reflection.
+static func make_hand(to: Node3D, pose: String, l: Look, left: bool) -> void:
+	var glove := l.gloved(0 if left else 1)
+	var flip := Vector3(-1 if left else 1, 1, 1)
+	var h := MeshInstance3D.new()
+	h.mesh = part("hand_" + pose)
+	h.material_override = cloth(l.shade("glove_c"), Color.WHITE, l.shade("glove_c"), l.shade("glove_c"), 2.0) if glove else skin(l, false, true)
+	h.scale = flip
+	to.add_child(h)
+	if not glove: return
+	if pose == "grip": return # there the cuff goes with the forearm
+	var c := MeshInstance3D.new()
+	c.mesh = part("cuff_" + pose)
+	c.material_override = _cuff_cloth(l)
+	c.scale = flip
+	to.add_child(c)
+
+static func _cuff_cloth(l: Look) -> ShaderMaterial:
+	var c := l.shade("glove_c")
+	return cloth(c.darkened(.25) if c.get_luminance() > .25 else c.lightened(.2), Color.WHITE, Color.WHITE, Color.WHITE, 2.0)
+
+## The end of a glove, on the forearm: the wrist is at nought.
+static func make_cuff(to: Node3D, l: Look) -> void:
+	_add_tube(to, [Vector2(.001, -.0275), Vector2(.015, -.0255), Vector2(.0242, -.016), Vector2(.0272, .0), Vector2(.0285, .016)], cloth(l.shade("glove_c"), Color.WHITE, Color.WHITE, Color.WHITE, 2.0))
+	_add_tube(to, [Vector2(.0275, .010), Vector2(.0310, .012), Vector2(.0318, .032), Vector2(.0285, .035)], _cuff_cloth(l))
+
+## An arm as you see your own: from the wrist, at nought, up past the shoulder. The profile is half the width at each length.
+static func make_arm(to: Node3D, l: Look) -> void:
+	_add_tube(to, [Vector2(.001, -.0235), Vector2(.013, -.0215), Vector2(.0205, -.013), Vector2(.0235, .0), Vector2(.0255, .04), Vector2(.034, .12), Vector2(.040, .18), Vector2(.0385, .24), Vector2(.043, .33), Vector2(.050, .46), Vector2(.052, 1.2)], skin(l))
+	var m := top_cloth(l)
+	if l.long():
+		_add_tube(to, [Vector2(.026, .008), Vector2(.0325, .010), Vector2(.0335, .034), Vector2(.0335, .038), Vector2(.041, .046), Vector2(.049, .16), Vector2(.053, .25), Vector2(.060, .42), Vector2(.064, 1.2)], m)
+	else:
+		_add_tube(to, [Vector2(.048, .325), Vector2(.061, .327), Vector2(.062, .346), Vector2(.0615, .350), Vector2(.064, .44), Vector2(.066, 1.2)], cloth(l.shade("top_2"), Color.WHITE) if l.mesh("top") == "vest" else m)
+
+static func _add_tube(to: Node3D, line: Array, mat: Material) -> void:
+	var st := SurfaceTool.new()
+	st.begin(Mesh.PRIMITIVE_TRIANGLES)
+	const N := 28
+	for p: Vector2 in line:
+		for i in N + 1:
+			var a := i * TAU / N
+			var r := p.x * (1 + .025 * sin(p.y * 47 + a * 2) * sin(a * 3 + p.y * 20)) # not quite round
+			st.set_smooth_group(0)
+			st.set_uv(Vector2(sin(a) * p.x, p.y)) # the same threads as on the body
+			st.set_uv2(Vector2(cos(a) * p.x, 0))
+			st.set_color(Color.BLACK)
+			st.add_vertex(Vector3(sin(a) * r * 1.06, p.y, cos(a) * r * .94))
+	for k in line.size() - 1:
+		for i in N:
+			var a := k * (N + 1) + i
+			for j: int in [a, a + N + 1, a + 1, a + 1, a + N + 1, a + N + 2]: st.add_index(j)
+	st.generate_normals()
+	var o := MeshInstance3D.new()
+	o.mesh = st.commit()
+	o.material_override = mat
+	to.add_child(o)
+
+func _init() -> void:
+	add_child(_bones)
+	add_child(head)
+	for h in hands + _cuffs: add_child(h)
+	for i in 12:
+		_bones.add_bone(["trunk", "head", "upper_l", "fore_l", "upper_r", "fore_r", "thigh_l", "shin_l", "foot_l", "thigh_r", "shin_r", "foot_r"][i])
+		_bones.set_bone_rest(i, _rest(i))
+	_bones.reset_bone_poses()
+	_skin = _bones.create_skin_from_rest_transforms()
+
+static func _rest(i: int) -> Transform3D:
+	if i == TRUNK: return Transform3D(Basis.IDENTITY, Vector3(0, HIP_Y, 0))
+	if i == HEAD: return Transform3D(Basis.IDENTITY, Vector3(0, HEAD_Y, 0))
+	var right := i in [UPPER_R, FORE_R, THIGH_R, SHIN_R, FOOT_R]
+	var m := Vector3(1 if right else -1, 1, 1)
+	if i in [UPPER_L, UPPER_R]: return Transform3D(_along(ARM * m, Vector3.BACK), Vector3(.185, HIP_Y + .485, 0) * m)
+	if i in [FORE_L, FORE_R]: return Transform3D(_along(ARM * m, Vector3.BACK), (Vector3(.185, HIP_Y + .485, 0) + ARM * UPPER) * m)
+	var at := [Vector3(.088, .911, 0), Vector3(.094, .493, 0), Vector3(.100, .075, 0)]
+	if i in [THIGH_L, THIGH_R]: return Transform3D(_along((at[1] - at[0]) * m, Vector3.BACK), at[0] * m)
+	if i in [SHIN_L, SHIN_R]: return Transform3D(_along((at[2] - at[1]) * m, Vector3.BACK), at[1] * m)
+	return Transform3D(Basis.IDENTITY, at[2] * m)
+
+## A bone that points along d, with its back towards a given side.
+static func _along(d: Vector3, back: Vector3) -> Basis:
+	var y := -d.normalized()
+	var x := y.cross(back).normalized()
+	return Basis(x, y, x.cross(y))
+
+func _add(name: String, mat: Material, to: Node3D = _bones) -> MeshInstance3D:
+	var o := MeshInstance3D.new()
+	o.mesh = part(name)
+	o.material_override = mat
+	to.add_child(o)
+	if to == _bones:
+		o.skin = _skin
+		o.skeleton = NodePath("..")
+	_worn.append(o)
+	return o
+
+func wear(l: Look) -> void:
+	look = l
+	for o in _worn: o.queue_free()
+	_worn.clear()
+	for h in hands + _cuffs:
+		for c in h.get_children(): c.queue_free()
+	_add("face_%d" % l.v.face, skin(l, l.v.beard == 1))
+	if not l.long(): _add("arms", skin(l))
+	var hair := World.shader_mat("hair", {tint = l.shade("hair_c"), pressed = 1.0 if l.v.hat else 0.0})
+	_add("brows", World.shader_mat("hair", {tint = l.shade("hair_c").lerp(Color("2a1d15"), .35)}), head)
+	if l.v.hair: _add("hair_" + l.mesh("hair"), hair, head)
+	if l.mesh("beard"): _add("beard_" + l.mesh("beard"), World.shader_mat("hair", {tint = l.shade("hair_c")}), head)
+	for e: float in [-1, 1]:
+		var s := SphereMesh.new()
+		s.radius = .0128; s.height = .0256; s.radial_segments = 24; s.rings = 14
+		var o := MeshInstance3D.new()
+		o.mesh = s
+		o.material_override = World.shader_mat("eye", {iris = l.shade("eyes")})
+		o.position = Vector3(e * .0305, .004, -.0765)
+		head.add_child(o)
+		_worn.append(o)
+	if l.v.glasses:
+		_add("glasses", World.plain(Color("1d1c1b"), .3), head)
+		var g := World.plain(Color(.05, .05, .06, .93) if l.v.glasses == 2 else Color(.9, .95, 1, .10), .04, .3 if l.v.glasses == 2 else 0.0)
+		g.transparency = BaseMaterial3D.TRANSPARENCY_ALPHA
+		_add("lenses", g, head)
+	if l.v.hat:
+		var h := _add("hat_" + l.mesh("hat"), cloth(l.shade("hat_c"), l.shade("hat_2"), Color.WHITE, Color.WHITE, 1.0 if l.mesh("hat") == "beanie" else 0.0), head)
+		if l.v.hat == 2: h.transform = Transform3D(Basis(Vector3.UP, PI) * Basis(Vector3.RIGHT, .10), Vector3(0, -.004, .022))
+	_add("top_" + l.mesh("top"), top_cloth(l))
+	_add("bottom_" + l.mesh("legs"), cloth(l.shade("legs_c"), Color("3a281c"), Color.WHITE, Color("c9c4b4")))
+	if l.mesh("legs") == "shorts": _add("legs", skin(l))
+	if l.mesh("legs") in ["shorts", "plus"]: _add("socks_long" if l.mesh("legs") == "plus" else "socks_short", cloth(l.shade("top_c") if l.mesh("legs") == "plus" else Look.CLOTH[0], Color.WHITE, Color.WHITE, Color.WHITE, 1.0))
+	var pale := l.shade("shoes_c").get_luminance() > .5
+	_add("shoes_" + l.mesh("shoes"), cloth(l.shade("shoes_c"), l.shade("shoes_2"), Color("f0ede4") if l.mesh("shoes") != "golf" else l.shade("shoes_2").lerp(Color("e8e2d4"), .55), l.shade("shoes_2") if l.mesh("shoes") != "golf" else Color("f0ede4") if not pale else Color("d8d2c4"), 2.0))
+	for i in 2:
+		make_hand(hands[i], "grip", l, i == 0)
+		if l.gloved(i): make_cuff(_cuffs[i], l)
+
+func _bone(i: int, basis: Basis, at: Vector3) -> void:
+	_bones.set_bone_pose(i, Transform3D(basis, at))
+
+## Lays two bones from a towards b and returns where the end really gets to.
+func _limb(first: int, a: Vector3, b: Vector3, l1: float, l2: float, pole: Vector3, back: float) -> Vector3:
+	var d := b - a
+	var l := clampf(d.length(), .05, l1 + l2 - .001)
+	d = d.normalized()
+	var c := clampf((l1 * l1 + l * l - l2 * l2) / (2 * l1 * l), -1, 1)
+	var p := (pole - d * pole.dot(d)).normalized()
+	var j := a + d * c * l1 + p * sqrt(1 - c * c) * l1
+	var end := a + d * l
+	_bone(first, _along(j - a, p * back), a)
+	_bone(first + 1, _along(end - j, p * back), j)
+	return end
+
+static func frame(x: Vector3, u: Vector3) -> Basis:
+	var z := x.cross(u).normalized()
+	return Basis(u.cross(z), u, z).orthonormalized()
+
+## A hand whose grip lies along y (the thumb is at the lower end), with the forearm coming from a.
+static func grip(y: Vector3, a: Vector3, at: Vector3) -> Transform3D:
+	var x := y.cross(a)
+	if x.length_squared() < 1e-4: x = y.cross(Vector3.RIGHT)
+	x = x.normalized()
+	return Transform3D(Basis(x, y, x.cross(y)), at)
+
+## hip, lean: the bottom of the trunk and which way it goes. x: to the golfer's right, across the shoulders. gaze: where the golfer looks.
+## feet: the ankles. holds: how each hand grips, see grip().
+func put(hip: Vector3, lean: Vector3, x: Vector3, gaze: Vector3, feet: Array[Vector3], toes: Vector3, holds: Array[Transform3D], knees: Vector3, elbows: Array[Vector3]) -> void:
+	_bone(TRUNK, frame(x, lean), hip)
+	var s := hip + lean * .485
+	var lx := gaze.cross(Vector3.UP).normalized()
+	if lx.length_squared() < .5: lx = x
+	var hb := frame(lx, lx.cross(gaze).normalized())
+	var neck := s + lean * .10
+	head.transform = Transform3D(hb, neck + hb * Vector3(0, .137, 0))
+	_bone(HEAD, hb, head.position)
+	for i in 2:
+		var e := -1.0 if i == 0 else 1.0
+		var foot := _limb(THIGH_L if i == 0 else THIGH_R, hip + x * e * .088 - lean * .03, feet[i], LEG, LEG, knees, -1)
+		var tb := frame(toes.cross(Vector3.UP).normalized(), Vector3.UP)
+		_bone(FOOT_L if i == 0 else FOOT_R, tb * Basis(Vector3.UP, -e * .16), foot)
+		var a := s + x * e * .185
+		var g := holds[i]
+		var w := WRIST * Vector3(e, 1, 1)
+		var end := _limb(UPPER_L if i == 0 else UPPER_R, a, g * w, UPPER, FORE, elbows[i], 1)
+		hands[i].transform = Transform3D(g.basis, end - g.basis * w)
+		_cuffs[i].transform = _bones.get_bone_pose(FORE_L if i == 0 else FORE_R)
+		_cuffs[i].position = end
+
+## Standing at ease, facing -z, with a club in the right hand. Returns how the club is held.
+func ease(t: float, gaze := Vector3.FORWARD) -> Transform3D:
+	var sway := sin(t * 1.1)
+	var breath := sin(t * 1.7) * .003
+	var hip := Vector3(.008 * sway, .932 + breath, 0)
+	var lean := Vector3(-.012 * sway, 1, .012 + breath).normalized()
+	var x := Vector3(1, 0, .02 * sway).normalized()
+	var up := Vector3.UP
+	var club := Vector3(.10, -1, -.16).normalized()
+	var held := hip + Vector3(.300, -.055, -.115)
+	var holds: Array[Transform3D] = [grip(Vector3(0, .84, .54).normalized(), up, hip + Vector3(-.270, -.075, -.060)), grip(-club, Vector3.FORWARD, held)]
+	var feet: Array[Vector3] = [Vector3(-.125, .075, .01), Vector3(.125, .075, -.01)]
+	var elbows: Array[Vector3] = [Vector3(-.45, -.1, 1), Vector3(.55, -.1, 1)]
+	put(hip, lean, x, gaze, feet, Vector3.FORWARD, holds, Vector3.FORWARD, elbows)
+	return Transform3D(grip(-club, Vector3.FORWARD, held).basis, held)

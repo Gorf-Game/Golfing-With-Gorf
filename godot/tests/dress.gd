@@ -1,0 +1,50 @@
+extends Node
+## Clothes and faces: every choice can be worn, odd messages do no harm, and the character screen changes, saves and shows what you picked. godot --headless tests/dress.tscn
+var bad := 0
+func fail(good: bool, what: String) -> void:
+	print("ok   " if good else "FAIL ", what)
+	if not good: bad += 1
+func buttons(n: Node) -> Array:
+	return n.find_children("*", "Button", true, false).filter(func(b: Button) -> bool: return b.has_meta("spot"))
+func _ready() -> void:
+	var f := Figure.new(); add_child(f)
+	var worn := 0
+	for k: String in Look.KEYS:
+		for i in Look.new().many(k):
+			var l := Look.new(); l.v[k] = i; f.wear(l); f.ease(i); worn += 1
+			if f.find_children("*", "MeshInstance3D", true, false).any(func(m: MeshInstance3D) -> bool: return m.mesh == null or m.material_override == null): fail(false, "%s %d has a part missing" % [k, i])
+	fail(worn > 150, "%d choices worn" % worn)
+	for i in 40:
+		var l := Look.new(); l.shuffle(); f.wear(l)
+		if Look.from(JSON.parse_string(JSON.stringify(l.pack()))).v != l.v: fail(false, "a look survives being sent")
+	for raw: Variant in [null, 5, "hat", [], [1, 2], {"a": 1}, range(21).map(func(_i: int) -> float: return NAN), range(21).map(func(_i: int) -> float: return -1e300), range(21).map(func(_i: int) -> Variant: return "x"), range(400)]:
+		var l := Look.from(raw, 9)
+		for k: String in Look.KEYS: if l.v[k] < 0 or l.v[k] >= l.many(k): fail(false, "nonsense gives %s %s" % [k, l.v[k]])
+		f.wear(l)
+	fail(true, "nonsense from outside is harmless")
+	# hands stay on the wrists, however far away something is to be held
+	for i in 200:
+		var h: Array[Transform3D] = []; var e: Array[Vector3] = [Vector3.DOWN, Vector3.DOWN]; var feet: Array[Vector3] = [Vector3(-.1, .07, 0), Vector3(.1, .07, 0)]
+		for s in 2: h.append(Transform3D(Basis(Quaternion.from_euler(Vector3(randf(), randf(), randf()) * 6)), Vector3(randf_range(-1, 1), randf_range(.5, 2), randf_range(-1, 1))))
+		f.put(Vector3(0, .93, 0), Vector3.UP, Vector3.RIGHT, Vector3.FORWARD, feet, Vector3.FORWARD, h, Vector3.FORWARD, e)
+		for s in 2:
+			var w: Vector3 = f.hands[s].transform * (Figure.WRIST * Vector3(-1 if s == 0 else 1, 1, 1))
+			var elbow: Vector3 = f._bones.get_bone_pose(Figure.FORE_L if s == 0 else Figure.FORE_R).origin
+			if absf(w.distance_to(elbow) - Figure.FORE) > .002 or not w.is_finite(): fail(false, "hand %d off its arm by %.3f" % [s, w.distance_to(elbow) - Figure.FORE])
+	fail(true, "hands stay on their arms")
+	var g: Node3D = load("res://main.tscn").instantiate(); add_child(g); g.outfit = Look.new(); g._save()
+	g.hud._start_b.look.pressed.emit(); await get_tree().process_frame
+	var w: Wardrobe = g.hud.wardrobe; fail(w.visible, "the title screen opens it")
+	for t: String in Wardrobe.TABS:
+		w._tabs[t].pressed.emit(); fail(buttons(w).size() > 5, "%s: %d to choose from" % [t, buttons(w).size()])
+	w._tabs.Legs.pressed.emit()
+	for b: Button in buttons(w): if b.get_meta("spot") == ["legs", 2]: b.grab_focus(); b.pressed.emit(); break
+	fail(w.look.v.legs == 2 and g.outfit.v.legs == 0, "shorts are tried on, not worn yet")
+	fail(get_viewport().gui_get_focus_owner().get_meta("spot", []) == ["legs", 2], "the keyboard stays where it was")
+	w._tabs.Gloves.pressed.emit()
+	for b: Button in buttons(w): if b.get_meta("spot") == ["glove", 0]: b.pressed.emit(); break
+	var e := InputEventAction.new(); e.action = "ui_cancel"; e.pressed = true; g._unhandled_input(e)
+	fail(not w.visible and g.outfit.v.legs == 2 and g.hud.start.visible, "Esc keeps them and goes back")
+	var c := ConfigFile.new(); c.load("user://settings.cfg"); fail(Look.from(c.get_value("game", "look")).v == g.outfit.v, "they are remembered")
+	g._menu("go"); g.pause(true); g._menu("look"); fail(w.visible, "the Esc menu opens it too"); w.close(); fail(g.hud.menu.visible and g.paused, "and it comes back to the menu"); g.pause(false)
+	print("problems: ", bad); get_tree().quit()

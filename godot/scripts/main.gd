@@ -75,6 +75,7 @@ var _yaw_was := 0.0
 
 var sens := 1.0
 var quality := 1
+var outfit := Look.new() ## what you wear
 var counting := false ## the frame rate counter is on
 var _lie := "" ## what the ball is resting on
 var _slow := 0.0
@@ -117,6 +118,9 @@ func _ready() -> void:
 	Input.use_accumulated_input = false
 	get_window().size_changed.connect(_scale)
 	_scale()
+	me.wear(outfit)
+	held.wear(outfit)
+	hud.wardrobe.done.connect(dress)
 	hud.pressed.connect(_menu)
 	hud.club_picked.connect(set_club)
 	hud.join_game.connect(func(code: String, host: bool) -> void:
@@ -225,6 +229,7 @@ func _load() -> void:
 	sw.pace = clampi(int(c.get_value("game", "pace", 1)), 0, 2)
 	quality = clampi(int(c.get_value("game", "quality", 1)), 0, 2)
 	chasing = bool(c.get_value("game", "chase", true))
+	outfit = Look.from(c.get_value("game", "look", []))
 	counting = bool(c.get_value("game", "fps", false))
 	Sfx.muted = bool(c.get_value("game", "muted", false))
 	for k: String in Sfx.KINDS: Sfx.set_level(k, float(c.get_value("sound", k, 1.0)))
@@ -245,7 +250,7 @@ func _part_way() -> Array:
 func _save() -> void:
 	var c := ConfigFile.new()
 	c.set_value("game", "mid", _solo_mid if party.on else _part_way())
-	c.set_value("game", "sensitivity", sens); c.set_value("game", "pace", sw.pace); c.set_value("game", "quality", quality); c.set_value("game", "chase", chasing); c.set_value("game", "fps", counting)
+	c.set_value("game", "sensitivity", sens); c.set_value("game", "pace", sw.pace); c.set_value("game", "quality", quality); c.set_value("game", "chase", chasing); c.set_value("game", "fps", counting); c.set_value("game", "look", outfit.pack())
 	c.set_value("game", "muted", Sfx.muted); c.set_value("game", "totals", totals); c.set_value("game", "scores", _solo if party.on else scores); c.set_value("game", "name", hud.nick.text)
 	for k: String in Sfx.KINDS: c.set_value("sound", k, Sfx.level[k])
 	c.save("user://settings.cfg")
@@ -303,6 +308,7 @@ func _menu(what: String) -> void:
 		"fps": counting = not counting
 		"full": _fullscreen()
 		"sound": hud.open_mixer(true)
+		"look": hud.wardrobe.open(outfit)
 		"mute": Sfx.muted = not Sfx.muted
 		"start_game": party.play()
 		"leave_game": party.leave()
@@ -325,6 +331,15 @@ func _menu(what: String) -> void:
 	if what in ["pace", "sens", "quality", "chase", "fps", "mute", "levels"]:
 		_options()
 		_save()
+
+## Puts on what was chosen on the character screen.
+func dress(l: Look) -> void:
+	outfit = l
+	me.wear(l)
+	held.wear(l)
+	if party.net: party.net.mine.l = l.pack()
+	_save()
+	hud.back_from_wardrobe()
 
 ## Asks for a newer build again, if the last time was that many seconds ago. The exe's own updater, which only asks once, does the rest.
 func look_for_update(every: float) -> void:
@@ -362,6 +377,9 @@ func _unhandled_input(e: InputEvent) -> void:
 	if e is InputEventKey and e.pressed and not e.echo and e.keycode == KEY_F3: _menu("fps")
 	if e is InputEventKey and e.pressed and not e.echo and e.keycode == KEY_F11:
 		_fullscreen()
+		return
+	if e.is_action_pressed("ui_cancel") and hud.wardrobe.visible:
+		hud.wardrobe.close()
 		return
 	if e.is_action_pressed("ui_cancel") and hud.mixer.visible:
 		hud.open_mixer(false)

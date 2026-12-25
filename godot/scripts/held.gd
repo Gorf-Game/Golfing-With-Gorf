@@ -9,6 +9,7 @@ var _view: SubViewport
 var _paper: Node3D
 var _finder: Node3D
 var _sway := 0.0
+var _hands: Array[Node3D] = []
 
 func _ready() -> void:
 	_view = SubViewport.new()
@@ -32,7 +33,6 @@ func _ready() -> void:
 	p.material_override = m
 	p.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
 	_paper.add_child(p)
-	for side: float in [-1, 1]: _hand(_paper, "hand_a" if side < 0 else "hand_b", Vector3(side * .19, -.150, .004), Vector3(.25, 0, side * -.35), Vector3(side * .36, -.44, .30))
 	_finder = Node3D.new()
 	add_child(_finder)
 	var body := World.plain(Color("20262a"), .5)
@@ -47,7 +47,6 @@ func _ready() -> void:
 		_tube(.0135, .013, Vector3(0, y, -.0565), glass)
 	_tube(.0165, .022, Vector3(0, .016, .061), rubber) # and the eyepiece
 	_tube(.011, .023, Vector3(0, .016, .0612), glass)
-	_hand(_finder, "hand_b", Vector3(.016, -.034, .012), Vector3(.15, -.2, -.1), Vector3(.17, -.44, .30))
 	_paper.visible = false
 	_finder.visible = false
 
@@ -81,13 +80,30 @@ func _box(s: Vector3, at: Vector3, mat: Material) -> void:
 func _tube(r: float, l: float, at: Vector3, mat: Material) -> void:
 	_add(Golfer.tube(r, r, l), at, mat, _finder).rotation.x = PI / 2
 
-func _hand(to: Node3D, name: String, at: Vector3, turn: Vector3, elbow: Vector3) -> void:
-	var h: Node3D = load("res://assets/meshes/%s.scn" % name).instantiate()
-	to.add_child(h)
+## Your hands, in the sleeves and gloves of a look: a thumb on each side of the card, and the right hand round the rangefinder.
+func wear(l: Look) -> void:
+	for h in _hands: h.queue_free()
+	_hands.clear()
+	_hand(_paper, "pinch", l, true, Vector3(-.200, -.062, .0085), Vector3(.092, -.140, .045))
+	_hand(_paper, "pinch", l, false, Vector3(.200, -.062, .0085), Vector3(.092, -.140, .045))
+	_hand(_finder, "hold", l, false, Vector3(-.012, -.010, .004), Vector3(.078, -.105, .105))
+
+func _hand(to: Node3D, pose: String, l: Look, left: bool, at: Vector3, stub: Vector3) -> void:
+	var h := Node3D.new()
 	h.position = at
-	h.rotation = turn
-	var arm := _add(Golfer.tube(.033, .046), Vector3.ZERO, World.plain(Color("39464a")), to)
-	Golfer.between(arm, elbow, at + (elbow - at).normalized() * .035)
+	if pose == "pinch": h.rotation.y = .11 if left else -.11 # with the curl of the card
+	to.add_child(h)
+	_hands.append(h)
+	Figure.make_hand(h, pose, l, left)
+	var arm := Node3D.new()
+	var wrist := Vector3(.064, -.088, .010) if pose == "pinch" else Vector3(.054, -.052, .062)
+	var flip := Vector3(-1 if left else 1, 1, 1)
+	arm.transform = Transform3D(Figure._along((wrist - stub) * flip, Vector3.DOWN), wrist * flip)
+	h.add_child(arm)
+	Figure.make_arm(arm, l)
+	for m: GeometryInstance3D in h.find_children("*", "GeometryInstance3D", true, false):
+		m.layers = 2
+		m.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
 
 func refresh() -> void:
 	card.queue_redraw()

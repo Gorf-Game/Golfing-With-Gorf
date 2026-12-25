@@ -26,15 +26,15 @@ func _ready() -> void:
 	await snap("title")
 	n = Net.new(); n.me = Net.new_id(); n.up = true; g.party.net = n; g.party.name_ = "George"; g.party.code = "KTRW"
 	for q: String in ["Sam", "Priya", "Lee"]:
-		var id := Net.new_id(); ids.append(id); n.known[id] = {pres = {"n": q}, seq = {}, links = [], seen = 0.0}
+		var id := Net.new_id(); ids.append(id); n.known[id] = {pres = {"n": q, "l": [null, [1.0, 5.0, 0.0, 6.0, 0.0, 0.0, 0.0, 3.0, 11.0, 0.0, 4.0, 11.0, 0.0, 3.0, 2.0, 0.0, 2.0, 0.0, 1.0, 0.0, 3.0], null][ids.size() - 1]}, seq = {}, links = [], seen = 0.0}
 	g.party._put({e = 1, r = 0, st = "lobby", h = 0, w = 7, pl = [n.me]}); g.party._sync(); await snap("lobby")
 	g.party.play(); for i in 60: g.tick(1.0 / 60)
 	var h: Dictionary = g.here(); var bx: float = g.ball.x; var bz: float = g.ball.z
 	var look := func(x: float, z: float, tx: float, tz: float) -> void: g.phase = "roam"; g.P = Vector3(x, Course.ground(x, z) + 1.66, z); g.yaw = atan2(tx - x, -(tz - z)); g.tilt = -.12
-	var list := [friend(0, 1, bx + 1.5, bz, g.aim, 0, .02), friend(1, 2, bx - 3, bz - 1.5, 1.2, 6, 0, bx - 9, bz - 3), friend(2, 3, bx + 5, bz - 5, 2.2, 6, 0, bx + 5, bz - 5)]
+	var list := [friend(0, 1, bx + 1.5, bz, g.aim, 0, .02, bx - 12, bz + 9), friend(1, 2, bx - 3, bz - 1.5, 1.2, 6, 0, bx - 9, bz - 3), friend(2, 3, bx - 4, bz + 5, 2.2, 6, 0, bx - 4, bz + 5)]
 	look.call(bx - 2.2, bz - 7, bx + .8, bz); run(list); await snap("group")
 	for q: Array in [["swing1", 1.5], ["swing2", 3.0], ["swing3", -2.4]]:
-		list[0] = friend(0, 1, bx + 1.5, bz, g.aim, 6, q[1]); look.call(bx + 5.2, bz - 1.2, bx + 1, bz); run(list); await snap(q[0])
+		list[0] = friend(0, 1, bx + 1.5, bz, g.aim, 6, q[1], bx - 12, bz + 9); look.call(bx + 3.6, bz - .9, bx + .8, bz); run(list); await snap(q[0])
 	list[0].o = [4.0, 3.0, 6.0]; list[1].o = [5.0, 3.0, 4.0]; list[2].o = [4.0, 4.0, 5.0]; g.scores.assign([4, 2, 5]); g.hole = 3; for p: Dictionary in list: p.hl = 3.0
 	run(list); g.show_card(true); run(list, 1); await snap("groupcard")
 	get_tree().quit()

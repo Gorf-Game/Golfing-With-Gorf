@@ -21,6 +21,7 @@ var me := ""
 var code := ""
 var mine := {}
 var known := {} ## player: {pres, seq, seen, links}
+var _leaving: Array = [] ## links that get a moment to say goodbye
 var links := {} ## player: Link
 var up := false ## in the game
 var dead := false
@@ -154,6 +155,9 @@ class Link:
 		open = false
 		ch.close()
 		pc.close()
+		# what listens to the connection also keeps it alive, and the game cannot finish closing until every connection is gone
+		for sig: Signal in [pc.session_description_created, pc.ice_candidate_created]:
+			for c: Dictionary in sig.get_connections(): sig.disconnect(c.callable)
 
 ## The WebRTC add-on travels inside the game's own files, and has to be a real file on the disk to be used.
 static func addon() -> bool:
@@ -310,7 +314,7 @@ func _take(from: String, text: String) -> void:
 			_soon()
 		var k: Dictionary = known[id]
 		k.seen = _now
-		for key: String in ["n", "p", "g"]:
+		for key: String in ["n", "p", "g", "l"]:
 			if not m.d.has(key) or k.seq.get(key, -1.0) > m.q: continue
 			k.seq[key] = m.q
 			if key != "p" and k.pres.get(key) != m.d[key]: _soon()
@@ -367,11 +371,15 @@ func quit() -> void:
 	dead = true
 	_shut_door()
 	if _post: _post.close()
-	var old := links.values()
+	_leaving = links.values()
 	links.clear()
-	get_tree().create_timer(.3).timeout.connect(func() -> void:
-		for l: Link in old: l.close())
+	get_tree().create_timer(.3).timeout.connect(_let_go)
+
+func _let_go() -> void:
+	for l: Link in _leaving: l.close()
+	_leaving.clear()
 
 func _exit_tree() -> void:
-	for l: Link in links.values(): l.close()
+	_leaving.append_array(links.values())
 	links.clear()
+	_let_go()

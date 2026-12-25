@@ -10,15 +10,22 @@ var most := 0
 var _plan := {}
 var _hosted := false
 var _stop := false
+var _changed := false
+var seen := {}
 func say(s: String) -> void: print("%5.1f %s: %s" % [t, a[1], s])
 func fail(ok: bool, what: String) -> void:
 	if not ok: bad += 1; say("FAIL " + what)
 func key(code: Key, down := true) -> void:
 	var e := InputEventKey.new(); e.physical_keycode = code; e.keycode = code; e.pressed = down; g._unhandled_input(e)
+## What somebody of that name wears: they all change once, on the second hole.
+func outfit(who: String, changed: bool) -> Look:
+	var l := Look.new()
+	for k: String in Look.KEYS: l.v[k] = hash(who + k + str(changed)) % l.many(k)
+	return l
 func _ready() -> void:
 	Net.server = a[0]; Net.ice = {}; seed(hash(a[1]))
 	g = load("res://main.tscn").instantiate(); add_child(g)
-	g.set_process(false); g.hud.nick.text = a[1]
+	g.set_process(false); g.hud.nick.text = a[1]; g.dress(outfit(a[1], false))
 	g.party.over.connect(func(why: String) -> void: say("out: " + why))
 	if a[2] == "host": g.hud.join_game.emit("", true)
 func _process(dt: float) -> void:
@@ -36,6 +43,12 @@ func step() -> void:
 	if g.phase == "menu" or _stop: return
 	most = maxi(most, g.party.players.size())
 	var h: int = g.hole
+	if h == 1 and not _changed: _changed = true; g.dress(outfit(a[1], true))
+	for o: Other in g.party.players.values():
+		if o._wears is not Array: continue
+		var i := [outfit(o.title, false).v, outfit(o.title, true).v].find(o.body.look.v)
+		if i < 0: fail(false, "%s wears something else" % o.title)
+		else: seen[o.title + str(i)] = true
 	if h >= int(a[4]) or int(a[5]) and h >= int(a[5]): end(); return
 	match g.phase:
 		"roam":
@@ -62,6 +75,11 @@ func step() -> void:
 func end() -> void:
 	_stop = true
 	fail(early == 0, "teed off before the others were done %d times" % early)
+	fail(seen.size() == most * 2, "saw %d outfits on %d others" % [seen.size(), most])
 	say("scores %s, saw %d others, waited %d ticks, card %s, wind %s, host %s, problems %d" % [g.scores, most, waited, g.party.rows().map(func(r: Dictionary) -> String: return r.n + str(r.s)), g.ball.wind.snapped(Vector2(.01, .01)), g.party.host, bad])
 	for i in 60: await get_tree().process_frame # let the last news out
-	g.party.net.quit(); await get_tree().create_timer(.4).timeout; get_tree().quit()
+	# the program must close by itself in every case, or tests/party.sh never ends: from the menu, by the window's button, and in the middle of leaving
+	match a[1]:
+		"Ann": g._menu("quit")
+		"Bob": get_tree().quit()
+		_: g.party.net.quit(); get_tree().quit()

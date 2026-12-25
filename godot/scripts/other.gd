@@ -18,11 +18,8 @@ var _t := 0.0
 var _walk := 0.0
 var _speed := 0.0
 var _was := Vector2.INF
-var _trunk: Node3D
-var _head: Node3D
-var _limbs := {} ## each a pair, left then right: [bone, joint]
-var _hands: Array[MeshInstance3D] = []
-var _feet: Array[MeshInstance3D] = []
+var body := Figure.new()
+var _wears: Variant = 0 ## the look they last sent, as it came
 var _shaft: MeshInstance3D
 var _grip: MeshInstance3D
 var _clubs: Array[Node3D] = []
@@ -36,76 +33,16 @@ func _init(place: int, called: String) -> void:
 	slot = place
 	title = called
 
-func _part(m: Mesh, mat: Material, to: Node3D = self, at := Vector3.ZERO, size := Vector3.ONE) -> MeshInstance3D:
+func _part(m: Mesh, mat: Material) -> MeshInstance3D:
 	var o := MeshInstance3D.new()
 	o.mesh = m
 	o.material_override = mat
-	o.position = at
-	o.scale = size
-	to.add_child(o)
+	add_child(o)
 	return o
 
-static func _ball(r: float) -> SphereMesh:
-	var s := SphereMesh.new()
-	s.radius = r; s.height = r * 2; s.radial_segments = 20; s.rings = 12
-	return s
-
-## Turns an outline (distance from the middle, height) round the upright axis.
-static func _turned(line: PackedVector2Array, deep := 1.0) -> ArrayMesh:
-	var st := SurfaceTool.new()
-	st.begin(Mesh.PRIMITIVE_TRIANGLES)
-	const N := 28
-	for p in line:
-		for i in N + 1:
-			var a := i * TAU / N
-			st.set_smooth_group(0)
-			st.add_vertex(Vector3(sin(a) * p.x, p.y, cos(a) * p.x * deep))
-	for k in line.size() - 1:
-		for i in N:
-			var a := k * (N + 1) + i
-			for j: int in [a, a + 1, a + N + 1, a + 1, a + N + 2, a + N + 1]: st.add_index(j)
-	st.generate_normals()
-	return st.commit()
-
-static func _dome(r: float, down: float) -> ArrayMesh:
-	var line: PackedVector2Array = []
-	for i in 13: line.append(Vector2(sin(down * (12 - i) / 12), cos(down * (12 - i) / 12)) * r)
-	return _turned(line)
-
 func _ready() -> void:
-	var shirt := World.plain(COL[slot], .88)
-	var skin := World.plain([Color("c99c7e"), Color("8d6248"), Color("dab195"), Color("a97a5c")][slot], .72)
-	var trousers := World.plain([Color("3a4047"), Color("57503f"), Color("3f4238"), Color("4a4e58")][slot], .92)
-	var shoe := World.plain(Color("e6e2d8"), .6)
-	var cloth := World.plain([Color("f0ebdf"), Color("e8e2d4"), Color("39464a"), Color("4d5a45")][slot], .85)
-	var hair := World.plain([Color("4b3626"), Color("231b16"), Color("7a5a3a"), Color("2c241f")][slot])
-	for m: StandardMaterial3D in [shirt, trousers, cloth, hair]: m.cull_mode = BaseMaterial3D.CULL_DISABLED
-	_trunk = Node3D.new()
-	add_child(_trunk)
-	_part(_turned([Vector2(0, -.13), Vector2(.10, -.12), Vector2(.158, -.03), Vector2(.160, .06), Vector2(.150, .10)], .64), trousers, _trunk)
-	_part(_turned([Vector2(.152, .07), Vector2(.162, .10), Vector2(.150, .20), Vector2(.166, .31), Vector2(.182, .41), Vector2(.176, .48), Vector2(.128, .545), Vector2(.06, .575), Vector2(.052, .60)], .64), shirt, _trunk)
-	var belt := TorusMesh.new()
-	belt.inner_radius = .143; belt.outer_radius = .166
-	_part(belt, hair, _trunk, Vector3(0, .075, 0), Vector3(1, 1, .66))
-	_head = Node3D.new()
-	add_child(_head)
-	_part(Golfer.tube(.045, .052, .12), skin, _head, Vector3(0, -.10, 0))
-	_part(_ball(.1), skin, _head, Vector3.ZERO, Vector3(.80, 1.14, .96))
-	_part(_ball(.062), skin, _head, Vector3(0, -.066, -.030), Vector3(.95, .85, 1))
-	_part(_ball(.014), skin, _head, Vector3(0, -.012, -.100))
-	for e: float in [-1, 1]:
-		_part(_ball(.018), skin, _head, Vector3(e * .081, -.008, .008), Vector3(.5, 1.2, .8))
-		_part(_ball(.0075), World.plain(Color("1d1a18"), .3), _head, Vector3(e * .031, .012, -.090))
-	var h := _part(_dome(.103, 1.9), hair, _head, Vector3(0, 0, .006))
-	h.basis = Basis(Vector3.RIGHT, .55) * Basis.from_scale(Vector3(.84, 1.08, .98))
-	_part(_dome(.109, 1.45), cloth, _head, Vector3(0, .030, 0), Vector3(.84, .98, 1))
-	_part(Golfer.tube(.072, .072, .007), cloth, _head, Vector3(0, .040, -.082), Vector3(1, 1, .95))
-	for q: Array in [["upper", .053, .045, shirt], ["fore", .040, .029, skin], ["thigh", .084, .060, trousers], ["shin", .060, .043, trousers]]:
-		_limbs[q[0]] = []
-		for i in 2: _limbs[q[0]].append([_part(Golfer.tube(q[2], q[1]), q[3]), _part(_ball(q[1] * 1.01), q[3])])
-	for i in 2:
-		_hands.append(_part(_ball(.043), World.plain(Color("f1efe8"), .8) if i == 0 else skin, self, Vector3.ZERO, Vector3(.8, 1.15, .9)))
-		_feet.append(_part(_ball(1), shoe))
+	add_child(body)
+	dress(null)
 	var steel := World.plain(Color("c9cccb"), .24, 1.0)
 	_shaft = _part(Golfer.tube(.0078, .0047), steel)
 	_grip = _part(Golfer.tube(.0148, .0106, .28), World.plain(Color("1b1d1e"), .92))
@@ -113,7 +50,9 @@ func _ready() -> void:
 		var c: Node3D = load("res://assets/meshes/club_%d.scn" % i).instantiate()
 		add_child(c)
 		_clubs.append(c)
-	ball = _part(_ball(Ball.RADIUS), World.plain(Color.WHITE, .4))
+	var bm := SphereMesh.new()
+	bm.radius = Ball.RADIUS; bm.height = Ball.RADIUS * 2; bm.radial_segments = 20; bm.rings = 12
+	ball = _part(bm, World.plain(Color.WHITE, .4))
 	add_child(buggy)
 	buggy.paint(COL[slot])
 	if not _dot:
@@ -186,8 +125,8 @@ func tick(dt: float, cam: Camera3D, plain_view: bool) -> void:
 	ball.visible = not news.hand and v[BY] > -30
 	_mark.position = at
 	_mark.visible = ball.visible and plain_view and at.distance_to(cam.position) > 9
-	var far := _head.position.distance_to(cam.position)
-	_tag.position = _head.position + Vector3(0, .30 + far * .012, 0)
+	var far := body.head.position.distance_to(cam.position)
+	_tag.position = body.head.position + Vector3(0, .30 + far * .012, 0)
 	_tag.visible = plain_view and far < 400
 
 func _drive(dt: float) -> void:
@@ -199,25 +138,11 @@ func _drive(dt: float) -> void:
 	b.pose(dt, false)
 	b.position.y = maxf(b.position.y, v[CY])
 
-static func _frame(x: Vector3, u: Vector3) -> Basis:
-	var z := x.cross(u).normalized()
-	return Basis(u.cross(z), u, z).orthonormalized()
-
-static func _rod(q: Array, a: Vector3, b: Vector3) -> void:
-	Golfer.between(q[0], a, b)
-	q[1].position = a
-
-## A limb of two bones: finds the knee or elbow, and returns where the end really gets to.
-static func _limb(upper: Array, lower: Array, a: Vector3, b: Vector3, l1: float, l2: float, pole: Vector3) -> Vector3:
-	var d := b - a
-	var l := clampf(d.length(), .05, l1 + l2 - .002)
-	d = d.normalized()
-	var c := clampf((l1 * l1 + l * l - l2 * l2) / (2 * l1 * l), -1, 1)
-	var p := (pole - d * pole.dot(d)).normalized()
-	var j := a + d * c * l1 + p * sqrt(1 - c * c) * l1
-	_rod(upper, a, j)
-	_rod(lower, j, a + d * l)
-	return a + d * l
+## Puts on the clothes they say they wear.
+func dress(raw_look: Variant) -> void:
+	if typeof(raw_look) == typeof(_wears) and raw_look == _wears: return
+	_wears = raw_look
+	body.wear(Look.from(raw_look, slot))
 
 func _pose(dt: float) -> void:
 	var how: int = news.h
@@ -238,7 +163,8 @@ func _pose(dt: float) -> void:
 	var x: Vector3
 	var f: Vector3
 	var feet: Array[Vector3] = []
-	var hands: Array[Vector3] = []
+	var hands: Array[Transform3D] = []
+	var f_flat := Vector3.FORWARD # the way the toes point
 	var gaze := Vector3(sin(yaw) * cos(tilt), sin(tilt), -cos(yaw) * cos(tilt))
 	var held := Vector3.INF
 	var tip := Vector3.ZERO
@@ -250,7 +176,8 @@ func _pose(dt: float) -> void:
 		f = lean.cross(x)
 		feet = [m * Vector3(-.38, .47, -.36), m * Vector3(-.16, .47, -.36)]
 		var w := m * _within(buggy.wheel)
-		hands = [w * Vector3(-.165, .02, .01), w * Vector3(.165, .02, .01)]
+		var turn := Basis(-w.basis.x, -w.basis.y, w.basis.z).orthonormalized()
+		hands = [Transform3D(turn, w * Vector3(-.165, .02, .01)), Transform3D(turn, w * Vector3(.165, .02, .01))]
 	elif how == 1: # over the ball, with the same club arc the player sees
 		var am: float = v[AIM]
 		var a: float = v[A]
@@ -260,6 +187,7 @@ func _pose(dt: float) -> void:
 		var o := Vector3(v[OX], Course.ground(v[OX], v[OZ]), v[OZ])
 		var rc := 1.0 if Ball.CLUBS[club].h == "wood" else .62 if putt else .82
 		var s := o - R * (rc - .17) + up * (1.33 if putt else 1.37)
+		f_flat = R
 		hip = o - R * (rc + .13) + up * .90 + F * clampf(-a, -1, 2) * .03
 		lean = (s - hip).normalized()
 		var tr := clampf(hand, -3, 3.4) * (.18 if putt else .42)
@@ -280,7 +208,8 @@ func _pose(dt: float) -> void:
 		_right = R
 		held = hn
 		tip = hn + _dir * (length - .50)
-		hands = [hn - _dir * .03, hn + _dir * .05]
+		var turn := Golfer.on_club(_dir, r0, back, a, putt)
+		hands = [Transform3D(turn, hn - _dir * .035), Transform3D(turn, hn + _dir * .045)]
 		gaze = F if a < -1.2 else (o - s).normalized()
 	else:
 		f = Vector3(sin(yaw), 0, -cos(yaw))
@@ -290,9 +219,10 @@ func _pose(dt: float) -> void:
 		_walk += moved * (1.9 if run > .5 else 2.35)
 		var off := clampf(v[LIFT], 0, 6) # in the air: legs tucked, not stepping
 		if off > .05: _walk = .9
-		hip = Vector3(px, g0 + off + .925 - .035 * k - run * .03 + absf(sin(_walk)) * .03 * k, pz)
+		hip = Vector3(px, g0 + off + .938 - .035 * k - run * .03 + absf(sin(_walk)) * .03 * k, pz)
 		lean = (up + f * (.04 * k + .16 * run)).normalized()
 		var s := hip + lean * .47
+		var hang: Array[Vector3] = []
 		for i in 2:
 			var e := -1.0 if i == 0 else 1.0
 			var w := _walk + i * PI
@@ -300,22 +230,15 @@ func _pose(dt: float) -> void:
 			p.y = ground.call(p.x, p.z) + off + .075 + maxf(0, cos(w)) * (.09 + run * .16) * k + minf(off, .22) * (.6 if i == 0 else 1.0)
 			feet.append(p)
 			var sw := -sin(w) * (.24 + run * .1) * k
-			hands.append(s + x * e * .27 + up * (-.50 + run * .2 + absf(sw) * .12) + f * (.07 + sw + run * .1))
-		held = hands[1]
+			hang.append(s + x * e * .27 + up * (-.50 + run * .2 + absf(sw) * .12) + f * (.07 + sw + run * .1))
+		held = hang[1]
 		_dir = (f * .42 - up).normalized()
 		_right = x
+		hands = [Figure.grip((up * .84 + f * (.54 + run * .3)).normalized(), up, hang[0]), Figure.grip(-_dir, up, held)]
 		tip = held + _dir * minf(.92, (held.y - g0 - off - .03) / -_dir.y)
-	_trunk.transform = Transform3D(_frame(x, lean), hip)
-	var s := hip + lean * .485
-	for i in 2:
-		var e := -1.0 if i == 0 else 1.0
-		var foot := _limb(_limbs.thigh[i], _limbs.shin[i], hip + x * e * .088 - lean * .03, feet[i], .44, .44, up if how == 3 else f)
-		_feet[i].transform = Transform3D(_frame(x, up) * Basis.from_scale(Vector3(.046, .042, .135)), foot + f * .055 - up * .030)
-		var pole := -up + x * e * .5 if how == 1 else -up * .5 - f + x * e * .4
-		_hands[i].position = _limb(_limbs.upper[i], _limbs.fore[i], s + x * e * .185, hands[i], .29, .27, pole)
-	var lx := gaze.cross(up).normalized()
-	if lx.length_squared() < .5: lx = x
-	_head.transform = Transform3D(_frame(lx, lx.cross(gaze).normalized()), s + lean * .255)
+	var elbows: Array[Vector3] = []
+	for e: float in [-1, 1]: elbows.append(-up + x * e * .5 if how == 1 else -up * .5 - f + x * e * .4)
+	body.put(hip, lean, x, gaze, feet, x.cross(up) * -1 if how != 1 else f_flat, hands, up if how == 3 else f, elbows)
 	var on := held != Vector3.INF
 	_shaft.visible = on
 	_grip.visible = on
@@ -328,7 +251,7 @@ func _pose(dt: float) -> void:
 	var turned := Basis(out, u, out.cross(u))
 	if how == 1:
 		turned = Basis(u, Golfer.open(v[A], putt)) * turned
-		turned = turned.slerp(_frame(_right, up), clampf(1 - absf(v[A]) * 5, 0, 1))
+		turned = turned.slerp(Figure.frame(_right, up), clampf(1 - absf(v[A]) * 5, 0, 1))
 	_clubs[club].transform = Transform3D(turned.orthonormalized(), tip)
 
 func _within(o: Node3D) -> Transform3D: # where a part of the buggy sits inside it

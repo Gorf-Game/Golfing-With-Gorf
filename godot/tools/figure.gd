@@ -1,0 +1,33 @@
+extends Node
+## Turns what tools/figure.py makes into meshes for the game. godot --headless tools/figure.tscn -- <folder>
+func _ready() -> void:
+	var from := OS.get_cmdline_user_args()[0]
+	DirAccess.make_dir_recursive_absolute("res://assets/figure")
+	for n in DirAccess.get_files_at(from):
+		if n.get_extension() != "json": continue
+		var d: Dictionary = JSON.parse_string(FileAccess.get_file_as_string(from + "/" + n))
+		var v := PackedVector3Array()
+		var nrm := PackedVector3Array()
+		var col := PackedColorArray()
+		var uv := PackedVector2Array() # where each point is while standing still, for patterns and weave
+		var uv2 := PackedVector2Array()
+		var up := Vector3(0, d.get("at", 0.0), 0)
+		for i in range(0, d.v.size(), 3):
+			var p := Vector3(d.v[i], d.v[i + 1], d.v[i + 2]) + up
+			v.append(p)
+			nrm.append(Vector3(d.n[i], d.n[i + 1], d.n[i + 2]).normalized())
+			col.append(Color(d.c[i], d.c[i + 1], d.c[i + 2]))
+			uv.append(Vector2(p.x, p.y))
+			uv2.append(Vector2(p.z, 0))
+		var a := []
+		a.resize(Mesh.ARRAY_MAX)
+		a[Mesh.ARRAY_VERTEX] = v; a[Mesh.ARRAY_NORMAL] = nrm; a[Mesh.ARRAY_COLOR] = col; a[Mesh.ARRAY_TEX_UV] = uv; a[Mesh.ARRAY_TEX_UV2] = uv2
+		a[Mesh.ARRAY_INDEX] = PackedInt32Array(d.t)
+		if d.has("b"):
+			a[Mesh.ARRAY_BONES] = PackedInt32Array(d.b)
+			a[Mesh.ARRAY_WEIGHTS] = PackedFloat32Array(d.w)
+		var m := ArrayMesh.new()
+		m.add_surface_from_arrays(Mesh.PRIMITIVE_TRIANGLES, a, [], {}, 0 if d.has("b") else Mesh.ARRAY_FLAG_COMPRESS_ATTRIBUTES) # bones do not work with the small format
+		ResourceSaver.save(m, "res://assets/figure/%s.res" % n.get_basename(), ResourceSaver.FLAG_COMPRESS)
+	print("made ", DirAccess.get_files_at("res://assets/figure").size())
+	get_tree().quit()

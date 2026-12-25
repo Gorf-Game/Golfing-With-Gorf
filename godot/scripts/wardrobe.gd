@@ -1,0 +1,238 @@
+class_name Wardrobe extends ColorRect
+## The character screen: choices on the left, your golfer on the right. Drag to turn, scroll to come closer.
+signal done(look: Look)
+const TABS := {
+	"Face": ["face", 1.635, .56], "Hair": ["hair", 1.61, .62], "Headwear": ["hat", 1.65, .60], "Top": ["top", 1.22, 1.45], "Legs": ["legs", .62, 1.75], "Gloves": ["glove", .98, 1.05], "Shoes": ["shoes", .16, .85]}
+const ROWS := {
+	"Face": [["face", "Shape"], ["skin", "Skin"], ["eyes", "Eyes"], ["beard", "Beard"], ["glasses", "Glasses"]],
+	"Hair": [["hair", "Style"], ["hair_c", "Colour"]],
+	"Headwear": [["hat", "Style"], ["hat_c", "Colour"], ["hat_2", "Peak"]],
+	"Top": [["top", "Style"], ["top_c", "Colour"], ["top_p", "Pattern"], ["top_2", "Second colour"]],
+	"Legs": [["legs", "Style"], ["legs_c", "Colour"]],
+	"Gloves": [["glove", "Wear"], ["glove_c", "Colour"]],
+	"Shoes": [["shoes", "Style"], ["shoes_c", "Colour"], ["shoes_2", "Second colour"]]}
+var look := Look.new()
+var figure := Figure.new()
+var tab := "Face"
+var turn := .45
+var near := 1.0
+var _hud: Hud
+var _view := SubViewport.new()
+var _cam := Camera3D.new()
+var _pic := TextureRect.new()
+var _tabs := {}
+var _rows: VBoxContainer
+var _t := 0.0
+var _eye := Vector3(0, 1.0, 3.6) ## height looked at, and how far away
+var _shaft: MeshInstance3D
+var _grip: MeshInstance3D
+var _head: Node3D
+
+func _init(hud: Hud) -> void:
+	_hud = hud
+	color = Color("2c352d")
+	visible = false
+
+func _ready() -> void:
+	_view.own_world_3d = true
+	_view.render_target_update_mode = SubViewport.UPDATE_DISABLED
+	_view.msaa_3d = Viewport.MSAA_4X
+	_view.gui_disable_input = true
+	add_child(_view)
+	_pic.texture = _view.get_texture()
+	_pic.expand_mode = TextureRect.EXPAND_IGNORE_SIZE
+	_pic.set_anchors_and_offsets_preset(Control.PRESET_FULL_RECT)
+	_pic.mouse_filter = Control.MOUSE_FILTER_STOP
+	_pic.gui_input.connect(_drag)
+	add_child(_pic)
+	_studio()
+	var side := MarginContainer.new()
+	side.set_anchors_and_offsets_preset(Control.PRESET_LEFT_WIDE)
+	for s: String in ["left", "top", "bottom"]: side.add_theme_constant_override("margin_" + s, 40)
+	side.mouse_filter = Control.MOUSE_FILTER_IGNORE
+	add_child(side)
+	var v := VBoxContainer.new()
+	v.custom_minimum_size.x = 540
+	v.add_theme_constant_override("separation", 14)
+	v.mouse_filter = Control.MOUSE_FILTER_IGNORE
+	side.add_child(v)
+	var head := _hud._label(36, 600, Hud.PALE)
+	head.text = "Your golfer"
+	v.add_child(head)
+	var t := HFlowContainer.new()
+	v.add_child(t)
+	for n: String in TABS:
+		var b := _choice(n, func() -> void: open_tab(n))
+		t.add_child(b)
+		_tabs[n] = b
+	_rows = VBoxContainer.new()
+	_rows.add_theme_constant_override("separation", 6)
+	_rows.size_flags_vertical = Control.SIZE_EXPAND_FILL
+	v.add_child(_rows)
+	var low := HBoxContainer.new()
+	low.add_theme_constant_override("separation", 12)
+	v.add_child(low)
+	var ok := _hud._button("Done", true)
+	ok.pressed.connect(close)
+	low.add_child(ok)
+	var any := _hud._button("Surprise me", true)
+	any.pressed.connect(func() -> void:
+		look.shuffle()
+		_changed())
+	low.add_child(any)
+	var tip := _hud._label(15, 500, Hud.PALE)
+	tip.text = "Drag to turn, scroll to zoom"
+	tip.set_anchors_and_offsets_preset(Control.PRESET_BOTTOM_RIGHT)
+	tip.grow_horizontal = Control.GROW_DIRECTION_BEGIN
+	tip.grow_vertical = Control.GROW_DIRECTION_BEGIN
+	tip.offset_right = -30; tip.offset_bottom = -24
+	add_child(tip)
+
+func _studio() -> void:
+	var env := Environment.new()
+	env.background_mode = Environment.BG_COLOR
+	env.background_color = Color("77836f")
+	env.ambient_light_source = Environment.AMBIENT_SOURCE_COLOR
+	env.ambient_light_color = Color("aebccb")
+	env.ambient_light_energy = .55
+	env.tonemap_mode = Environment.TONE_MAPPER_ACES
+	env.tonemap_white = 6
+	env.ssao_enabled = true
+	env.ssao_radius = .25
+	env.ssao_intensity = 2
+	var we := WorldEnvironment.new()
+	we.environment = env
+	_view.add_child(we)
+	for q: Array in [[Vector3(-1.2, -1.1, -1.0), Color(1, .90, .76), 2.0, true], [Vector3(1.6, -.4, -.5), Color(.72, .84, 1), .55, false], [Vector3(.3, -.7, 1.5), Color(1, .88, .7), 1.3, false]]:
+		var l := DirectionalLight3D.new()
+		l.basis = Basis.looking_at(q[0])
+		l.light_color = q[1]; l.light_energy = q[2]; l.shadow_enabled = q[3]
+		l.directional_shadow_mode = DirectionalLight3D.SHADOW_ORTHOGONAL
+		l.directional_shadow_max_distance = 7
+		l.shadow_bias = .01; l.shadow_normal_bias = .6
+		_view.add_child(l)
+	var floor_mesh := CylinderMesh.new()
+	floor_mesh.top_radius = .85; floor_mesh.bottom_radius = .88; floor_mesh.height = .05; floor_mesh.radial_segments = 64
+	var o := MeshInstance3D.new()
+	o.mesh = floor_mesh
+	var turf := World.plain(Color("5d7d45"), 1)
+	turf.albedo_texture = load("res://assets/textures/turf_mown.png")
+	turf.uv1_scale = Vector3(3, 3, 3)
+	o.material_override = turf
+	o.position.y = -.026
+	_view.add_child(o)
+	_view.add_child(_cam)
+	_cam.fov = 30
+	_view.add_child(figure)
+	_shaft = MeshInstance3D.new(); _shaft.mesh = Golfer.tube(.0078, .0047); _shaft.material_override = World.plain(Color("c9cccb"), .24, .8)
+	_grip = MeshInstance3D.new(); _grip.mesh = Golfer.tube(.0148, .0106, .28); _grip.material_override = World.plain(Color("1b1d1e"), .92)
+	_head = load("res://assets/meshes/club_6.scn").instantiate()
+	for n: Node3D in [_shaft, _grip, _head]: figure.add_child(n)
+
+func _choice(text: String, then: Callable) -> Button:
+	var b := _hud._button(text)
+	b.add_theme_font_size_override("font_size", 16)
+	for s: String in ["normal", "hover", "pressed", "focus"]:
+		var x: StyleBoxFlat = b.get_theme_stylebox(s)
+		x.content_margin_left = 12; x.content_margin_right = 12; x.content_margin_top = 7; x.content_margin_bottom = 7
+	b.pressed.connect(then)
+	return b
+
+## Shows which one of a row is chosen.
+func _mark(b: Button, on: bool) -> void:
+	(b.get_theme_stylebox("normal") as StyleBoxFlat).bg_color = Hud.PALE if on else Color(Hud.PALE, .10)
+	b.add_theme_color_override("font_color", Hud.INK if on else Hud.PALE)
+	b.add_theme_color_override("font_focus_color", Hud.INK if on else Hud.PALE)
+
+func open(l: Look) -> void:
+	look = Look.from(l.pack())
+	visible = true
+	_view.render_target_update_mode = SubViewport.UPDATE_ALWAYS
+	turn = .45
+	near = 1
+	_eye = Vector3(0, .95, 4.4)
+	figure.wear(look)
+	open_tab("Face")
+	_tabs.Face.grab_focus()
+
+func close() -> void:
+	visible = false
+	_view.render_target_update_mode = SubViewport.UPDATE_DISABLED
+	done.emit(look)
+
+func _changed() -> void:
+	figure.wear(look)
+	open_tab(tab)
+
+func open_tab(n: String) -> void:
+	if tab != n: near = 1
+	tab = n
+	for k: String in _tabs: _mark(_tabs[k], k == n)
+	var was := get_viewport().gui_get_focus_owner()
+	var spot: Array = was.get_meta("spot", []) if was else []
+	for c in _rows.get_children():
+		_rows.remove_child(c)
+		c.queue_free()
+	for r: Array in ROWS[n]:
+		var k: String = r[0]
+		if k == "hat_2" and not look.v.hat in [1, 2, 3] or k == "hat_c" and not look.v.hat or k == "glove_c" and not look.v.glove: continue # nothing to colour
+		var l := _hud._label(16, 600, Hud.PALE)
+		l.text = r[1]
+		_rows.add_child(l)
+		var f := HFlowContainer.new()
+		f.add_theme_constant_override("h_separation", 6)
+		f.add_theme_constant_override("v_separation", 6)
+		_rows.add_child(f)
+		for i in look.many(k):
+			var pick := func() -> void:
+				look.v[k] = i
+				_changed()
+			var b: Button
+			if Look.ALL[k][0][i] is Color: b = _swatch(Look.ALL[k][0][i], look.v[k] == i, pick)
+			else:
+				b = _choice(Look.ALL[k][0][i], pick)
+				_mark(b, look.v[k] == i)
+			b.set_meta("spot", [k, i])
+			f.add_child(b)
+			if spot == [k, i]: b.grab_focus()
+
+func _swatch(c: Color, on: bool, then: Callable) -> Button:
+	var b := Button.new()
+	b.custom_minimum_size = Vector2(38, 38)
+	for s: String in ["normal", "hover", "pressed", "focus"]:
+		var x := StyleBoxFlat.new()
+		x.bg_color = c
+		x.draw_center = s != "focus"
+		x.set_corner_radius_all(19)
+		x.set_border_width_all(4 if on else 2 if s != "normal" else 0)
+		x.border_color = Color("e8c069") if on else Hud.PALE
+		b.add_theme_stylebox_override(s, x)
+	b.pressed.connect(then)
+	return b
+
+func _drag(e: InputEvent) -> void:
+	if e is InputEventMouseMotion and e.button_mask & MOUSE_BUTTON_MASK_LEFT: turn += e.relative.x * .01
+	if e is InputEventMouseButton and e.pressed and e.button_index in [MOUSE_BUTTON_WHEEL_UP, MOUSE_BUTTON_WHEEL_DOWN]:
+		near = clampf(near * (.9 if e.button_index == MOUSE_BUTTON_WHEEL_UP else 1.1), .5, 2.4)
+
+func _process(dt: float) -> void:
+	if not visible: return
+	_t += dt
+	var size_now := Vector2i(Vector2(get_window().size))
+	if _view.size != size_now: _view.size = size_now
+	var want: Array = TABS[tab]
+	var far: float = want[2] * near / tan(deg_to_rad(15)) * .5
+	var low := clampf((near - 1) / 1.4, 0, 1)
+	_eye = _eye.lerp(Vector3(0, lerpf(want[1], .95, low), far), 1 - exp(-dt * 7))
+	# the golfer stands in the middle of what the choices leave free
+	var room := size.x if size.x > 0 else 1.0
+	var aside := (570 / room) * tan(deg_to_rad(15)) * _view.size.aspect() * _eye.z
+	_cam.position = Vector3(-aside, _eye.y + _eye.z * .05, _eye.z)
+	_cam.look_at(Vector3(-aside, _eye.y, 0))
+	figure.rotation.y = PI + turn
+	var held := figure.ease(_t, Vector3(sin(_t * .23) * .15, -.02, -1).normalized())
+	var y := held.basis.y
+	var tip := held.origin - y * .86
+	Golfer.between(_shaft, tip, held.origin + y * .12)
+	_grip.transform = Transform3D(Golfer.along(y), held.origin)
+	_head.transform = Transform3D(Figure.frame(Vector3(0, 0, -1), y), tip)
