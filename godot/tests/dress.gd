@@ -39,7 +39,7 @@ func _ready() -> void:
 		f.put(Vector3(0, .93, 0), Vector3.UP, Vector3.RIGHT, Vector3.FORWARD, feet, Vector3.FORWARD, h, Vector3.FORWARD, e)
 		for s in 2:
 			var w: Vector3 = f.hands[s].transform * (Figure.WRIST * Vector3(-1 if s == 0 else 1, 1, 1) * l.hand())
-			var elbow: Vector3 = f._bones.get_bone_pose(Figure.FORE_L if s == 0 else Figure.FORE_R).origin
+			var elbow: Vector3 = f._bones.get_bone_pose(Figure.FORE_L if s == 0 else Figure.FORE_R).origin + f._bones.position
 			if absf(w.distance_to(elbow) - Figure.FORE * l.tall()) > .002 or not w.is_finite(): fail(false, "hand %d off its arm by %.3f" % [s, w.distance_to(elbow) - Figure.FORE * l.tall()])
 	fail(true, "hands stay on their arms")
 	# over the ball every size of golfer has both hands on the club, wherever it is in the swing
@@ -61,6 +61,12 @@ func _ready() -> void:
 	var apart := 0.0
 	for k: Array in spots: if k[0] == 0: apart = maxf(apart, (spots[k] * Vector3(-1, 1, 1)).distance_to(spots[[1] + k.slice(1)]))
 	fail(apart < .01, "a left-hander is the mirror image (at most %.3f m out)" % apart)
+	# far out on the course the bones must stay close to the skeleton, or the points between two of them are drawn out into spikes
+	var out := Vector3(500, 10, -450); var fig := Figure.new(); add_child(fig); fig.wear(Look.new()); fig.ease(0)
+	var hold: Array[Transform3D] = [Transform3D(Basis.IDENTITY, out + Vector3(-.3, .9, -.1)), Transform3D(Basis.IDENTITY, out + Vector3(.3, .9, -.1))]; var at: Array[Vector3] = [out + Vector3(-.1, .075, 0), out + Vector3(.1, .075, 0)]; var el: Array[Vector3] = [Vector3(-.4, 0, 1), Vector3(.4, 0, 1)]
+	fig.put(out + Vector3(0, .93, 0), Vector3.UP, Vector3.RIGHT, Vector3.FORWARD, at, Vector3.FORWARD, hold, Vector3.FORWARD, el); var worst := 0.0
+	for i in fig._bones.get_bone_count(): worst = maxf(worst, fig._bones.get_bone_pose(i).origin.length())
+	fail(worst < 2 and fig._bones.position.distance_to(out) < 2, "far from the middle of the course the body keeps its shape (bones within %.1f m)" % worst); fig.queue_free()
 	var glover := Look.new(); glover.v.lefty = 1
 	fail(glover.gloved(1) and not glover.gloved(0), "and wears the one glove on the right hand")
 	fail(furthest < .03, "hands on the club at every size (at most %.3f m off)" % furthest)

@@ -5,6 +5,9 @@ class_name Swing extends RefCounted
 ## How fast the mouse must travel, in pixels a second, for 100% power.
 const PACE := [["gentle", 1300.0], ["normal", 2000.0], ["fast", 3000.0]]
 
+const PUTT := .0024 ## how far a pixel of mouse turns the putter; it needs a longer, calmer stroke than the other clubs
+const FULL := .0098 ## and any other club
+
 signal impact
 
 var club: Dictionary
@@ -61,8 +64,8 @@ func ref_speed() -> float:
 func move(dx: float, dy: float) -> void:
 	dx *= way
 	if not done:
-		reach = clampf(reach - dy * (.00035 if club.putt else .0006), -.065, .065)
-	raw = clampf(raw + dx * (.0036 if club.putt else .0098), -3.3, max_back())
+		reach = clampf(reach - dy * (.00024 if club.putt else .0006), -.065, .065)
+	raw = clampf(raw + dx * (PUTT if club.putt else FULL), -3.3, max_back())
 
 func release() -> void:
 	held = false
@@ -118,6 +121,23 @@ func step(dt: float) -> void:
 		if top < .12:
 			raw = maxf(raw, 0)
 
+static var _bends := {}
+## What it takes for a shot with side spin to come down where the same shot without it would: x is how far to turn it, in radians, y multiplies the speed.
+static func allow(c: Dictionary, sp: float, s: Vector2) -> Vector2:
+	if c.putt or absf(s.x) < .001 or sp < 1: return Vector2(0, 1)
+	var key := "%s %.1f %.3f %.3f" % [c.n, sp, s.x, s.y]
+	if _bends.has(key): return _bends[key]
+	if _bends.size() > 200: _bends.clear()
+	var e := effect(s)
+	var goal := Ball.flight(c, sp, effect(Vector2(0, s.y))).y
+	var k := 1.0
+	var at := Ball.flight(c, sp, e)
+	for i in 2:
+		k *= pow(goal / maxf(at.length(), .1), .6)
+		at = Ball.flight(c, sp * k, e)
+	_bends[key] = Vector2(-atan2(at.x, at.y), k)
+	return _bends[key]
+
 ## Sends the ball off. Returns what happened: power, a note, and in degrees where it starts and what tilts its spin (positive curves right). mess is the random part of a bad lie, -0.5 to 0.5.
 func strike(ball: Ball, aim: float, uphill: float, across: float, lie: String, mess: float) -> Dictionary:
 	# low (pulled in) draws then hooks, high (pushed out) fades then slices. A draw curves left for a right-hander and right for a left-hander
@@ -141,7 +161,10 @@ func strike(ball: Ball, aim: float, uphill: float, across: float, lie: String, m
 	var chosen := Vector4(1, 0, 0, 1) if putt else effect(spin)
 	var lean := clampf(hard_tilt + (path_tilt + slope_tilt) + grab + chosen.y, -55, 55)
 	var tilt := lean * D
-	var sp: float = club.v * (eff if putt else pow(eff, .82)) * (1.0 if putt else pow(Course.share(lie, club.l) * lost, .6)) * (1 - (.12 if putt else .16) * u) * chosen.w
+	var sp: float = club.v * (eff if putt else pow(eff, .82)) * (1.0 if putt else pow(Course.share(lie, club.l) * lost, .6)) * (1 - (.12 if putt else .16) * u)
+	var to := allow(club, sp, spin) # side spin bends the shot, but not away from where you aim
+	dir += to.x
+	sp *= chosen.w * to.y
 	var loft: float = club.l * (1 - .14 * u)
 	if lie == "deep": loft *= .88 # it comes out low and hot
 	elif lie == "sand": loft += 5 if club.l >= 30 else -2 # a wedge splashes it up on a cushion of sand
@@ -175,4 +198,4 @@ func strike(ball: Ball, aim: float, uphill: float, across: float, lie: String, m
 			var gone := roundi((1 - Course.share(lie, club.l) * lost) * 100)
 			note = {"rough": "The rough took %d%%", "deep": "The long grass grabbed the club and took %d%%", "sand": "The sand took %d%%"}[lie] % gone + ("" if note == "Square face" else ". " + note)
 		note = "Swing speed %d%%. %s" % [roundi(rate * 100), note]
-	return {eff = eff, u = u, note = note, start = rad_to_deg(dir - aim), tilt = lean, path_tilt = path_tilt, hard_tilt = hard_tilt, slope_tilt = slope_tilt, lie_tilt = grab, spin_tilt = chosen.y}
+	return {eff = eff, u = u, note = note, start = rad_to_deg(dir - to.x - aim), tilt = lean, path_tilt = path_tilt, hard_tilt = hard_tilt, slope_tilt = slope_tilt, lie_tilt = grab, spin_tilt = chosen.y}

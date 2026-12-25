@@ -30,7 +30,7 @@ func _lines() -> Array[String]:
 	var out: Array[String] = []
 	if spin.y < -.06: out.append("Strong backspin" if spin.y < -.6 else "Backspin" if spin.y < -.25 else "A little backspin")
 	elif spin.y > .06: out.append("Runs a long way" if spin.y > .6 else "Runs on" if spin.y > .25 else "Runs on a little")
-	if absf(bend) >= 1: out.append("Bends %d yd %s" % [roundi(absf(bend)), "right" if bend > 0 else "left"])
+	if absf(bend) >= 1: out.append("Curves %d yd %s" % [roundi(absf(bend)), "right" if bend > 0 else "left"])
 	return out
 
 func _draw() -> void:

@@ -28,11 +28,11 @@ func _init() -> void:
 	_view.render_target_update_mode = SubViewport.UPDATE_DISABLED
 	_view.gui_disable_input = true
 	_view.msaa_3d = Viewport.MSAA_2X
+	_view.mesh_lod_threshold = 3 # it is small
 	add_child(_view)
 	_cam.fov = 46
 	_cam.near = 1
-	_cam.far = 900
-	_cam.cull_mask &= ~(1 << 19 | 4) # without the first, the lakes are plain blue; the second is the ring on the ground, drawn here instead
+	_cam.cull_mask &= ~(1 << 19 | 4 | World.GRASS) # without the first, the lakes are plain blue; the second is the ring on the ground, drawn here instead
 	_view.add_child(_cam)
 	_pic.texture = _view.get_texture()
 	_pic.expand_mode = TextureRect.EXPAND_IGNORE_SIZE
@@ -61,6 +61,7 @@ func look(dt: float, land: Vector3, pin: Vector3, aim: float, text: String, risk
 	var f := Vector3(sin(aim), 0, -cos(aim))
 	var up := 40 + far * .85
 	mid -= f * up * .09 # room for the words at the bottom
+	_cam.far = up * 3 + 60 # all of the picture, and no more than that
 	_cam.look_at_from_position(mid - f * up * .62 + Vector3(0, up, 0), mid)
 	_view.render_target_update_mode = SubViewport.UPDATE_ONCE
 	pictures += 1

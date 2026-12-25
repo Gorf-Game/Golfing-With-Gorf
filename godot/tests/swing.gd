@@ -12,7 +12,8 @@ func _ready() -> void:
 		g._timers.clear(); g.lined = {}; g.strokes = 1; g.set_wind(Vector2.ZERO); g.ball.x = s.x; g.ball.z = s.z; g.setup(); g.set_club(OLD[int(s.c)]); g.aim = s.aim; g.acc = 0.0; g.press()
 		for i in 80: g.tick(1.0 / 60)
 		for m: Array in s.m:
-			g.move(m[0], m[1]); g.tick(1.0 / 60)
+			var k := .0036 / Swing.PUTT if g.sw.club.putt else 1.0 # putts need a longer stroke here than in the browser
+			g.move(m[0] * k, m[1] * (.00035 / .00024 if k > 1 else 1.0)); g.tick(1.0 / 60)
 		var n := 0
 		while g.ball.moving and n < 3600: g.tick(1.0 / 60); n += 1
 		var d := Vector2(g.ball.x - s.end[0], g.ball.z - s.end[1]).length()

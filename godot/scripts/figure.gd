@@ -216,7 +216,7 @@ func wear(l: Look) -> void:
 	shape(l)
 
 func _bone(i: int, basis: Basis, at: Vector3) -> void:
-	_bones.set_bone_pose(i, Transform3D(basis, at))
+	_bones.set_bone_pose(i, Transform3D(basis, at - _bones.position))
 
 ## Lays two bones from a towards b and returns where the end really gets to.
 func _limb(first: int, a: Vector3, b: Vector3, l1: float, l2: float, pole: Vector3, back: float, thick: float, thin: float) -> Vector3:
@@ -268,6 +268,7 @@ func put(hip: Vector3, lean: Vector3, x: Vector3, gaze: Vector3, feet: Array[Vec
 			lean = (lean * .485 * tall + want * .5).normalized()
 			x = (x - lean * x.dot(lean)).normalized() if absf(x.dot(lean)) > .3 else x
 	for m in _round: m.set_shader_parameter("lean", lean)
+	_bones.position = hip # the bones are kept close to it: far from it, the smallest error in how a point is shared between bones pulls it out into a spike
 	_bone(TRUNK, frame(x, lean) * Basis.from_scale(Vector3(tall * wide, tall, tall * deep)), hip)
 	var s := hip + lean * .485 * tall
 	var lx := gaze.cross(Vector3.UP).normalized()

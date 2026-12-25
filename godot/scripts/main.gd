@@ -546,13 +546,14 @@ func _unhandled_input(e: InputEvent) -> void:
 			elif k in [KEY_4, KEY_6, KEY_7, KEY_8, KEY_9]: set_club(k - KEY_1)
 			elif k == KEY_0: set_club(club + 1 if club >= Ball.WEDGE and club < Ball.PUTTER - 1 else Ball.WEDGE)
 
+var _aimed := false ## the marks on the ground are out of date. A quick mouse moves many times in a frame, and they need drawing only once
 func move(dx: float, dy: float) -> void:
 	if held.scope_up:
 		var k := .00035 if held.looking() else .0011
 		if phase == "aim":
 			aim += dx * k
 			pitch = clampf(pitch - dy * k, -.75, .5)
-			aids()
+			_aimed = true
 		else:
 			yaw += dx * k
 			tilt = clampf(tilt - dy * k, -1.3, .9)
@@ -563,11 +564,11 @@ func move(dx: float, dy: float) -> void:
 	elif phase == "aim" and picking:
 		pick = (pick + Vector2(dx, -dy) * .006).limit_length(1)
 		_picked += absf(dx) + absf(dy)
-		aids()
+		_aimed = true
 	elif phase == "aim":
 		aim += dx * (.0011 if Ball.CLUBS[club].putt else .0019)
 		pitch = clampf(pitch - dy * .0015, -.75, .3)
-		aids()
+		_aimed = true
 	elif phase == "swing" and sw.held and step >= .75:
 		sw.move(dx, dy)
 
@@ -743,14 +744,15 @@ func spin() -> Vector2:
 	var l := Swing.limits(Ball.CLUBS[club], Course.surface(ball.x, ball.z))
 	return Vector2(pick.x * l.x, pick.y * (l.z if pick.y > 0 else l.y))
 
-## Where a full shot with that spin comes down on flat ground: metres right of the line, and along it.
+## A full shot with that spin on flat ground: how many metres it curves to the right on its way, and how far it goes. It starts out as much to the left (see Swing.allow).
 func reach() -> Vector2:
 	var c := Ball.CLUBS[club]
 	if c.putt: return Vector2(0, c.d)
 	var s := spin()
 	if _far_for != [club, s]:
 		_far_for = [club, s]
-		_far = Ball.flight(c, c.v, Swing.effect(s)) if s != Vector2.ZERO else Vector2(0, c.d)
+		_far = Vector2(0, Ball.flight(c, c.v, Swing.effect(Vector2(0, s.y))).y if s.y else float(c.d))
+		if s.x: _far.x = Ball.flight(c, c.v, Swing.effect(s)).x
 	return _far
 
 ## Where a full, straight shot with this club and spin comes down on the real ground, from the lie you have. The wind is left out: judging it is up to you.
@@ -1325,6 +1327,9 @@ func tick(dt: float) -> void:
 			aim += k * dt * .5
 			aids()
 		if not held.scope_up and (Keys.pull("forward", "back") or Keys.pull("left", "right")): roam(false)
+	if _aimed:
+		_aimed = false
+		if phase in ["aim", "swing"]: aids()
 	if phase == "roam": _stroll(dt)
 	elif phase == "drive": _drive(dt)
 	buggy.pose(dt, phase == "drive")

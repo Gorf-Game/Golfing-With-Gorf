@@ -9,6 +9,7 @@ uniform vec3 shaded = vec3(0.36, 0.41, 0.50);
 uniform vec3 sunlit = vec3(0.80, 0.62, 0.40);
 uniform vec3 earth = vec3(0.11, 0.14, 0.055);
 uniform float clouds = 0.665; // less for more of them
+global uniform float passed; // TIME itself would have the light from the whole sky worked out again every frame
 uniform int steps = 32;
 uniform sampler2D heaps : repeat_enable, filter_linear_mipmap; // see tools/textures.py
 uniform sampler3D lumps : repeat_enable, filter_linear;
@@ -17,7 +18,7 @@ const float TALL = 750.0;
 
 // How thick the cloud is here: h runs from the underside, 0, to the highest top, 1.
 float thick(vec2 q, float h, float lod) {
-	vec2 w = q + TIME * vec2(3.6, 1.8);
+	vec2 w = q + passed * vec2(3.6, 1.8);
 	float d = textureLod(heaps, w / 9000.0, lod + 2.0).r - clouds - 0.28 * h * h;
 	if (d < -0.24) return 0.0;
 	vec3 p = vec3(w.x, h * TALL, w.y);
@@ -35,7 +36,7 @@ void sky() {
 	if (!AT_CUBEMAP_PASS) c += vec3(3.0, 2.5, 1.7) * smoothstep(0.9994, 0.9997, s);
 	if (y > 0.015) {
 		// high wisps
-		vec2 p = v.xz / (y + 0.10) * 0.11 + TIME * 0.00015;
+		vec2 p = v.xz / (y + 0.10) * 0.11 + passed * 0.00015;
 		float w = textureLod(heaps, p, 1.0 + 0.12 / (y + 0.05)).b * 0.75 + textureLod(heaps, p * 3.1, 1.0 + 0.12 / (y + 0.05)).b * 0.25;
 		c = mix(c, vec3(0.95, 0.90, 0.82) + vec3(0.25, 0.14, 0.03) * pow(s, 5.0), smoothstep(0.50, 0.95, w) * 0.5 * smoothstep(0.02, 0.25, y));
 		// heaped clouds, walked through from below

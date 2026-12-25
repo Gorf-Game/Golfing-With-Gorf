@@ -8,12 +8,12 @@ func key(code: Key, down := true) -> void:
 	var e := InputEventKey.new(); e.physical_keycode = code; e.keycode = code; e.pressed = down; g._unhandled_input(e)
 func shot(share: float, dy := 0.0) -> void:
 	key(KEY_SPACE); t(80)
-	var back: float = g.sw.max_back() * share / (.0036 if g.sw.club.putt else .0098)
+	var back: float = g.sw.max_back() * share / (Swing.PUTT if g.sw.club.putt else Swing.FULL)
 	for i in 30: g.move(back / 30, 0); t(1)
 	t(12)
 	for i in 70:
 		if g.sw.done: break
-		g.move(-g.sw.ref_speed() * 1.02 / 60 / (.0036 if g.sw.club.putt else .0098), dy); t(1)
+		g.move(-g.sw.ref_speed() * 1.02 / 60 / (Swing.PUTT if g.sw.club.putt else Swing.FULL), dy); t(1)
 	key(KEY_SPACE, false)
 func wait_for(list: Array) -> bool:
 	for w in 5000:

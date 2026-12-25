@@ -25,6 +25,7 @@ var _cups: Array[ShaderMaterial] = []
 var leaves: GPUParticles3D
 var _breeze := Vector2(2, 1)
 const CUP := .078
+const GRASS := 8 ## the layer of the blades, which only your own eyes need to see
 const DEEP := .15 ## how deep the cup is
 
 static func shader_mat(name: String, params := {}) -> ShaderMaterial:
@@ -108,7 +109,11 @@ func _under_trees() -> ImageTexture:
 	img.convert(Image.FORMAT_R8)
 	return ImageTexture.create_from_image(img)
 
+static var _clock := false
 func _light() -> void:
+	if not _clock:
+		_clock = true
+		RenderingServer.global_shader_parameter_add("passed", RenderingServer.GLOBAL_VAR_TYPE_FLOAT, 0.0)
 	var dir := sun_dir
 	sun = DirectionalLight3D.new()
 	sun.basis = Basis.looking_at(-dir)
@@ -175,7 +180,8 @@ func _ground() -> void:
 	var nrm := PackedVector3Array()
 	nrm.resize(pts.size())
 	nrm.fill(Vector3.UP)
-	var m := _cells(pts, nrm, idx)
+	var far := {.12: _coarse(N, 2), .3: _coarse(N, 4), .8: _coarse(N, 8)}
+	var m := _cells(pts, nrm, idx, far)
 	ground_mat = shader_mat("ground", {mown = tex("turf_mown"), long_t = tex("turf_long"), stones = tex("gravel"), grains = tex("sand"), sun_dir = sun_dir, dvt = divots, heights = _heights, field = _field})
 	for j in Course.NZ / N:
 		for i in Course.NX / N:
@@ -212,14 +218,29 @@ func _ground() -> void:
 			var o := put(mine, ground_mat, Vector3(Course.X0 + i * N * Course.CELL, 0, Course.Z0 + j * N * Course.CELL))
 			o.custom_aabb = AABB(Vector3(0, low - 1, 0), Vector3(N * Course.CELL, high - low + 2, N * Course.CELL))
 
-func _cells(pts: PackedVector3Array, nrm: PackedVector3Array, idx: PackedInt32Array) -> ArrayMesh:
+## The same square in fewer, larger pieces, for when it is far away. Its rim keeps every point, so squares always meet without gaps.
+func _coarse(n: int, step: int) -> PackedInt32Array:
+	var out := PackedInt32Array()
+	for j in range(0, n, step):
+		for i in range(0, n, step):
+			var rim: Array[Vector2i] = []
+			for q: Array in [[Vector2i(i, j), Vector2i(1, 0), j == 0], [Vector2i(i + step, j), Vector2i(0, 1), i + step == n], [Vector2i(i + step, j + step), Vector2i(-1, 0), j + step == n], [Vector2i(i, j + step), Vector2i(0, -1), i == 0]]:
+				for t in range(0, step, 1 if q[2] else step): rim.append(q[0] + q[1] * t)
+			var at := func(p: Vector2i) -> int: return p.y * (n + 1) + p.x
+			if rim.size() == 4: out.append_array([at.call(rim[0]), at.call(rim[1]), at.call(rim[3]), at.call(rim[1]), at.call(rim[2]), at.call(rim[3])])
+			else:
+				for t in rim.size(): out.append_array([at.call(Vector2i(i, j) + Vector2i.ONE * (step / 2)), at.call(rim[t]), at.call(rim[(t + 1) % rim.size()])])
+	return out
+
+## far: lighter versions, each with the size of the detail it leaves out.
+func _cells(pts: PackedVector3Array, nrm: PackedVector3Array, idx: PackedInt32Array, far := {}) -> ArrayMesh:
 	var arr := []
 	arr.resize(Mesh.ARRAY_MAX)
 	arr[Mesh.ARRAY_VERTEX] = pts
 	arr[Mesh.ARRAY_NORMAL] = nrm
 	arr[Mesh.ARRAY_INDEX] = idx
 	var m := ArrayMesh.new()
-	m.add_surface_from_arrays(Mesh.PRIMITIVE_TRIANGLES, arr)
+	m.add_surface_from_arrays(Mesh.PRIMITIVE_TRIANGLES, arr, [], far)
 	return m
 
 func _lakes() -> void:
@@ -486,7 +507,7 @@ func _grass() -> void:
 		o.multimesh = mm
 		o.custom_aabb = AABB(Vector3(-700, -50, -700), Vector3(1400, 200, 1400))
 		o.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
-		o.layers = 2
+		o.layers = GRASS
 		var mat := shader_mat("grass", {heights = _heights, field = _field, size = q[0], wide = q[4], kind = grass.size(), sun_dir = sun_dir, dvt = divots})
 		o.material_override = mat
 		add_child(o)
@@ -619,6 +640,7 @@ func set_wind(w: Vector2) -> void:
 
 ## Called every frame: keeps the grass round the camera, a little ahead of where you look.
 func follow(cam: Camera3D, ball: Vector3, contour: float) -> void:
+	RenderingServer.global_shader_parameter_set("passed", Time.get_ticks_msec() / 1000.0)
 	var d := -cam.global_basis.z
 	for g in grass:
 		g.mat.set_shader_parameter("mid", Vector2(cam.position.x + d.x * g.size * .3, cam.position.z + d.z * g.size * .3))

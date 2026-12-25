@@ -71,7 +71,7 @@ func step() -> void:
 			key(KEY_SPACE)
 		"swing":
 			_plan.n += 1
-			var u := .0036 if g.sw.club.putt else .0098
+			var u := Swing.PUTT if g.sw.club.putt else Swing.FULL
 			if _plan.n > 80 and _plan.n <= 110: g.move(g.sw.max_back() * _plan.share / u / 30 * g.sw.way, 0)
 			elif _plan.n > 122 and not g.sw.done: g.move(-g.sw.ref_speed() * 1.02 / 60 / u * g.sw.way, 0)
 			elif g.sw.done: key(KEY_SPACE, false); _plan.next = g.time + .2

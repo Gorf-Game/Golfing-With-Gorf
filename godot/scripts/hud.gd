@@ -235,9 +235,11 @@ func _start() -> void:
 	for q: Array in [["go", "Tee off"], ["fresh", "New round"]]:
 		var b := _button(q[1], true); b.pressed.connect(func() -> void: pressed.emit(q[0])); row.add_child(b); _start_b[q[0]] = b
 
-	news = _label(17, 600, PALE); news.vertical_alignment = VERTICAL_ALIGNMENT_CENTER; row.add_child(news)
-	_check = _button("Check for updates", true); _check.pressed.connect(func() -> void: pressed.emit("check")); row.add_child(_check)
-	fetch = _button("Restart to update", true); fetch.pressed.connect(Update.restart); row.add_child(fetch); fetch.visible = false
+	news = _label(17, 600, PALE); news.vertical_alignment = VERTICAL_ALIGNMENT_CENTER
+	_corner = HBoxContainer.new(); _corner.add_theme_constant_override("separation", 14); _corner.size_flags_horizontal = Control.SIZE_SHRINK_END; _corner.size_flags_vertical = Control.SIZE_SHRINK_END; start.add_child(_corner)
+	_corner.add_child(news)
+	_check = _button("Check for updates", true); _check.pressed.connect(func() -> void: pressed.emit("check")); _corner.add_child(_check)
+	fetch = _button("Restart to update", true); fetch.pressed.connect(Update.restart); _corner.add_child(fetch); fetch.visible = false
 	Update.changed.connect(_news); _news()
 
 	var sound := _button("Sound", true); sound.pressed.connect(func() -> void: pressed.emit("sound")); row.add_child(sound); _start_b.sound = sound
@@ -351,6 +353,7 @@ func lobby(p: Party) -> void:
 	_lobby.visible = inside
 	_friends.visible = not inside
 	_solo_row.visible = not inside
+	_corner.visible = not inside
 	(start.get_child(0).get_child(3) as Control).visible = not inside
 	_course_row.visible = not inside or p.host
 	if not inside: return
@@ -367,6 +370,7 @@ func lobby(p: Party) -> void:
 	_lobby_text.text = "New players cannot reach you right now. Trying again, so keep this open." if ready and not p.net.reachable() else where + ("This can take a few seconds." if not ready else ("Give this code to your friends. They type it in and press Join with code." if p.g.pl.size() < 2 else "Start when everyone is here. People can still join later.") if p.host else "Joining the round" if p.g.st == "play" else "Waiting for the host to start")
 
 var _check: Button
+var _corner: HBoxContainer ## bottom right on the title screen
 var checking := false
 var asked := "" ## how the last check you asked for went
 
