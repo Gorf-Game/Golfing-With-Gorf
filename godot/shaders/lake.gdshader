@@ -69,4 +69,10 @@ void fragment() {
 	ROUGHNESS = 0.09;
 	SPECULAR = 0.5;
 	NORMAL = normalize((VIEW_MATRIX * vec4(n, 0.0)).xyz);
+	if ((CAMERA_VISIBLE_LAYERS & (1u << 19u)) == 0u) { // the small picture from above (see Spot): the mirror is not made for it, so plain blue
+		ALBEDO = vec3(0.0);
+		EMISSION = mix(vec3(0.16, 0.25, 0.27), vec3(0.075, 0.165, 0.225), smoothstep(0.0, 1.2, deep));
+		ROUGHNESS = 1.0;
+		SPECULAR = 0.0;
+	}
 }

@@ -206,7 +206,7 @@ func _props() -> void:
 	_ring = world.put(null, lm, Vector3.ZERO, false)
 	var gm: StandardMaterial3D = lm.duplicate(); gm.no_depth_test = true; gm.albedo_color.a = .3
 	_ghost_ring = world.put(null, gm, Vector3.ZERO, false)
-	for o: MeshInstance3D in [_ring, _ghost_ring]: o.layers = 2
+	for o: MeshInstance3D in [_ring, _ghost_ring]: o.layers = 4 # not in the lakes, nor in the small picture from above
 	_trail = world.put(null, lm, Vector3.ZERO, false)
 	_drops = MultiMeshInstance3D.new()
 	var mm := MultiMesh.new(); mm.transform_format = MultiMesh.TRANSFORM_3D
