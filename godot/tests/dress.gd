@@ -14,6 +14,14 @@ func _ready() -> void:
 			var l := Look.new(); l.v[k] = i; f.wear(l); f.ease(i); worn += 1
 			if f.find_children("*", "MeshInstance3D", true, false).any(func(m: MeshInstance3D) -> bool: return m.mesh == null or m.material_override == null): fail(false, "%s %d has a part missing" % [k, i])
 	fail(worn > 150, "%d choices worn" % worn)
+	for face in 12: # hair and beards are meshes of their own
+		for b in [2, 3, 4]:
+			var l := Look.new(); l.v.merge({face = face, beard = b, hair = 2 + (face + b) % 6, hat = face % 7}, true); f.wear(l)
+			if f.find_children("*", "MultiMeshInstance3D", true, false).filter(func(m: MultiMeshInstance3D) -> bool: return not m.is_queued_for_deletion() and m.multimesh.mesh != null).size() != 2: fail(false, "face %d has no roots under its hair or beard" % face)
+	fail(true, "every face has its hair and beards")
+	var old := Look.new().pack().slice(0, Look.FIRST); old[0] = 3
+	var was := Look.from(old)
+	fail(was.v.face == 3 and was.v.top_b == 0 and was.v.hat_b == 0 and was.v.glove_b == 0 and was.v.shoes_b == 0, "a look from the first version is kept, and has no brands")
 	for i in 40:
 		var l := Look.new(); l.shuffle(); f.wear(l)
 		if Look.from(JSON.parse_string(JSON.stringify(l.pack()))).v != l.v: fail(false, "a look survives being sent")

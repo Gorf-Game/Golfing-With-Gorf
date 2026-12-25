@@ -8,6 +8,12 @@ uniform vec3 blue : source_color = vec3(1.0);
 uniform int pattern = 0; // hoops, a band across the chest, or diamonds, in the green colour
 uniform float knit = 0.0; // 0 is a fine weave, 1 wool, 2 leather
 uniform float shine = 0.0;
+// Up to three marks of a brand, each laid on where its own box says; see Brand in scripts/brand.gd.
+uniform sampler2D marks : hint_default_transparent, filter_linear_mipmap_anisotropic, repeat_disable;
+uniform int many = 0;
+uniform mat4 box[3];
+uniform vec4 cell[3]; // which part of the picture
+uniform vec3 ink[3] : source_color;
 varying vec3 at;
 
 void vertex() { at = vec3(UV, UV2.x); }
@@ -32,6 +38,16 @@ void fragment() {
 	c = mix(c, green, step(0.5, COLOR.g));
 	c = mix(c, red, step(0.5, COLOR.r));
 	c = mix(c, blue, step(0.5, COLOR.b));
+	float sewn = 0.0;
+	for (int i = 0; i < many; i++) {
+		vec3 p = (box[i] * vec4(at, 1.0)).xyz;
+		vec2 u = cell[i].xy + (p.xy * vec2(0.5, -0.5) + 0.5) * cell[i].zw;
+		vec4 m = textureGrad(marks, u, dFdx(p.xy) * 0.5 * cell[i].zw, dFdy(p.xy) * 0.5 * cell[i].zw);
+		float on = m.a * step(max(max(abs(p.x), abs(p.y)), abs(p.z)), 1.0);
+		vec3 k = (ink[i] * m.r + vec3(0.87, 0.84, 0.76) * m.g + vec3(0.012, 0.018, 0.012) * m.b) / max(m.r + m.g + m.b, 0.01);
+		c = mix(c, k * (0.88 + 0.16 * sin((at.x + at.y + at.z) * 3200.0) * smoothstep(1.2, 0.3, -VERTEX.z)), on);
+		sewn = max(sewn, on);
+	}
 	// the threads, faded out before they get too fine to draw
 	float far = -VERTEX.z;
 	vec2 w = vec2(abs(NORMAL.x) > 2.0 ? at.z : at.x + at.z, at.y);
@@ -39,7 +55,7 @@ void fragment() {
 		float size = mix(2600.0, 700.0, knit);
 		vec2 t = w * size;
 		float weave = knit > 0.5 ? abs(sin(t.x + 0.9 * abs(sin(t.y * 0.8)))) : 0.5 + 0.5 * sin(t.x) * sin(t.y);
-		c *= mix(1.0, mix(0.90, 0.80, knit) + mix(0.15, 0.30, knit) * weave, smoothstep(mix(0.9, 2.5, knit), 0.25, far));
+		c *= mix(1.0, mix(0.90, 0.80, knit) + mix(0.15, 0.30, knit) * weave, smoothstep(mix(0.9, 2.5, knit), 0.25, far) * (1.0 - sewn));
 	} else c *= 0.97 + 0.06 * hs(floor(w * 900.0));
 	ALBEDO = c;
 	ROUGHNESS = mix(knit > 1.5 ? 0.55 : 0.92, 0.3, shine);

@@ -1,0 +1,51 @@
+shader_type spatial;
+render_mode diffuse_burley, sss_mode_skin;
+// A head. Everybody shares one map: red the lips, green eyebrows and lashes, blue where the blood shows, alpha the line of the mouth. The other map says where a beard grows.
+uniform vec3 tone : source_color = vec3(0.8, 0.6, 0.5);
+uniform vec3 beard : source_color = vec3(0.1);
+uniform vec3 brow : source_color = vec3(0.1);
+uniform float stubble = 0.0;
+uniform float brows = 1.0;
+uniform float age = 0.0;
+uniform sampler2D map : hint_default_black, filter_linear_mipmap_anisotropic, repeat_disable;
+uniform sampler2D hairs : hint_default_black, filter_linear_mipmap, repeat_disable;
+varying vec3 rest;
+
+float hs(vec3 p) { p = fract(p * vec3(0.1031, 0.1030, 0.0973)); p += dot(p, p.yxz + 33.33); return fract((p.x + p.y) * p.z); }
+float ns(vec3 p) {
+	vec3 i = floor(p), f = fract(p); f = f * f * (3.0 - 2.0 * f);
+	return mix(mix(mix(hs(i), hs(i + vec3(1, 0, 0)), f.x), mix(hs(i + vec3(0, 1, 0)), hs(i + vec3(1, 1, 0)), f.x), f.y),
+		mix(mix(hs(i + vec3(0, 0, 1)), hs(i + vec3(1, 0, 1)), f.x), mix(hs(i + vec3(0, 1, 1)), hs(i + vec3(1, 1, 1)), f.x), f.y), f.z);
+}
+void vertex() { rest = VERTEX * 1.0; }
+
+void fragment() {
+	vec4 m = texture(map, UV);
+	vec3 grow = texture(hairs, UV).rgb;
+	float dark = 1.0 - clamp(dot(tone, vec3(0.3, 0.6, 0.1)) * 1.6, 0.0, 1.0);
+	vec3 c = tone;
+	// blotches, then the blood under the skin
+	c *= 0.94 + 0.12 * ns(rest * 70.0);
+	c = mix(c, c * vec3(1.05, 0.93, 0.90), ns(rest * 160.0 + 7.0) * 0.6);
+	c = mix(c, c * mix(vec3(1.10, 0.66, 0.60), vec3(0.95, 0.72, 0.66), dark), m.b * 0.75);
+	vec3 lip = mix(tone * vec3(0.93, 0.56, 0.54), vec3(0.42, 0.15, 0.13), 0.18);
+	c = mix(c, lip * (0.90 + 0.16 * ns(vec3(rest.x * 900.0, rest.y * 160.0, 0.0))), m.r * 0.80);
+	c = mix(c, tone * vec3(0.20, 0.10, 0.09), m.a * 0.75);
+	float dots = smoothstep(0.55, 0.80, hs(floor(rest * 1700.0)));
+	c = mix(c, mix(c, beard, 0.75), grow.r * stubble * (0.30 + 0.45 * dots));
+	c = mix(c, brow, clamp(m.g * brows * 1.15, 0.0, 0.95));
+	c *= 0.90;
+	c = mix(c, vec3(0.10, 0.02, 0.02), smoothstep(0.15, 0.55, COLOR.r)); // inside the mouth
+	ALBEDO = c;
+	float near = smoothstep(1.6, 0.5, -VERTEX.z * 0.3);
+	float pores = ns(rest * 1500.0) * 0.6 + ns(rest * 800.0) * 0.4;
+	vec3 slope = vec3(dFdx(pores), dFdy(pores), 0.0);
+	NORMAL = normalize(NORMAL - slope * 0.16 * near * (1.0 - m.r));
+	ROUGHNESS = mix(mix(0.56, 0.46, m.b) + 0.10 * pores, 0.36, m.r);
+	SPECULAR = 0.42 * (1.0 - m.a) * (1.0 - smoothstep(0.05, 0.40, COLOR.r));
+	float inner = smoothstep(0.05, 0.40, COLOR.r);
+	AO = 1.0 - inner;
+	AO_LIGHT_AFFECT = 1.0;
+	SSS_STRENGTH = 0.22 * (1.0 - inner);
+	BACKLIGHT = tone * vec3(0.10, 0.03, 0.02) * (1.0 - inner);
+}

@@ -4,13 +4,13 @@ signal done(look: Look)
 const TABS := {
 	"Face": ["face", 1.635, .56], "Hair": ["hair", 1.61, .62], "Headwear": ["hat", 1.65, .60], "Top": ["top", 1.22, 1.45], "Legs": ["legs", .62, 1.75], "Gloves": ["glove", .98, 1.05], "Shoes": ["shoes", .16, .85]}
 const ROWS := {
-	"Face": [["face", "Shape"], ["skin", "Skin"], ["eyes", "Eyes"], ["beard", "Beard"], ["glasses", "Glasses"]],
+	"Face": [["face", "Person"], ["skin", "Skin"], ["eyes", "Eyes"], ["beard", "Beard"], ["glasses", "Glasses"]],
 	"Hair": [["hair", "Style"], ["hair_c", "Colour"]],
-	"Headwear": [["hat", "Style"], ["hat_c", "Colour"], ["hat_2", "Peak"]],
-	"Top": [["top", "Style"], ["top_c", "Colour"], ["top_p", "Pattern"], ["top_2", "Second colour"]],
+	"Headwear": [["hat", "Style"], ["hat_c", "Colour"], ["hat_2", "Peak"], ["hat_b", "Brand"]],
+	"Top": [["top", "Style"], ["top_c", "Colour"], ["top_p", "Pattern"], ["top_2", "Second colour"], ["top_b", "Brand"]],
 	"Legs": [["legs", "Style"], ["legs_c", "Colour"]],
-	"Gloves": [["glove", "Wear"], ["glove_c", "Colour"]],
-	"Shoes": [["shoes", "Style"], ["shoes_c", "Colour"], ["shoes_2", "Second colour"]]}
+	"Gloves": [["glove", "Wear"], ["glove_c", "Colour"], ["glove_b", "Brand"]],
+	"Shoes": [["shoes", "Style"], ["shoes_c", "Colour"], ["shoes_2", "Second colour"], ["shoes_b", "Brand"]]}
 var look := Look.new()
 var figure := Figure.new()
 var tab := "Face"
@@ -175,7 +175,7 @@ func open_tab(n: String) -> void:
 		c.queue_free()
 	for r: Array in ROWS[n]:
 		var k: String = r[0]
-		if k == "hat_2" and not look.v.hat in [1, 2, 3] or k == "hat_c" and not look.v.hat or k == "glove_c" and not look.v.glove: continue # nothing to colour
+		if k == "hat_2" and not look.v.hat in [1, 2, 3] or k in ["hat_c", "hat_b"] and not look.v.hat or k in ["glove_c", "glove_b"] and not look.v.glove: continue # nothing to colour
 		var l := _hud._label(16, 600, Hud.PALE)
 		l.text = r[1]
 		_rows.add_child(l)

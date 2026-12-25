@@ -1,20 +1,22 @@
 class_name Look extends RefCounted
 ## What a golfer looks like: a list of choices. It is saved, and sent to the other players, as plain numbers in the order of KEYS.
 const SKIN: Array[Color] = [Color("f0c9ae"), Color("e2b08e"), Color("d09a75"), Color("bd8560"), Color("a06a48"), Color("80502f"), Color("5f3a24"), Color("432a1c")]
-const HAIR: Array[Color] = [Color("17130f"), Color("33231a"), Color("543621"), Color("7b5130"), Color("a9743c"), Color("d2a862"), Color("e8d29a"), Color("a2431f"), Color("7d7b78"), Color("dedbd4"), Color("2f5f8a"), Color("b04a78")]
+const HAIR: Array[Color] = [Color("17130f"), Color("33231a"), Color("543621"), Color("7b5130"), Color("a9743c"), Color("d2a862"), Color("e8d29a"), Color("7a4426"), Color("7d7b78"), Color("dedbd4"), Color("2f5f8a"), Color("b04a78")]
 const EYES: Array[Color] = [Color("4a2f1b"), Color("7a5a2c"), Color("4f7350"), Color("4a7ba6"), Color("7f8a92")]
 const CLOTH: Array[Color] = [Color("f2efe6"), Color("b9b6ae"), Color("6d7174"), Color("23272a"), Color("22344f"), Color("4a7fa8"), Color("9cc3d6"), Color("2f5d43"), Color("8fae6b"), Color("d8b13c"), Color("d27a35"), Color("b5362c"), Color("6e2436"), Color("d98ca0"), Color("705a8c"), Color("b89a6e")]
 ## Each choice: its names, or its colours, and what a new player starts with.
 const ALL := {
-	face = [["Oval", "Round", "Long", "Soft", "Square"], 0], skin = [SKIN, 1], eyes = [EYES, 3],
+	face = [["1", "2", "3", "4", "5", "6", "7", "8", "9", "10", "11", "12"], 0], skin = [SKIN, 1], eyes = [EYES, 3],
 	hair = [["None", "Buzz cut", "Short", "Side parting", "Curly", "Long", "Ponytail", "Bun"], 3], hair_c = [HAIR, 2],
 	beard = [["None", "Stubble", "Moustache", "Goatee", "Beard"], 0], glasses = [["None", "Glasses", "Sunglasses"], 0],
 	hat = [["None", "Cap", "Cap backwards", "Visor", "Bucket hat", "Beanie", "Flat cap"], 1], hat_c = [CLOTH, 0], hat_2 = [CLOTH, 4],
 	top = [["Polo shirt", "T-shirt", "Long sleeves", "Jumper", "Knitted vest", "Hoodie"], 0], top_c = [CLOTH, 5], top_2 = [CLOTH, 0], top_p = [["Plain", "Hoops", "Chest band", "Diamonds"], 0],
 	legs = [["Trousers", "Slim trousers", "Shorts", "Plus fours"], 0], legs_c = [CLOTH, 15],
 	glove = [["None", "Left hand", "Both hands"], 1], glove_c = [CLOTH, 0],
-	shoes = [["Golf shoes", "Trainers", "High tops"], 0], shoes_c = [CLOTH, 0], shoes_2 = [CLOTH, 4]}
-const KEYS := ["face", "skin", "eyes", "hair", "hair_c", "beard", "glasses", "hat", "hat_c", "hat_2", "top", "top_c", "top_2", "top_p", "legs", "legs_c", "glove", "glove_c", "shoes", "shoes_c", "shoes_2"]
+	shoes = [["Golf shoes", "Trainers", "High tops"], 0], shoes_c = [CLOTH, 0], shoes_2 = [CLOTH, 4],
+	hat_b = [Brand.NAMES, 1], top_b = [Brand.NAMES, 1], glove_b = [Brand.NAMES, 1], shoes_b = [Brand.NAMES, 1]}
+const KEYS := ["face", "skin", "eyes", "hair", "hair_c", "beard", "glasses", "hat", "hat_c", "hat_2", "top", "top_c", "top_2", "top_p", "legs", "legs_c", "glove", "glove_c", "shoes", "shoes_c", "shoes_2", "hat_b", "top_b", "glove_b", "shoes_b"]
+const FIRST := 21 ## how many there were in the first version: a look from it has no brands
 const BUILT := {top = ["polo", "tee", "long", "jumper", "vest", "hoodie"], legs = ["trousers", "slim", "shorts", "plus"], hat = ["", "cap", "cap", "visor", "bucket", "beanie", "flat"],
 	hair = ["", "buzz", "short", "parting", "curly", "long", "ponytail", "bun"], beard = ["", "", "moustache", "goatee", "beard"], shoes = ["golf", "trainer", "boot"]}
 var v := {}
@@ -44,8 +46,9 @@ func pack() -> Array:
 ## From a file or from another player's computer, so nothing in it is trusted. Without one, each place in the group has its own.
 static func from(list: Variant, place := 0) -> Look:
 	var o := Look.new()
-	if list is Array and list.size() >= KEYS.size():
-		for i in KEYS.size():
+	if list is Array and list.size() >= FIRST:
+		for k: String in KEYS.slice(list.size()): o.v[k] = 0
+		for i in mini(KEYS.size(), list.size()):
 			var n: Variant = list[i]
 			if (n is float or n is int) and is_finite(n): o.v[KEYS[i]] = clampi(int(clampf(n, 0, 99)), 0, o.many(KEYS[i]) - 1)
 	else:

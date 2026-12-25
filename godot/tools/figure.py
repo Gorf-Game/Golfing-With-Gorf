@@ -1,4 +1,4 @@
-"""Models the golfer: body, faces, hair, clothes, hats, shoes and hands. Each part is described as a solid by how far any point is from its surface,
+"""Models the golfer: body, clothes, hats, shoes and hands. (Heads come from tools/heads.py, hair and beards from tools/hair.py.) Each part is described as a solid by how far any point is from its surface,
 then turned into a mesh. Usage: python3 tools/figure.py <folder> [names]   then   godot --headless tools/figure.tscn -- <folder>
 Needs numpy, scikit-image and fast-simplification.
 
@@ -153,83 +153,21 @@ def along(p, a, b):
 
 
 # ---------- the head, round its own middle ----------
-FACES = {"face_0": {}, "face_1": {"wide": 1.07, "long": 0.95, "jaw": 0.006, "nose": 0.9}, "face_2": {"wide": 0.94, "long": 1.05, "jaw": -0.006, "nose": 1.12, "cheek": 0.004},
-         "face_3": {"wide": 0.97, "long": 0.96, "jaw": -0.009, "nose": 0.80, "lips": 1.25, "cheek": 0.003, "brow": -0.006}, "face_4": {"wide": 1.02, "long": 1.02, "jaw": 0.012, "nose": 1.05, "brow": 0.003}}
-EYE = np.array([0.0305, 0.004, -0.0765])
-
-
-def skull(p, wide=1.0, long=1.0, jaw=0.0, cheek=0.0, brow=0.0, **_):
-    q = side(p) / [wide, 1, 1]
-    q[..., 1] = np.where(q[..., 1] < 0, q[..., 1] / long, q[..., 1])
-    d = egg(q, (0, 0.026, 0.012), (0.074, 0.090, 0.092))
+def skull(p):
+    """The shape hair and hats are made for; tools/heads.py fits every head to it from the brow up."""
+    q = side(p)
+    d = egg(q, (0, 0.026, 0.008), (0.077, 0.089, 0.100))
     d = join(d, egg(q, (0, -0.034, -0.026), (0.056, 0.072, 0.060)), 0.035)
-    d = join(d, rod(q, (0, -0.090, -0.060), (0.012, -0.090, -0.056), 0.017 + jaw * 0.3), 0.03)
-    d = join(d, rod(q, (0.018, -0.088, -0.050), (0.046 + jaw, -0.056, 0.0), 0.016), 0.028)
-    d = join(d, ball(q, (0.041, -0.018, -0.056), 0.021 + cheek), 0.028)
-    return join(d, rod(q, (0.010, 0.022, -0.078), (0.040, 0.024, -0.064), 0.011 + brow), 0.018)
+    d = join(d, rod(q, (0, -0.090, -0.060), (0.012, -0.090, -0.056), 0.017), 0.03)
+    d = join(d, rod(q, (0.018, -0.086, -0.050), (0.044, -0.054, 0.0), 0.016), 0.036)
+    d = join(d, ball(q, (0.041, -0.018, -0.056), 0.021), 0.030)
+    return join(d, rod(q, (0.010, 0.022, -0.078), (0.040, 0.024, -0.064), 0.011), 0.018)
 
 
 def neck(p):
     d = rod(p, (0, -0.05, 0.016), (0, -0.20, 0.034), 0.049, 0.054)
     d = join(d, rod(side(p), (0.045, -0.20, 0.02), (0.11, -0.235, 0.012), 0.040, 0.034), 0.05)
     return d
-
-
-def head(p, nose=1.0, lips=1.0, **shape):
-    long = shape.get("long", 1.0)
-    q = side(p)
-    d = join(skull(p, **shape), neck(p), 0.022)
-    d = cut(d, egg(q, (0.032, 0.002, -0.097), (0.021, 0.013, 0.017)), 0.014)
-    # the nose
-    n = rod(p, (0, 0.012, -0.083), (0, -0.021 * long, -0.0985 - 0.006 * nose), 0.0062 * nose, 0.0098 * nose)
-    n = join(n, egg(q, (0.0095 * nose, -0.0235 * long, -0.092), (0.0078, 0.0068, 0.0095)), 0.007)
-    d = join(d, n, 0.012)
-    d = cut(d, egg(q, (0.0058, -0.0315 * long, -0.0955), (0.0030, 0.0035, 0.0050)), 0.003)
-    # the mouth
-    y = -0.0545 * long
-    d = join(d, egg(p, (0, y, -0.072), (0.030, 0.021, 0.0165)), 0.018)
-    d = join(d, egg(q, (0.0080, y + 0.0036, -0.0858), (0.0175, 0.0042 * lips, 0.0068)), 0.005)
-    d = join(d, egg(p, (0, y - 0.0052, -0.0850), (0.0205, 0.0052 * lips, 0.0074)), 0.005)
-    d = cut(d, rod(q, (0, y - 0.0004, -0.0945), (0.0260, y + 0.0036, -0.0795), 0.0010), 0.004)
-    # lids: a slightly larger ball round the eye, with an opening
-    e = EYE
-    lid = ball(q, e, 0.0142)
-    d = join(d, lid, 0.005)
-    hole = both(ball(q, e + [0.0002, -0.0147, -0.012], 0.0205), ball(q, e + [0, 0.0100, -0.012], 0.0165), 0.001)
-    d = cut(d, hole, 0.0008)
-    # ears
-    s, c = np.sin(0.30), np.cos(0.30)
-    r = q - [0.0755 * shape.get("wide", 1.0), -0.004, 0.014]
-    r = np.stack([r[..., 0] * np.cos(0.35) + r[..., 2] * np.sin(0.35) * -1, r[..., 1] * c - r[..., 2] * s, r[..., 2] * c + r[..., 1] * s], -1)
-    ear = egg(r, (0.004, 0, 0.004), (0.0075, 0.031, 0.019))
-    ear = cut(ear, egg(r, (0.0115, 0.002, 0.001), (0.0072, 0.020, 0.0115)), 0.004)
-    return join(d, ear, 0.008)
-
-
-def face_colour(p, nose=1.0, lips=1.0, **shape):
-    long = shape.get("long", 1.0)
-    q = side(p)
-    y = -0.0545 * long
-    lip = np.minimum(egg(q, (0.0080, y + 0.0036, -0.0858), (0.0182, 0.0045 * lips, 0.0090)), egg(p, (0, y - 0.0052, -0.0850), (0.0212, 0.0056 * lips, 0.0095)))
-    red = 1 - step(-0.0002, 0.0022, lip)
-    red = np.maximum(red, 0.30 * (1 - step(0.0, 0.018, egg(q, (0.043, -0.026, -0.070), (0.012, 0.010, 0.02)))))
-    red = np.maximum(red, 0.25 * (1 - step(0.0, 0.010, ball(p, (0, -0.022 * long, -0.106), 0.008))))
-    red = np.maximum(red, 0.35 * step(0.079, 0.088, q[..., 0]) * (p[..., 1] > -0.05))
-    beard = beard_zone(p, long) * (1 - red)
-    e = EYE
-    dark = np.maximum(1 - step(0.0002, 0.0022, np.abs(np.linalg.norm(q - e, axis=-1) - 0.0135) + 0.6 * np.maximum(0, -(p[..., 1] - e[1]) + 0.001)), 0) * (p[..., 1] > e[1] - 0.002) * (np.abs(p[..., 1] - e[1]) < 0.0078) * (q[..., 0] < 0.046) * (p[..., 2] < -0.080)
-    crease = 1 - step(0.0004, 0.0022, rod(q, (0, y - 0.0004, -0.0935), (0.0260, y + 0.0036, -0.0785), 0.0018))
-    hole = 1 - step(0.0, 0.0022, egg(q, (0.0058, -0.0315 * long, -0.0955), (0.0030, 0.0035, 0.0050)))
-    return np.stack([red, beard, np.maximum(np.maximum(dark, 0.8 * crease), hole)], -1)
-
-
-def beard_zone(p, long=1.0):
-    q = side(p)
-    y = p[..., 1] / long
-    line = np.interp(q[..., 0], [0, 0.02, 0.035, 0.05, 0.066, 0.075], [-0.036, -0.040, -0.050, -0.048, -0.028, 0.004])
-    o = 1 - step(line - 0.006, line + 0.004, y)
-    o = o * (1 - step(0.004, 0.016, p[..., 2] - np.interp(q[..., 0], [0, 0.06, 0.08], [-0.02, -0.002, 0.004])))
-    return o * step(-0.135, -0.112, y)
 
 
 def shell(p, thick, noise=0.0, size=0.02, seed=1):
@@ -243,72 +181,9 @@ def hairline(p, front=0.052, low=-0.045):
     return p[..., 1] - y + 0.004 * np.cos(q[..., 0] * 60) * (p[..., 2] < -0.05)
 
 
-def tail(p, pts, rs, waves=0.004):
-    d = chain(p, pts, rs, 0.02)
-    return d + waves * np.sin(p[..., 0] * 330 + 6 * np.sin(p[..., 1] * 30)) * 0.35
-
-
-def strands(p, d, how=0.0010, across=420):
-    return d + how * np.sin(p[..., 0] * across + 9 * np.sin(p[..., 1] * 26 + p[..., 2] * 17)) + how * 0.6 * np.sin(p[..., 0] * across * 0.43 + p[..., 2] * 90)
-
-
-def hair(kind):
-    def f(p):
-        q = side(p)
-        if kind == "buzz":
-            return both(shell(p, 0.0035), -hairline(p, 0.056), 0.004)
-        if kind == "short":
-            top = 0.010 + 0.012 * step(0.05, 0.11, p[..., 1]) + 0.004 * step(-0.02, -0.08, p[..., 2])
-            return strands(p, both(shell(p, top, 0.002, 0.03), -hairline(p, 0.057), 0.010))
-        if kind == "parting":
-            top = 0.010 + 0.017 * step(0.04, 0.10, p[..., 1]) * (0.6 + 0.4 * step(-0.045, 0.02, p[..., 0]))
-            d = both(shell(p, top, 0.0015, 0.05), -hairline(p, 0.060), 0.012)
-            d = join(d, chain(p, [(-0.030, 0.098, -0.066), (0.012, 0.106, -0.082), (0.052, 0.084, -0.066), (0.072, 0.05, -0.03)], [0.012, 0.018, 0.016, 0.008], 0.01), 0.014)
-            return strands(p, cut(d, rod(p, (-0.036, 0.122, -0.09), (-0.040, 0.128, 0.04), 0.005), 0.006), 0.0013, 300)
-        if kind == "curly":
-            d = both(shell(p, 0.026 + 0.010 * step(0.02, 0.1, p[..., 1])), -hairline(p, 0.050), 0.016)
-            return d + 0.0055 * np.sin(p[..., 0] * 260 + 2 * np.sin(p[..., 1] * 90)) * np.sin(p[..., 1] * 250 + 2 * np.sin(p[..., 2] * 80)) * np.sin(p[..., 2] * 255 + 1.5 * np.sin(p[..., 0] * 95)) * 1.6
-        base = both(shell(p, 0.012 + 0.006 * step(0.05, 0.11, p[..., 1])), -hairline(p, 0.057, -0.055), 0.010)
-        if kind == "long":
-            fall = np.interp(p[..., 1], [-0.23, -0.16, -0.05, 0.03, 0.10], [0.060, 0.078, 0.088, 0.088, 0.070])
-            z = np.interp(p[..., 1], [-0.23, -0.1, 0.03], [0.060, 0.040, 0.020])
-            body = (((q[..., 0] / fall) ** 2.6 + (np.abs(p[..., 2] - z) / (0.052 + 0.02 * step(-0.1, 0.03, p[..., 1]))) ** 2.6) ** (1 / 2.6) - 1) * 0.055
-            body = np.maximum(body, np.maximum(-0.215 - p[..., 1] - 0.01 * np.cos(p[..., 0] * 40), p[..., 1] - 0.07))
-            body = cut(body, egg(p, (0, -0.05, -0.050), (0.078, 0.10, 0.075)), 0.01)
-            body = cut(body, rod(p, (0, -0.06, 0.005), (0, -0.25, 0.022), 0.052, 0.056), 0.006)
-            return strands(p, join(base, body, 0.02), 0.0018, 260)
-        if kind == "ponytail":
-            d = join(base, ball(p, (0, 0.045, 0.108), 0.017), 0.012)
-            return strands(p, join(d, tail(p, [(0, 0.045, 0.118), (0, 0.020, 0.150), (0, -0.06, 0.150), (0.004, -0.15, 0.128)], [0.014, 0.024, 0.026, 0.006]), 0.006), 0.0015, 330)
-        if kind == "bun":
-            return strands(p, join(base, egg(p, (0, 0.085, 0.092), (0.036, 0.033, 0.034)), 0.008), 0.0013, 330)
-    return f
-
-
-def brows(p):
-    q = side(p)
-    return egg(q @ np.array([[np.cos(0.10), -np.sin(0.10), 0], [np.sin(0.10), np.cos(0.10), 0], [0, 0, 1]]), (0.034, 0.0195, -0.0805), (0.0165, 0.0036, 0.0150)) + 0.0004 * np.sin(p[..., 0] * 1500 + p[..., 1] * 700)
-
-
-def beard(kind):
-    def f(p):
-        q = side(p)
-        y = -0.0545
-        tache = chain(q, [(0.0, y + 0.0125, -0.0930), (0.014, y + 0.0095, -0.0890), (0.027, y - 0.002, -0.0790)], [0.0050, 0.0052, 0.0028], 0.004)
-        tache = strands(p, tache, 0.0005, 900)
-        if kind == "moustache":
-            return tache
-        lips = egg(p, (0, y - 0.001, -0.090), (0.0215, 0.0105, 0.030))
-        zone = beard_zone(p)
-        if kind == "goatee":
-            d = both(head(p) - 0.0065, np.maximum(q[..., 0] - 0.027, p[..., 1] - y - 0.004), 0.006)
-            d = both(d, np.maximum(-0.118 - p[..., 1], p[..., 2] + 0.045), 0.006)
-            return np.minimum(cut(strands(p, d, 0.0006, 700), lips, 0.003), tache)
-        long = 0.004 + 0.011 * step(-0.05, -0.09, p[..., 1])
-        d = np.minimum(skull(p), head(p)) - long
-        d = both(d, (0.5 - zone) * 0.016, 0.004)
-        return np.minimum(cut(strands(p, d, 0.0008, 600), lips, 0.003), tache)
-    return f
+def cropped(p):
+    """Hair cut to stubs, and what shows between longer hair, which tools/hair.py grows."""
+    return both(shell(p, 0.0005), -hairline(p, 0.060), 0.0015)
 
 
 # ---------- hats ----------
@@ -316,7 +191,7 @@ def hat(kind):
     def f(p):
         q = side(p)
         x, y, z = p[..., 0], p[..., 1], p[..., 2]
-        crown = egg(p, (0, 0.030, 0.012), (0.0905, 0.106, 0.1075))
+        crown = egg(p, (0, 0.030, 0.009), (0.0920, 0.106, 0.1145))
         seams = 0.0009 * np.exp(-((np.abs(np.sin(np.arctan2(x, z - 0.012) * 3)) * np.hypot(x, z - 0.012)) / 0.0016) ** 2)
         lean = y - 0.040 - 0.10 * (0.0 - z) * 0.35  # the band sits a little higher in front
         if kind == "cap":
@@ -336,9 +211,9 @@ def hat(kind):
             rows = 0.0006 * np.cos(np.clip(out, 0, 1) * 900)
             return np.minimum(np.minimum(top, lid), brim * 0.8 - rows * (out > 0.004))
         if kind == "beanie":
-            d = both(egg(p, (0, 0.036, 0.014), (0.0945, 0.113, 0.1105)), 0.030 - y + z * 0.25, 0.004)
+            d = both(egg(p, (0, 0.036, 0.010), (0.0955, 0.113, 0.1170)), 0.036 - y - z * 0.06, 0.004)
             a = np.arctan2(x, z - 0.014)
-            cuff = both(egg(p, (0, 0.036, 0.014), (0.099, 0.118, 0.115)), np.maximum(0.024 - y + z * 0.25, y - 0.066 - z * 0.25), 0.008)
+            cuff = both(egg(p, (0, 0.036, 0.010), (0.1000, 0.118, 0.1215)), np.maximum(0.030 - y - z * 0.06, y - 0.070 + z * 0.06), 0.008)
             d = d + 0.0010 * np.cos(a * 46)
             return np.minimum(np.minimum(d, cuff + 0.0013 * np.cos(a * 46)), ball(p, (0, 0.160, 0.014), 0.021) + 0.003 * bumps(p, 0.008, 4))
         if kind == "flat":
@@ -705,13 +580,7 @@ def parts():
     T = ((-0.48, 0.84, -0.20), (0.48, 1.62, 0.20))
     B = ((-0.24, 0.03, -0.19), (0.24, 1.02, 0.19))
     F = ((-0.19, -0.012, -0.22), (0.19, 0.18, 0.10))
-    for k, v in FACES.items():
-        yield k, lambda p, v=v: head(p, **v), ((-0.17, -0.27, -0.13), (0.17, 0.13, 0.12)), 0.0020, 26000, on_neck, lambda p, v=v: face_colour(p, **v)
-    yield "brows", brows, ((-0.06, 0.005, -0.11), (0.06, 0.035, -0.05)), 0.0010, 1400, None, None
-    for k in ("buzz", "short", "parting", "curly", "long", "ponytail", "bun"):
-        yield "hair_" + k, hair(k), H, 0.0026, 9000 if k in ("curly", "long") else 6000, None, None
-    for k in ("moustache", "goatee", "beard"):
-        yield "beard_" + k, beard(k), ((-0.09, -0.14, -0.12), (0.09, 0.02, 0.05)), 0.0018, 4000, None, None
+    yield "hair_buzz", cropped, H, 0.0026, 9000, None, lambda p: np.stack([step(0.0, 0.009, hairline(p)), 0 * p[:, 0], 0 * p[:, 0]], -1)  # red: how far in from the edge
     for k in ("cap", "visor", "bucket", "beanie", "flat"):
         yield "hat_" + k, hat(k), ((-0.17, 0.005, -0.18), (0.17, 0.19, 0.18)), 0.0018, 7000, None, (lambda p: np.stack([np.zeros(len(p)), ink(bill(p)), np.zeros(len(p))], -1)) if k in ("cap", "visor") else None
     yield "glasses", glasses, ((-0.10, -0.03, -0.12), (0.10, 0.035, 0.04)), 0.0011, 5000, None, None
@@ -773,7 +642,5 @@ if __name__ == "__main__":
             k = np.take_along_axis(w, top4, 1)
             k /= k.sum(1, keepdims=True)
             o["b"], o["w"] = top4.ravel().tolist(), k.round(3).ravel().tolist()
-            if bones is on_neck:
-                o["at"] = HEAD
         json.dump(o, open(f"{sys.argv[1]}/{name}.json", "w"))
         print(name, len(v), len(t))

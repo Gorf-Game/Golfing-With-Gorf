@@ -1,0 +1,62 @@
+shader_type spatial;
+render_mode cull_disabled, alpha_to_coverage;
+// Hair and beards: thin ribbons from tools/hair.py, each with a few dozen hairs drawn on it. TANGENT runs along the hair.
+// COLOR: red differs from ribbon to ribbon, green is how high it lies, blue runs from root to tip.
+uniform vec3 tint : source_color = vec3(0.2, 0.12, 0.08);
+uniform float pressed = 0.0; // under a hat: nothing sticks out above the band
+uniform float hang = 0.030; // where a hat begins to press it in; lower for hair that hangs loose
+uniform int beard = 0; // 1 all of it, 2 a goatee, 3 a moustache
+uniform sampler2D hairs : hint_default_white, filter_linear_mipmap_anisotropic, repeat_disable; // red: tone of each hair, green: how high it lies
+varying vec3 rest;
+varying vec3 along;
+varying float shift;
+
+void vertex() {
+	rest = VERTEX;
+	along = (MODELVIEW_MATRIX * vec4(TANGENT, 0.0)).xyz;
+	if ((beard == 2 && UV2.x < 0.5) || (beard == 3 && UV2.y < 0.5)) VERTEX = vec3(0.0); // folded away
+	vec3 middle = vec3(0.0, VERTEX.y, 0.009);
+	if (pressed > 0.7) VERTEX = mix(VERTEX, middle + (VERTEX - middle) * (hang < 0.0 ? 0.92 : 0.87) - vec3(0.0, 0.016, 0.0), smoothstep(hang, 0.058, rest.y));
+	else if (pressed > 0.0) VERTEX = middle + (VERTEX - middle) * (1.0 - 0.15 * smoothstep(0.015, 0.045, rest.y) * smoothstep(0.095, 0.070, rest.y)); // a visor only holds it in round the band
+}
+
+void fragment() {
+	if (pressed > 0.7 && rest.y > 0.066) discard; // inside the hat
+	vec4 h = texture(hairs, UV);
+	// far away the drawn hairs melt together: keep as much of them as there was
+	ALPHA = clamp(h.a * (1.0 + 0.35 * textureQueryLod(hairs, UV).x), 0.0, 1.0);
+	ALPHA_SCISSOR_THRESHOLD = 0.42;
+	ALPHA_ANTIALIASING_EDGE = 0.3;
+	ALPHA_TEXTURE_COORDINATE = UV * vec2(textureSize(hairs, 0));
+	float tone = h.r * 0.75 + COLOR.r * 0.25;
+	vec3 c = tint * mix(0.50, 1.30, tone);
+	c = mix(c, c * vec3(1.18, 1.08, 0.95), COLOR.b * COLOR.b * 0.6); // the sun bleaches the tips
+	float deep = mix(0.40, 1.0, smoothstep(0.0, 0.75, COLOR.g * 0.65 + h.g * 0.35)) * mix(0.70, 1.0, smoothstep(0.0, 0.35, COLOR.b));
+	ALBEDO = c * deep;
+	AO = deep;
+	shift = h.r - 0.5 + (COLOR.r - 0.5) * 0.5;
+	ROUGHNESS = 0.8;
+	SPECULAR = 0.05;
+	if (!FRONT_FACING) NORMAL = -NORMAL;
+}
+
+float band(vec3 t, vec3 h, float e) {
+	float d = dot(t, h);
+	return smoothstep(-1.0, 0.0, d) * pow(sqrt(max(0.0, 1.0 - d * d)), e);
+}
+
+void light() {
+	float att = mix(ATTENUATION, 1.0, 0.25); // some light gets through hair
+	vec3 t = normalize(along + 1e-4);
+	float nl = dot(NORMAL, LIGHT);
+	float across = sqrt(max(0.0, 1.0 - pow(dot(t, LIGHT), 2.0)));
+	float wrap = clamp(nl * 0.7 + 0.3, 0.0, 1.0);
+	DIFFUSE_LIGHT += wrap * mix(0.55, 1.0, across) * att * LIGHT_COLOR / PI;
+	// two soft bands: a faint white one off the outside of each hair, and a wider one in its own colour from within
+	vec3 h = normalize(LIGHT + VIEW);
+	float seen = clamp(nl * 0.8 + 0.2, 0.0, 1.0) * att;
+	float a = band(normalize(t + NORMAL * (-0.10 + shift * 0.30)), h, 90.0);
+	float b = band(normalize(t + NORMAL * (0.14 + shift * 0.45)), h, 16.0);
+	float through = pow(clamp(dot(-LIGHT, VIEW), 0.0, 1.0), 6.0) * ATTENUATION * 0.5; // sun from behind
+	SPECULAR_LIGHT += (vec3(0.022) * a + ALBEDO * b * 0.42) * seen * LIGHT_COLOR + ALBEDO * through * LIGHT_COLOR;
+}

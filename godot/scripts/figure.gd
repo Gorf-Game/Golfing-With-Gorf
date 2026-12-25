@@ -8,6 +8,9 @@ const UPPER := .29
 const FORE := .215 ## elbow to wrist
 const LEG := .418
 const WRIST := Vector3(-.012, .070, .044) ## in a right hand that grips
+const BROWS := [1.0, 1.0, 1.0, .75, 1.1, 1.0, .8, 1.0, .75, 1.0, .6, .7] ## how heavy they are on each face
+const EYES := [.0294, .0294, .0294, .0287, .0294, .0294, .0287, .0293, .0278, .0294, .0288, .0293] ## how far each face's eyes are from the middle
+const LAYERS := 14
 var look := Look.new()
 var head := Node3D.new()
 var hands: Array[Node3D] = [Node3D.new(), Node3D.new()] ## left, right
@@ -30,15 +33,17 @@ static func cloth(main: Color, green := Color.WHITE, red := Color.WHITE, blue :=
 static func top_cloth(l: Look) -> ShaderMaterial:
 	var m := cloth(l.shade("top_c"), l.shade("top_2"), Color.WHITE, Color.WHITE, 1.0 if l.mesh("top") in ["jumper", "vest"] else 0.0)
 	m.set_shader_parameter("pattern", l.v.top_p)
+	Brand.put(m, "top", l.v.top_b, l.shade("top_c"))
 	return m
 
 ## Puts a hand, bare or gloved, on a node. Both are modelled as right hands: the left is a reflection.
-static func make_hand(to: Node3D, pose: String, l: Look, left: bool) -> void:
+static func make_hand(to: Node3D, pose: String, l: Look, left: bool, own := true) -> void:
 	var glove := l.gloved(0 if left else 1)
 	var flip := Vector3(-1 if left else 1, 1, 1)
 	var h := MeshInstance3D.new()
 	h.mesh = part("hand_" + pose)
 	h.material_override = cloth(l.shade("glove_c"), Color.WHITE, l.shade("glove_c"), l.shade("glove_c"), 2.0) if glove else skin(l, false, true)
+	if glove: Brand.glove(h.material_override, pose, l.v.glove_b, l.shade("glove_c"), left, own)
 	h.scale = flip
 	to.add_child(h)
 	if not glove: return
@@ -62,6 +67,7 @@ static func make_cuff(to: Node3D, l: Look) -> void:
 static func make_arm(to: Node3D, l: Look) -> void:
 	_add_tube(to, [Vector2(.001, -.0235), Vector2(.013, -.0215), Vector2(.0205, -.013), Vector2(.0235, .0), Vector2(.0255, .04), Vector2(.034, .12), Vector2(.040, .18), Vector2(.0385, .24), Vector2(.043, .33), Vector2(.050, .46), Vector2(.052, 1.2)], skin(l))
 	var m := top_cloth(l)
+	m.set_shader_parameter("many", 0) # the marks are on the chest and the back
 	if l.long():
 		_add_tube(to, [Vector2(.026, .008), Vector2(.0325, .010), Vector2(.0335, .034), Vector2(.0335, .038), Vector2(.041, .046), Vector2(.049, .16), Vector2(.053, .25), Vector2(.060, .42), Vector2(.064, 1.2)], m)
 	else:
@@ -129,25 +135,45 @@ func _add(name: String, mat: Material, to: Node3D = _bones) -> MeshInstance3D:
 	_worn.append(o)
 	return o
 
+## Hair: the same shape a few times over, each a little further out. See shaders/hair.gdshader.
+func _fur(name: String, how: Dictionary, layers := LAYERS) -> void:
+	var many := MultiMesh.new()
+	many.transform_format = MultiMesh.TRANSFORM_3D
+	many.mesh = part(name)
+	many.instance_count = layers
+	for i in layers: many.set_instance_transform(i, Transform3D.IDENTITY)
+	var o := MultiMeshInstance3D.new()
+	o.multimesh = many
+	how.layers = float(layers)
+	o.material_override = World.shader_mat("hair", how)
+	o.extra_cull_margin = .1
+	head.add_child(o)
+	_worn.append(o)
+
 func wear(l: Look) -> void:
 	look = l
 	for o in _worn: o.queue_free()
 	_worn.clear()
 	for h in hands + _cuffs:
 		for c in h.get_children(): c.queue_free()
-	_add("face_%d" % l.v.face, skin(l, l.v.beard == 1))
+	_add("face_%d" % l.v.face, World.shader_mat("face", {tone = l.shade("skin"), beard = l.shade("hair_c"), brow = l.shade("hair_c").lerp(Color("2a1d15"), .4), stubble = 1.0 if l.v.beard == 1 else 0.0, brows = BROWS[l.v.face], map = load("res://assets/textures/face.png"), hairs = load("res://assets/textures/beard.png")}))
 	if not l.long(): _add("arms", skin(l))
-	var hair := World.shader_mat("hair", {tint = l.shade("hair_c"), pressed = 1.0 if l.v.hat else 0.0})
-	_add("brows", World.shader_mat("hair", {tint = l.shade("hair_c").lerp(Color("2a1d15"), .35)}), head)
-	if l.v.hair: _add("hair_" + l.mesh("hair"), hair, head)
-	if l.mesh("beard"): _add("beard_" + l.mesh("beard"), World.shader_mat("hair", {tint = l.shade("hair_c")}), head)
+	if l.v.hair:
+		var under := 0.0 if not l.v.hat else .5 if l.mesh("hat") == "visor" else 1.0
+		var loose := l.mesh("hair") != "buzz"
+		_fur("hair_buzz", {tint = l.shade("hair_c") * (.9 if loose else 1.0), pressed = under, len = .0012 if loose else .0022, whorl = Vector3(0, .10, .035), under = 1.0 if loose else 0.0}, 2 if loose else LAYERS)
+		if loose: _add("hair_" + l.mesh("hair"), World.shader_mat("strands", {tint = l.shade("hair_c"), pressed = under, hang = -.045 if l.mesh("hair") == "long" else .03, hairs = load("res://assets/textures/strands.png")}), head)
+	if l.v.beard > 1:
+		var how := {tint = l.shade("hair_c"), beard = 5 - l.v.beard}
+		_fur("fuzz_%d" % l.v.face, how.merged({tint = how.tint * .85, len = .0030, under = 1.0, hairs = load("res://assets/textures/beard.png")}, true), 2)
+		_add("beard_%d" % l.v.face, World.shader_mat("strands", how.merged({hairs = load("res://assets/textures/strands.png")})), head)
 	for e: float in [-1, 1]:
 		var s := SphereMesh.new()
-		s.radius = .0128; s.height = .0256; s.radial_segments = 24; s.rings = 14
+		s.radius = .0141; s.height = .0282; s.radial_segments = 32; s.rings = 18
 		var o := MeshInstance3D.new()
 		o.mesh = s
 		o.material_override = World.shader_mat("eye", {iris = l.shade("eyes")})
-		o.position = Vector3(e * .0305, .004, -.0765)
+		o.position = Vector3(e * EYES[l.v.face], .004, -.0665)
 		head.add_child(o)
 		_worn.append(o)
 	if l.v.glasses:
@@ -157,15 +183,18 @@ func wear(l: Look) -> void:
 		_add("lenses", g, head)
 	if l.v.hat:
 		var h := _add("hat_" + l.mesh("hat"), cloth(l.shade("hat_c"), l.shade("hat_2"), Color.WHITE, Color.WHITE, 1.0 if l.mesh("hat") == "beanie" else 0.0), head)
+		var kind := l.mesh("hat")
+		Brand.put(h.material_override, kind if kind in ["cap", "beanie"] else "low", l.v.hat_b, l.shade("hat_c"))
 		if l.v.hat == 2: h.transform = Transform3D(Basis(Vector3.UP, PI) * Basis(Vector3.RIGHT, .10), Vector3(0, -.004, .022))
 	_add("top_" + l.mesh("top"), top_cloth(l))
 	_add("bottom_" + l.mesh("legs"), cloth(l.shade("legs_c"), Color("3a281c"), Color.WHITE, Color("c9c4b4")))
 	if l.mesh("legs") == "shorts": _add("legs", skin(l))
 	if l.mesh("legs") in ["shorts", "plus"]: _add("socks_long" if l.mesh("legs") == "plus" else "socks_short", cloth(l.shade("top_c") if l.mesh("legs") == "plus" else Look.CLOTH[0], Color.WHITE, Color.WHITE, Color.WHITE, 1.0))
 	var pale := l.shade("shoes_c").get_luminance() > .5
-	_add("shoes_" + l.mesh("shoes"), cloth(l.shade("shoes_c"), l.shade("shoes_2"), Color("f0ede4") if l.mesh("shoes") != "golf" else l.shade("shoes_2").lerp(Color("e8e2d4"), .55), l.shade("shoes_2") if l.mesh("shoes") != "golf" else Color("f0ede4") if not pale else Color("d8d2c4"), 2.0))
+	var shoes := _add("shoes_" + l.mesh("shoes"), cloth(l.shade("shoes_c"), l.shade("shoes_2"), Color("f0ede4") if l.mesh("shoes") != "golf" else l.shade("shoes_2").lerp(Color("e8e2d4"), .55), l.shade("shoes_2") if l.mesh("shoes") != "golf" else Color("f0ede4") if not pale else Color("d8d2c4"), 2.0))
+	Brand.put(shoes.material_override, "saddles" if l.mesh("shoes") == "golf" else "shoes", l.v.shoes_b, l.shade("shoes_c"))
 	for i in 2:
-		make_hand(hands[i], "grip", l, i == 0)
+		make_hand(hands[i], "grip", l, i == 0, false)
 		if l.gloved(i): make_cuff(_cuffs[i], l)
 
 func _bone(i: int, basis: Basis, at: Vector3) -> void:

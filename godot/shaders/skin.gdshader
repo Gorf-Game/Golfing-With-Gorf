@@ -19,7 +19,7 @@ void fragment() {
 	c = mix(c, beard, COLOR.g * stubble * (0.35 + 0.45 * dots) * smoothstep(4.0, 1.0, -VERTEX.z * 0.6) + COLOR.g * stubble * 0.12);
 	c = mix(c, nails > 0.5 ? mix(tone, vec3(0.95, 0.80, 0.76), 0.45) : tone * vec3(0.16, 0.10, 0.09), COLOR.b * (nails > 0.5 ? 1.0 : 0.85));
 	c *= 0.97 + 0.06 * hs(floor(at * 700.0));
-	ALBEDO = c;
+	ALBEDO = c * 0.90;
 	ROUGHNESS = nails > 0.5 && COLOR.b > 0.5 ? 0.35 : mix(0.58, 0.40, COLOR.r);
 	SPECULAR = 0.35;
 	BACKLIGHT = tone * vec3(0.16, 0.05, 0.03);

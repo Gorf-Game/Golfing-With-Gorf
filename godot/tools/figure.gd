@@ -19,10 +19,18 @@ func _ready() -> void:
 			col.append(Color(d.c[i], d.c[i + 1], d.c[i + 2]))
 			uv.append(Vector2(p.x, p.y))
 			uv2.append(Vector2(p.z, 0))
+		if d.has("uv"): # a map of its own
+			for i in v.size(): uv[i] = Vector2(d.uv[i * 2], d.uv[i * 2 + 1])
 		var a := []
 		a.resize(Mesh.ARRAY_MAX)
 		a[Mesh.ARRAY_VERTEX] = v; a[Mesh.ARRAY_NORMAL] = nrm; a[Mesh.ARRAY_COLOR] = col; a[Mesh.ARRAY_TEX_UV] = uv; a[Mesh.ARRAY_TEX_UV2] = uv2
 		a[Mesh.ARRAY_INDEX] = PackedInt32Array(d.t)
+		if d.has("uv2"):
+			for i in v.size(): uv2[i] = Vector2(d.uv2[i * 2], d.uv2[i * 2 + 1])
+		if d.has("along"): # which way hairs run
+			var along := PackedFloat32Array()
+			for i in range(0, d.along.size(), 3): along.append_array([d.along[i], d.along[i + 1], d.along[i + 2], 1.0])
+			a[Mesh.ARRAY_TANGENT] = along
 		if d.has("b"):
 			a[Mesh.ARRAY_BONES] = PackedInt32Array(d.b)
 			a[Mesh.ARRAY_WEIGHTS] = PackedFloat32Array(d.w)
