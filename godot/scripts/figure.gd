@@ -162,11 +162,14 @@ func wear(l: Look) -> void:
 		var under := 0.0 if not l.v.hat else .5 if l.mesh("hat") == "visor" else 1.0
 		var loose := l.mesh("hair") != "buzz"
 		_fur("hair_buzz", {tint = l.shade("hair_c") * (.9 if loose else 1.0), pressed = under, len = .0012 if loose else .0022, whorl = Vector3(0, .10, .035), under = 1.0 if loose else 0.0}, 2 if loose else LAYERS)
-		if loose: _add("hair_" + l.mesh("hair"), World.shader_mat("strands", {tint = l.shade("hair_c"), pressed = under, hang = -.045 if l.mesh("hair") == "long" else .03, hairs = load("res://assets/textures/strands.png")}), head)
+		if loose:
+			var o := _add("hair_" + l.mesh("hair"), World.shader_mat("strands", {tint = l.shade("hair_c"), pressed = under, hang = -.045 if l.mesh("hair") == "long" else .03, hairs = load("res://assets/textures/strands.png")}), head)
+			o.visibility_range_end = 60 # from there on only what is under it shows
 	if l.v.beard > 1:
 		var how := {tint = l.shade("hair_c"), beard = 5 - l.v.beard}
 		_fur("fuzz_%d" % l.v.face, how.merged({tint = how.tint * .85, len = .0030, under = 1.0, hairs = load("res://assets/textures/beard.png")}, true), 2)
-		_add("beard_%d" % l.v.face, World.shader_mat("strands", how.merged({hairs = load("res://assets/textures/strands.png")})), head)
+		var o := _add("beard_%d" % l.v.face, World.shader_mat("strands", how.merged({hairs = load("res://assets/textures/strands.png")})), head)
+		o.visibility_range_end = 25; o.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
 	for e: float in [-1, 1]:
 		var s := SphereMesh.new()
 		s.radius = .0141; s.height = .0282; s.radial_segments = 32; s.rings = 18
