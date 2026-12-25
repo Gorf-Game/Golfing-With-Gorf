@@ -3,6 +3,7 @@ extends Node3D
 const VIEWS := {tee = [Vector3(0, 9.9, 2.7), Vector3(-5, 5, -60)], fairway = [Vector3(5, 0, -120), Vector3(45, 6, -330)], lake = [Vector3(20, 0, -150), Vector3(80, 0, -215)],
 	green = [Vector3(38, 0, -314), Vector3(48, 5.4, -333)], house = [Vector3(-10, 0, 30), Vector3(-22, 10, 72)], third = [Vector3(207, 0, -360), Vector3(180, 6, -250)], fifth = [Vector3(326, 0, -449), Vector3(470, 5, -412)],
 	cup = [Vector3(1, 0, 2), Vector3.ZERO], shore = [Vector3(1, 0, 3), Vector3.ZERO], splash = [Vector3(1, 0, 3), Vector3.ZERO],
+	bunker = [Vector3(1, 0, 1), Vector3.ZERO], gravel = [Vector3(1, 0, 1), Vector3.ZERO], sky = [Vector3(40, 0, 190), Vector3(-62, 60, 128)],
 	path = [Vector3(1, 0, 1), Vector3(0, 0, 0)], tenth = [Vector3(-79, 0, 31), Vector3(-95, 8, -100)], above = [Vector3(-150, 120, 330), Vector3(0, 0, -50)], last = [Vector3(40, 0, 190), Vector3(-62, 11, 128)]}
 func _ready() -> void:
 	var a := OS.get_cmdline_user_args()
@@ -21,6 +22,12 @@ func _ready() -> void:
 		if v in ["shore", "splash"]: p = Vector3(20, 0, -150); while Course.ground(p.x, p.z) > Course.WATER + .5: p += Vector3(.6, 0, -.65)
 		if v == "shore": to = p + Vector3(60, .5, -66)
 		if v == "splash": to = p + Vector3(6, 0, -6.6); to.y = Course.WATER
+		if v == "gravel": var way := Course.paths[2]; p = Vector3(way[60].x, 0, way[60].y); to = p.lerp(Vector3(way[64].x, 0, way[64].y), .5); to.y = Course.ground(to.x, to.z)
+		if v == "bunker":
+			p = Vector3(38, 0, -314)
+			for i in 4000:
+				var q := Vector2(45, -330) + Vector2.from_angle(i * .1) * (12 + i * .005)
+				if Course.surface(q.x, q.y) == "sand": to = Vector3(q.x, Course.ground(q.x, q.y), q.y); p = to + Vector3(3.5, 0, 4); p.y = 0; break
 		if p.y == 0: p.y = Course.ground(p.x, p.z) + 1.66
 		cam.position = p; cam.look_at(to); w.follow(cam, Vector3.ZERO, 1.0 if v == "green" else 0.0)
 		if v == "splash":

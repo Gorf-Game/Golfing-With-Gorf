@@ -1,18 +1,56 @@
 shader_type sky;
 uniform vec3 sun_dir;
-float h2(vec2 p) { return fract(sin(dot(p, vec2(12.98, 78.23))) * 43758.5); }
-float n2(vec2 p) { vec2 i = floor(p), f = fract(p); f = f * f * (3.0 - 2.0 * f); return mix(mix(h2(i), h2(i + vec2(1, 0)), f.x), mix(h2(i + vec2(0, 1)), h2(i + vec2(1, 1)), f.x), f.y); }
+uniform int steps = 32;
+uniform sampler2D heaps : repeat_enable, filter_linear_mipmap; // see tools/textures.py
+uniform sampler3D lumps : repeat_enable, filter_linear;
+const float LOW = 900.0; // the flat undersides of the clouds, metres up
+const float TALL = 750.0;
+
+// How thick the cloud is here: h runs from the underside, 0, to the highest top, 1.
+float thick(vec2 q, float h, float lod) {
+	vec2 w = q + TIME * vec2(3.6, 1.8);
+	float d = textureLod(heaps, w / 9000.0, lod + 2.0).r - 0.665 - 0.28 * h * h;
+	if (d < -0.24) return 0.0;
+	vec3 p = vec3(w.x, h * TALL, w.y);
+	d += (textureLod(lumps, p / 1500.0, 0.0).r - 0.50) * 0.42;
+	if (d > -0.08 && d < 0.30) d += (textureLod(lumps, p / 430.0, 0.0).r - 0.50) * 0.15 * clamp(1.6 - lod * 0.5, 0.0, 1.0);
+	return clamp(d * 7.0, 0.0, 1.0) * smoothstep(0.0, 0.10, h);
+}
+
 void sky() {
 	vec3 v = EYEDIR;
 	float y = max(v.y, 0.0), s = max(dot(v, sun_dir), 0.0);
 	vec3 c = mix(mix(vec3(0.74, 0.70, 0.60), vec3(0.34, 0.53, 0.74), smoothstep(0.0, 0.26, y)), vec3(0.11, 0.26, 0.52), smoothstep(0.18, 0.95, y));
+	vec3 haze = c;
 	c += vec3(0.5, 0.32, 0.13) * pow(s, 6.0) * 0.75 + vec3(1.0, 0.85, 0.6) * pow(s, 90.0) * 0.35;
 	if (!AT_CUBEMAP_PASS) c += vec3(3.0, 2.5, 1.7) * smoothstep(0.9994, 0.9997, s);
-	vec2 p = v.xz / (y + 0.12);
-	p = vec2(p.x * 0.8 + p.y * 0.35, p.y * 2.1 - p.x * 0.5) + TIME * 0.002;
-	float f = n2(p) * 0.5 + n2(p * 2.1 + 3.0) * 0.27 + n2(p * 4.3) * 0.15 + n2(p * 9.1) * 0.08;
-	f = smoothstep(0.46, 0.86, f) * smoothstep(0.02, 0.2, v.y);
-	c = mix(c, vec3(0.93, 0.87, 0.78) + vec3(0.12, 0.06, 0.0) * pow(s, 5.0), f * 0.85);
+	if (y > 0.015) {
+		// high wisps
+		vec2 p = v.xz / (y + 0.10) * 0.11 + TIME * 0.00015;
+		float w = textureLod(heaps, p, 1.0 + 0.12 / (y + 0.05)).b * 0.75 + textureLod(heaps, p * 3.1, 1.0 + 0.12 / (y + 0.05)).b * 0.25;
+		c = mix(c, vec3(0.95, 0.90, 0.82) + vec3(0.25, 0.14, 0.03) * pow(s, 5.0), smoothstep(0.50, 0.95, w) * 0.5 * smoothstep(0.02, 0.25, y));
+		// heaped clouds, walked through from below
+		int many = AT_CUBEMAP_PASS ? 5 : steps;
+		float up = y + 0.035, len = TALL / up / float(many), clear = 1.0; // the ground curves away, so none are endlessly far
+		float at = AT_CUBEMAP_PASS ? 0.5 : 0.25 + 0.5 * fract(52.9829189 * fract(dot(FRAGCOORD.xy, vec2(0.06711056, 0.00583715))));
+		float lod = clamp(log2(LOW / up / 5200.0 / (y + 0.25)), 0.0, 5.0);
+		vec3 lit = vec3(0.0);
+		for (int i = 0; i < many && clear > 0.03; i++) {
+			float h = (float(i) + at) / float(many);
+			vec2 q = v.xz * (LOW + TALL * h) / up;
+			float d = thick(q, h, lod);
+			if (d <= 0.0) continue;
+			float shade = thick(q + sun_dir.xz * 170.0, h + 0.10, lod + 0.5) + 0.7 * thick(q + sun_dir.xz * 420.0, h + 0.24, lod + 1.0);
+			float sunny = exp(-shade * 1.8) * (0.55 + 0.45 * h);
+			vec3 col = mix(vec3(0.36, 0.41, 0.50), vec3(0.56, 0.61, 0.69), h) + vec3(0.80, 0.62, 0.40) * sunny * (1.0 + 1.3 * pow(s, 8.0));
+			float gone = exp(-d * min(len, 120.0) * 0.022);
+			lit += clear * (1.0 - gone) * col;
+			clear *= gone;
+		}
+		float far = smoothstep(0.02, 0.20, y);
+		vec3 cl = lit + c * clear;
+		c = mix(c, mix(mix(haze, vec3(0.72, 0.70, 0.66), 0.3) * (1.0 - clear) + c * clear, cl, far), smoothstep(0.015, 0.07, y));
+	}
 	if (v.y < 0.0) c = mix(c, vec3(0.11, 0.14, 0.055), smoothstep(0.0, -0.08, v.y));
 	COLOR = c;
 }

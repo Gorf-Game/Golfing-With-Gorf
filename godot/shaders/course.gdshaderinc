@@ -14,6 +14,10 @@ float ns(vec2 p) {
 	f = f * f * (3.0 - 2.0 * f);
 	return mix(mix(hs(i), hs(i + vec2(1, 0)), f.x), mix(hs(i + vec2(0, 1)), hs(i + vec2(1, 1)), f.x), f.y);
 }
+// Mowing stripes: light and dark by turns, with a soft join.
+float stripe(float x) { x = fract(x); return smoothstep(0.46, 0.54, x) * (1.0 - smoothstep(0.96, 1.0, x)) + 0.5 * (1.0 - smoothstep(0.0, 0.04, x)); }
+// The first cut: how much of the fairway is left this far outside its edge.
+float first_cut(float d) { return 1.0 - smoothstep(-0.20, 0.95, d); }
 // The shade of passing clouds.
 float cloud(vec2 q) {
 	vec2 p = (q - drift * TIME) / 190.0;

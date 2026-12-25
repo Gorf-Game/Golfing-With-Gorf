@@ -34,7 +34,7 @@ void vertex() {
 	float sht = m.y + (ns(root * 2.6) - 0.5) * 0.2;
 	float dp = smoothstep(9.0, 17.0, m.y + (ns(root * 0.4) - 0.5) * 7.0), cl = ns(root * 0.9);
 	float ed = 1.0 - smoothstep(0.36, 0.5, max(abs(b.x - mid.x), abs(b.y - mid.y)) / size);
-	float hgt = sht < 0.0 ? 0.020 : mix(mix(0.055, 0.10, cl) * smoothstep(-0.1, 0.7, sht) + 0.012, mix(0.20, 0.52, cl * cl + 0.25 * ins.w), dp);
+	float hgt = sht < -0.2 ? 0.020 : mix(mix(0.055, 0.10, cl) * smoothstep(-0.2, 1.3, sht) + 0.020, mix(0.20, 0.52, cl * cl + 0.25 * ins.w), dp);
 	if (m.w < 0.45 && sht > -9.0) hgt = max(hgt, 0.085); // ragged bunker lip
 	if (kind == 1 && sht < 0.1) hgt = 0.0;
 	if (kind == 2) hgt *= step(0.35, dp);
@@ -53,11 +53,12 @@ void vertex() {
 	VERTEX.y += h * hgt * (1.0 - 0.22 * h * length(bend));
 	NORMAL = normalize(vec3(-sl.x, 1.0, -sl.y) + 0.22 * vec3(fd.x, 0.0, fd.y));
 	vn = (VIEW_MATRIX * vec4(NORMAL, 0.0)).xyz;
+	float cut = first_cut(sht);
 	vec3 dc = mix(vec3(0.235, 0.225, 0.105), vec3(0.17, 0.20, 0.10), ns(root * 0.05));
-	vec3 c = sht < 0.0 ? mix(vec3(0.205, 0.290, 0.135), vec3(0.225, 0.312, 0.150), step(0.5, fract(root.y / 11.0))) : mix(vec3(0.135, 0.200, 0.098), dc, dp);
-	c = mix(c, vec3(0.34, 0.29, 0.15), step(0.86, ins.w) * (sht < 0.0 ? 0.12 : 0.55)); // dead stalks
+	vec3 c = mix(mix(vec3(0.135, 0.200, 0.098), dc, dp), mix(vec3(0.205, 0.290, 0.135), vec3(0.225, 0.312, 0.150), stripe(root.y / 11.0)), cut);
+	c = mix(c, vec3(0.34, 0.29, 0.15), step(0.86, ins.w) * mix(0.55, 0.12, cut)); // dead stalks
 	c *= 0.82 + 0.4 * fract(ins.w * 13.7);
-	float sh = sht < 0.0 ? 0.25 : 1.0;
+	float sh = mix(1.0, 0.25, cut);
 	vec3 view = normalize(VERTEX - CAMERA_POSITION_WORLD);
 	gc = c * mix(1.0 - 0.52 * sh, 1.0 + 0.42 * sh, h) + vec3(0.20, 0.19, 0.05) * h * sh * pow(max(dot(view, sun_dir), 0.0), 3.0);
 	gc = mix(gc, mix(gc, vec3(0.42, 0.35, 0.19), 0.6), dp * smoothstep(0.6, 1.0, h));

@@ -51,6 +51,17 @@ func put(mesh: Mesh, mat: Material, at := Vector3.ZERO, shadow := true) -> MeshI
 func tex(name: String) -> Texture2D:
 	return load("res://assets/textures/%s.png" % name)
 
+## The block of billows the clouds are carved from, put back together from its slices.
+static func lumps() -> ImageTexture3D:
+	var all: Image = (load("res://assets/textures/lumps.png") as Texture2D).get_image()
+	all.decompress()
+	all.convert(Image.FORMAT_L8)
+	var cut: Array[Image] = []
+	for i in 64: cut.append(all.get_region(Rect2i(i % 8 * 64, i / 8 * 64, 64, 64)))
+	var o := ImageTexture3D.new()
+	o.create(Image.FORMAT_L8, 64, 64, 64, false, cut)
+	return o
+
 func _ready() -> void:
 	divots.resize(12)
 	_heights = ImageTexture.create_from_image(Image.create_from_data(Course.NX + 1, Course.NZ + 1, false, Image.FORMAT_RF, Course.grid.to_byte_array()))
@@ -86,7 +97,7 @@ func _light() -> void:
 	add_child(sun)
 	env = Environment.new()
 	var sky := Sky.new()
-	sky.sky_material = shader_mat("sky", {sun_dir = dir})
+	sky.sky_material = shader_mat("sky", {sun_dir = dir, heaps = tex("clouds"), lumps = lumps()})
 	sky.process_mode = Sky.PROCESS_MODE_QUALITY
 	sky.radiance_size = Sky.RADIANCE_SIZE_256
 	env.background_mode = Environment.BG_SKY
@@ -134,7 +145,7 @@ func _ground() -> void:
 	nrm.resize(pts.size())
 	nrm.fill(Vector3.UP)
 	var m := _cells(pts, nrm, idx)
-	ground_mat = shader_mat("ground", {mown = tex("turf_mown"), long_t = tex("turf_long"), sun_dir = SUN.normalized(), dvt = divots, heights = _heights, field = _field})
+	ground_mat = shader_mat("ground", {mown = tex("turf_mown"), long_t = tex("turf_long"), stones = tex("gravel"), grains = tex("sand"), sun_dir = SUN.normalized(), dvt = divots, heights = _heights, field = _field})
 	for j in Course.NZ / N:
 		for i in Course.NX / N:
 			var low := 1e9
@@ -163,7 +174,7 @@ func _ground() -> void:
 				for k in cut:
 					for t in 6: rest[k + t] = rest[k] # flattened to nothing
 				mine = _cells(pts, nrm, rest)
-				var cm := shader_mat("ground_cup", {mown = tex("turf_mown"), long_t = tex("turf_long"), sun_dir = SUN.normalized(), dvt = divots, heights = _heights, field = _field, pin = h.pin})
+				var cm := shader_mat("ground_cup", {mown = tex("turf_mown"), long_t = tex("turf_long"), stones = tex("gravel"), grains = tex("sand"), sun_dir = SUN.normalized(), dvt = divots, heights = _heights, field = _field, pin = h.pin})
 				_cups.append(cm)
 				var near := put(_cells(pts, nrm, out), cm, Vector3(Course.X0 + i * N * Course.CELL, 0, Course.Z0 + j * N * Course.CELL), false)
 				near.custom_aabb = AABB(Vector3(c.x * Course.CELL, Course.ground(h.pin.x, h.pin.y) - 1, c.y * Course.CELL), Vector3(4, 2, 4))

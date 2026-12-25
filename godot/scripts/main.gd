@@ -259,6 +259,7 @@ func _options() -> void:
 	get_viewport().scaling_3d_scale = [.75, 1.0, 1.0][quality]
 	get_viewport().msaa_3d = [Viewport.MSAA_DISABLED, Viewport.MSAA_2X, Viewport.MSAA_4X][quality]
 	world.env.ssao_enabled = quality > 0
+	(world.env.sky.sky_material as ShaderMaterial).set_shader_parameter("steps", [12, 24, 40][quality])
 	world.env.ssr_enabled = quality > 0
 	world.mirrors = quality
 	RenderingServer.directional_shadow_atlas_set_size([2048, 4096, 8192][quality], true)
