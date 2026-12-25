@@ -181,6 +181,11 @@ func _ready() -> void:
 	fade.color = Color("dcd8cc"); fade.modulate.a = 0; fade.mouse_filter = Control.MOUSE_FILTER_IGNORE
 	_start(); _menu(); _chart(); _mixer()
 	wardrobe = Wardrobe.new(self); _full(wardrobe, self)
+	controls = Controls.new(self); _full(controls, self)
+	controls.closed.connect(func() -> void:
+		if menu.visible: _menu_b.keys.grab_focus()
+		elif start.visible: _start_b.keys.grab_focus())
+	show_keys()
 	meter = Meter.new(); add_child(meter)
 	_let_through(play)
 	_let_through(chart)
@@ -189,6 +194,12 @@ func _ready() -> void:
 func _let_through(c: Node) -> void:
 	if c is Control and not c is Button: c.mouse_filter = Control.MOUSE_FILTER_IGNORE
 	for k in c.get_children(): _let_through(k)
+
+const HOW := "Aim with the mouse and scroll to change club. Hold the left button or {jump} to step up to the ball, sweep right to take the club back, then left to swing (the other way round if you choose left-handed under Your golfer). How far back you go and how fast you swipe through set the power. Stay level to hit it straight: drift down and it draws, drift up and it fades. The panel in the bottom right shows your speed, path and shot shape. Walk with {walk}, jump with {jump}, or press {ride} by the buggy to drive. Hold {spin} and move the mouse to add spin. Hold right click for the rangefinder, {card} for your scorecard, and {map} for the map. Play the holes in order: the arrow leads you to the next tee."
+const CHEAT := "\nHold click: step up and swing      Scroll, {prev}, {next}: change club\n1, 3 to 9: that club (5 again: 5 wood)      0: wedges      {putter}: putter\n{walk}, {run}: walk, run      {jump}: jump      {go}: go to your ball or the next tee\nKeep {jump} down, hold {left} or {right} and turn the same way: every hop gets faster\n{ride}: get in or out of the buggy      {call}: call it over      {jump} in a turn: drift\nHold {spin} or the wheel and move the mouse: spin      Tap {spin}: normal spin\nRight click or {range}: rangefinder      {card}: scorecard      {map}: map\n{restart}: restart hole      {mute}: sound on or off      {fps}: frame rate"
+var _how: Label
+var _cheat: Label
+var controls: Controls
 
 func _start() -> void:
 	start = _full(MarginContainer.new(), self)
@@ -200,7 +211,7 @@ func _start() -> void:
 	var box := PanelContainer.new()
 	var st := StyleBoxFlat.new(); st.bg_color = Color(INK, .78); st.set_content_margin_all(18); box.add_theme_stylebox_override("panel", st)
 	var how := _label(17, 500, PALE); how.autowrap_mode = TextServer.AUTOWRAP_WORD_SMART; how.custom_minimum_size.x = 600
-	how.text = "Aim with the mouse and scroll to change club. Hold the left button or Space to step up to the ball, sweep right to take the club back, then left to swing (the other way round if you choose left-handed under Your golfer). How far back you go and how fast you swipe through set the power. Stay level to hit it straight: drift down and it draws, drift up and it fades. The panel in the bottom right shows your speed, path and shot shape. Walk with WASD, jump with Space, or press E by the buggy to drive. Hold C and move the mouse to add spin. Hold right click for the rangefinder, Tab for your scorecard, and N for the map. Play the holes in order: the arrow leads you to the next tee."
+	_how = how
 	box.add_child(how); v.add_child(box)
 	var g := Control.new(); g.custom_minimum_size.y = 10; v.add_child(g)
 	var land := HBoxContainer.new(); land.add_theme_constant_override("separation", 12); v.add_child(land)
@@ -225,6 +236,7 @@ func _start() -> void:
 	Update.changed.connect(_news); _news()
 
 	var sound := _button("Sound", true); sound.pressed.connect(func() -> void: pressed.emit("sound")); row.add_child(sound); _start_b.sound = sound
+	var ctl := _button("Controls", true); ctl.pressed.connect(func() -> void: pressed.emit("keys")); row.add_child(ctl); _start_b.keys = ctl
 	var you := _button("Your golfer", true); you.pressed.connect(func() -> void: pressed.emit("look")); row.add_child(you); row.move_child(you, 2); _start_b.look = you
 
 	_solo_row = row
@@ -363,14 +375,14 @@ func _menu() -> void:
 	var v: VBoxContainer = p[1]
 	v.add_theme_constant_override("separation", 2)
 	v.add_child(_label(36, 600, PALE)); _paused = v.get_child(0)
-	for q: Array in [["resume", "Resume"], ["restart", "Restart hole"], ["fresh", "Start a new round"], ["pace", ""], ["sens", ""], ["chase", ""], ["quality", ""], ["fps", ""], ["full", "Full screen (F11)"], ["look", "Your golfer"], ["sound", "Sound settings"], ["update", "Restart to update"], ["title", "Quit to main menu"], ["quit", "Quit to desktop"]]:
+	for q: Array in [["resume", "Resume"], ["restart", "Restart hole"], ["fresh", "Start a new round"], ["pace", ""], ["sens", ""], ["chase", ""], ["quality", ""], ["fps", ""], ["full", "Full screen (F11)"], ["look", "Your golfer"], ["keys", "Controls"], ["sound", "Sound settings"], ["update", "Restart to update"], ["title", "Quit to main menu"], ["quit", "Quit to desktop"]]:
 		var b := _button(q[1]); b.alignment = HORIZONTAL_ALIGNMENT_LEFT
 		for s: String in ["normal", "hover", "pressed", "focus"]: b.get_theme_stylebox(s).content_margin_top = 8; b.get_theme_stylebox(s).content_margin_bottom = 8
 		b.pressed.connect(func() -> void: pressed.emit(q[0]))
 		v.add_child(b); _menu_b[q[0]] = b
 	_news()
 	var keys := _label(15, 500, PALE)
-	keys.text = "\nHold click: step up and swing      Scroll, Q, E: change club\n1, 3 to 9: that club (5 again: 5 wood)      0: wedges      P: putter\nWASD, Shift: walk, run      Space: jump      F: go to your ball or the next tee\nKeep Space down, hold A or D and turn the same way: every hop gets faster\nE: get in or out of the buggy      B: call it over      Space in a turn: drift\nHold C or the wheel and move the mouse: spin      Tap C: normal spin\nRight click or G: rangefinder      Tab: scorecard      N: map\nR: restart hole      M: sound on or off      F3: frame rate"
+	_cheat = keys
 	v.add_child(keys)
 
 func set_option(name: String, text: String) -> void:
@@ -435,6 +447,12 @@ func show_sound() -> void:
 func back_from_wardrobe() -> void:
 	if menu.visible: _menu_b.look.grab_focus()
 	elif start.visible: _start_b.look.grab_focus()
+
+## Every text that names a key.
+func show_keys() -> void:
+	_how.text = Keys.fill(HOW)
+	_cheat.text = Keys.fill(CHEAT)
+	_menu_b.full.text = Keys.fill("Full screen ({full})")
 
 func open_mixer(on: bool) -> void:
 	mixer.visible = on

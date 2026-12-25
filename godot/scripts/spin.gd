@@ -57,4 +57,4 @@ func _draw() -> void:
 	var said := _lines()
 	if said.is_empty(): said.append("Normal spin")
 	for i in said.size(): _word(said[i], 157 + i * 20, 16, _bold)
-	_word("Tap C: back to normal" if spin != Vector2.ZERO and not busy else "Hold C, move the mouse", SIZE.y - 14, 14, _text, Color(PALE, .85))
+	_word(Keys.fill("Tap {spin}: back to normal") if spin != Vector2.ZERO and not busy else Keys.fill("Hold {spin}, move the mouse"), SIZE.y - 14, 14, _text, Color(PALE, .85))

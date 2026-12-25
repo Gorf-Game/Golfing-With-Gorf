@@ -125,6 +125,10 @@ func _ready() -> void:
 	me.wear(outfit)
 	held.wear(outfit)
 	hud.wardrobe.done.connect(dress)
+	hud.controls.changed.connect(func() -> void:
+		hud.show_keys()
+		_options()
+		_save())
 	hud.pressed.connect(_menu)
 	hud.club_picked.connect(set_club)
 	hud.join_game.connect(func(code: String, host: bool) -> void:
@@ -276,6 +280,7 @@ func _props() -> void:
 func _load() -> void:
 	var c := ConfigFile.new()
 	c.load("user://settings.cfg")
+	Keys.from(c)
 	sens = clampf(float(c.get_value("game", "sensitivity", 1.0)), .25, 3)
 	sw.pace = clampi(int(c.get_value("game", "pace", 1)), 0, 2)
 	quality = clampi(int(c.get_value("game", "quality", 1)), 0, 2)
@@ -319,6 +324,7 @@ func _save() -> void:
 	c.set_value("game", "sensitivity", sens); c.set_value("game", "pace", sw.pace); c.set_value("game", "quality", quality); c.set_value("game", "chase", chasing); c.set_value("game", "fps", counting); c.set_value("game", "look", outfit.pack())
 	c.set_value("game", "muted", Sfx.muted); c.set_value("game", "name", hud.nick.text)
 	for k: String in Sfx.KINDS: c.set_value("sound", k, Sfx.level[k])
+	Keys.to(c)
 	c.save("user://settings.cfg")
 
 func _options() -> void:
@@ -326,7 +332,7 @@ func _options() -> void:
 	hud.set_option("sens", "Mouse sensitivity: %d%%" % roundi(sens * 100))
 	hud.set_option("chase", "Camera: " + ("follows the ball" if chasing else "stays with you"))
 	hud.set_option("quality", "Graphics: " + ["low", "medium", "high"][quality])
-	hud.set_option("fps", "Frame rate counter: " + ("on" if counting else "off") + " (F3)")
+	hud.set_option("fps", "Frame rate counter: " + ("on" if counting else "off") + Keys.fill(" ({fps})"))
 	if hud.meter.visible != counting: hud.meter.watch(counting)
 	hud.show_sound()
 	for i in world.grass.size():
@@ -375,6 +381,7 @@ func _menu(what: String) -> void:
 		"full": _fullscreen()
 		"sound": hud.open_mixer(true)
 		"look": hud.wardrobe.open(outfit)
+		"keys": hud.controls.open()
 		"mute": Sfx.muted = not Sfx.muted
 		"start_game": party.play()
 		"leave_game": party.leave()
@@ -446,12 +453,16 @@ func _notification(what: int) -> void:
 
 # ---------- input ----------
 func _unhandled_input(e: InputEvent) -> void:
-	if e is InputEventKey and e.pressed and not e.echo and e.keycode == KEY_F3: _menu("fps")
-	if e is InputEventKey and e.pressed and not e.echo and e.keycode == KEY_F11:
+	if e is InputEventKey and e.pressed and not e.echo and Keys.is_it(e, "fps"): _menu("fps")
+	if e is InputEventKey and e.pressed and not e.echo and Keys.is_it(e, "full"):
 		_fullscreen()
 		return
 	if e.is_action_pressed("ui_cancel") and hud.wardrobe.visible:
 		hud.wardrobe.close()
+		return
+	if e.is_action_pressed("ui_cancel") and hud.controls.visible:
+		hud.controls.close()
+		get_viewport().set_input_as_handled()
 		return
 	if e.is_action_pressed("ui_cancel") and hud.mixer.visible:
 		hud.open_mixer(false)
@@ -480,38 +491,38 @@ func _unhandled_input(e: InputEvent) -> void:
 		elif e.pressed and e.button_index == MOUSE_BUTTON_WHEEL_DOWN: set_club(mini(club + 1, Ball.PUTTER))
 		elif e.pressed and e.button_index == MOUSE_BUTTON_WHEEL_UP: set_club(maxi(club - 1, 0))
 	elif e is InputEventKey and not e.echo:
-		if e.physical_keycode == KEY_SPACE and phase == "drive": pass
-		elif e.physical_keycode == KEY_SPACE:
+		if Keys.is_it(e, "jump") and phase == "drive": pass
+		elif Keys.is_it(e, "jump"):
 			if e.pressed:
 				if phase == "roam" and (airborne or vel.length() > 1 or not near_ball()): hopping = true
 				else: press()
 			else: release()
-		elif e.physical_keycode == KEY_C: hold_pick(e.pressed)
+		elif Keys.is_it(e, "spin"): hold_pick(e.pressed)
 		elif e.pressed:
-			match e.physical_keycode:
-				KEY_Q: set_club(posmod(club - 1, Ball.CLUBS.size()))
-				KEY_E when phase in ["roam", "drive"]: ride()
-				KEY_B: call_buggy()
-				KEY_G: scope(not held.scope_up)
-				KEY_N: hud.chart.visible = not hud.chart.visible and phase != "swing"
-				KEY_E: set_club((club + 1) % Ball.CLUBS.size())
-				# the number on the club; 5 again for the 5 wood, 0 again for the next wedge
-				KEY_1: set_club(0)
-				KEY_3: set_club(1)
-				KEY_5: set_club(2 if club == 4 else 4)
-				KEY_4, KEY_6, KEY_7, KEY_8, KEY_9: set_club(e.physical_keycode - KEY_1)
-				KEY_0: set_club(club + 1 if club >= Ball.WEDGE and club < Ball.PUTTER - 1 else Ball.WEDGE)
-				KEY_P: set_club(Ball.PUTTER)
-				KEY_F:
-					if phase == "roam" and near_ball():
-						if may_play(): line_up()
-					elif phase in ["roam", "drive"] and may_play(): walk(Callable())
-				KEY_R:
-					if phase in ["aim", "roam", "drive"] and not party.on: restart()
-				KEY_TAB: toggle_card()
-				KEY_M:
-					_menu("mute")
-					hud.say("Sound off" if Sfx.muted else "Sound on")
+			var k: int = e.physical_keycode
+			if Keys.is_it(e, "ride") and phase in ["roam", "drive"]: ride()
+			elif Keys.is_it(e, "prev"): set_club(posmod(club - 1, Ball.CLUBS.size()))
+			elif Keys.is_it(e, "next"): set_club((club + 1) % Ball.CLUBS.size())
+			elif Keys.is_it(e, "call"): call_buggy()
+			elif Keys.is_it(e, "range"): scope(not held.scope_up)
+			elif Keys.is_it(e, "map"): hud.chart.visible = not hud.chart.visible and phase != "swing"
+			elif Keys.is_it(e, "putter"): set_club(Ball.PUTTER)
+			elif Keys.is_it(e, "go"):
+				if phase == "roam" and near_ball():
+					if may_play(): line_up()
+				elif phase in ["roam", "drive"] and may_play(): walk(Callable())
+			elif Keys.is_it(e, "restart"):
+				if phase in ["aim", "roam", "drive"] and not party.on: restart()
+			elif Keys.is_it(e, "card"): toggle_card()
+			elif Keys.is_it(e, "mute"):
+				_menu("mute")
+				hud.say("Sound off" if Sfx.muted else "Sound on")
+			# the number on the club; 5 again for the 5 wood, 0 again for the next wedge
+			elif k == KEY_1: set_club(0)
+			elif k == KEY_3: set_club(1)
+			elif k == KEY_5: set_club(2 if club == 4 else 4)
+			elif k in [KEY_4, KEY_6, KEY_7, KEY_8, KEY_9]: set_club(k - KEY_1)
+			elif k == KEY_0: set_club(club + 1 if club >= Ball.WEDGE and club < Ball.PUTTER - 1 else Ball.WEDGE)
 
 func move(dx: float, dy: float) -> void:
 	if held.scope_up:
@@ -557,9 +568,9 @@ func press() -> void:
 			var tee := Course.tee_here(P.x, P.z)
 			if near_ball():
 				if may_play(): line_up()
-			elif in_hand and tee >= 0: hud.say("This is the %s tee" % nth(tee), "You play the %s next. Follow the arrow, or press F to go there." % nth(hole), 3)
-			elif in_hand: hud.say("", "Go to the %s tee to play. Follow the arrow, or press F." % nth(hole), 2.2)
-			else: hud.say("", "Go to your ball. Follow the arrow, or press F.", 2)
+			elif in_hand and tee >= 0: hud.say("This is the %s tee" % nth(tee), "You play the %s next. Follow the arrow, or press %s to go there." % [nth(hole), Keys.called("go")], 3)
+			elif in_hand: hud.say("", "Go to the %s tee to play. Follow the arrow, or press %s." % [nth(hole), Keys.called("go")], 2.2)
+			else: hud.say("", "Go to your ball. Follow the arrow, or press %s." % Keys.called("go"), 2)
 		"aim":
 			phase = "swing"
 			sw.reset()
@@ -1063,8 +1074,8 @@ func _stroll(dt: float) -> void:
 	_where()
 
 func _stride(dt: float, face: float) -> void:
-	var d := Vector2(_key(KEY_D, KEY_A), _key(KEY_W, KEY_S)).limit_length(1)
-	var v := 7.2 if Input.is_physical_key_pressed(KEY_SHIFT) else 3.9
+	var d := Vector2(Keys.pull("right", "left"), Keys.pull("forward", "back")).limit_length(1)
+	var v := 7.2 if Keys.down("run") else 3.9
 	v *= {"sand": .6, "deep": .85}.get(Course.surface(P.x, P.z), 1.0)
 	var s := sin(face)
 	var c := cos(face)
@@ -1156,7 +1167,7 @@ func _where() -> void:
 func ride() -> void:
 	if phase == "roam":
 		if buggy.gap(P.x, P.z) > 4:
-			hud.say("", "Press B to call the buggy over", 1.6)
+			hud.say("", Keys.fill("Press {call} to call the buggy over"), 1.6)
 			return
 		held.card_up = false
 		_land()
@@ -1183,7 +1194,7 @@ func call_buggy() -> void:
 
 func _drive(dt: float) -> void:
 	var was := buggy.yaw
-	buggy.drive(dt, clampf(_key(KEY_W, KEY_S) + _key(KEY_UP, KEY_DOWN), -1, 1), clampf(_key(KEY_D, KEY_A) + _key(KEY_RIGHT, KEY_LEFT), -1, 1), not paused and Input.is_physical_key_pressed(KEY_SPACE))
+	buggy.drive(dt, clampf(Keys.pull("forward", "back") + _key(KEY_UP, KEY_DOWN), -1, 1), clampf(Keys.pull("right", "left") + _key(KEY_RIGHT, KEY_LEFT), -1, 1), not paused and Keys.down("jump"))
 	if phase != "drive": return
 	yaw += buggy.yaw - was
 	# the view settles towards where you are heading once you stop looking around
@@ -1233,7 +1244,7 @@ func tick(dt: float) -> void:
 		if k:
 			aim += k * dt * .5
 			aids()
-		if not held.scope_up and (_key(KEY_W, KEY_S) or _key(KEY_A, KEY_D)): roam(false)
+		if not held.scope_up and (Keys.pull("forward", "back") or Keys.pull("left", "right")): roam(false)
 	if phase == "roam": _stroll(dt)
 	elif phase == "drive": _drive(dt)
 	buggy.pose(dt, phase == "drive")
@@ -1396,7 +1407,7 @@ func _show(dt: float) -> void:
 		var b := buggy
 		hud.track.modulate.a = 1.0 if b.drift else 0.0
 		hud.set_fill(b.charge / Buggy.BOOST[1])
-		hud.gauge.text = ("Let go for a big boost" if b.charge > Buggy.BOOST[1] else "Let go to boost" if b.charge > Buggy.BOOST[0] else "Drifting") if b.drift else "WASD to drive, E to get out" if absf(b.v) < .5 else "%d mph" % roundi(absf(b.v) * 2.237)
+		hud.gauge.text = ("Let go for a big boost" if b.charge > Buggy.BOOST[1] else "Let go to boost" if b.charge > Buggy.BOOST[0] else "Drifting") if b.drift else Keys.fill("{walk} to drive, {ride} to get out") if absf(b.v) < .5 else "%d mph" % roundi(absf(b.v) * 2.237)
 	elif walking and (airborne or vel.length() > 7.6): hud.gauge.text = "%d mph" % roundi(vel.length() * 2.237)
 	elif walking: hud.gauge.text = (("Click to tee off" if party.open(hole) else "Waiting for the others") if in_hand else "Click to line up") if near_ball() else "E to drive" if buggy.gap(P.x, P.z) < 4 else "F to go to %s, B for the buggy" % ("the tee" if in_hand else "your ball")
 	elif swinging: hud.gauge.text = "About " + Course.dist_text(metres(top)) if top > .03 else "Take the club back"
