@@ -28,48 +28,56 @@ vec4 course(vec2 w, out vec2 sl) {
 void vertex() {
 	vec4 bl = CUSTOM0, ins = INSTANCE_CUSTOM;
 	vec2 o = ins.xy * size, b = mid + mod(o - mid + size * 0.5, size) - size * 0.5, sl;
-	float ca = cos(ins.z * 6.28), sa = sin(ins.z * 6.28);
-	vec2 root = b + mat2(vec2(ca, sa), vec2(-sa, ca)) * bl.xy;
-	vec4 m = course(root, sl);
-	float sht = m.y + (ns(root * 2.6) - 0.5) * 0.2;
-	float dp = smoothstep(9.0, 17.0, m.y + (ns(root * 0.4) - 0.5) * 7.0), cl = ns(root * 0.9);
-	float ed = 1.0 - smoothstep(0.36, 0.5, max(abs(b.x - mid.x), abs(b.y - mid.y)) / size);
-	float hgt = sht < -0.2 ? 0.020 : mix(mix(0.055, 0.10, cl) * smoothstep(-0.2, 1.3, sht) + 0.020, mix(0.20, 0.52, cl * cl + 0.25 * ins.w), dp);
-	if (m.w < 0.45 && sht > -9.0) hgt = max(hgt, 0.085); // ragged bunker lip
-	if (kind == 1 && sht < 0.1) hgt = 0.0;
-	if (kind == 2) hgt *= step(0.35, dp);
-	if (m.z < 0.0 || m.w < 0.0 || m.x < -1.25) hgt = 0.0;
-	hgt *= ed * (0.6 + 0.8 * ins.w);
-	if (autumn > 0.0) hgt *= 1.0 - 0.82 * under(root); // pressed down by the fallen leaves
-	float dz;
-	if (hgt > 0.0 && divot(root, 0.0, dz) > 0.25) hgt = 0.0;
-	hgt *= mix(0.22, 1.0, smoothstep(0.08, 0.42, distance(root, ball.xz))); // the ball presses the grass down
-	float h = fract(bl.w) / 0.999, face = floor(bl.w) * 0.1 + ins.z * 6.28;
-	vec2 fd = vec2(cos(face), sin(face));
-	float gust = ns(root * 0.09 - wind * TIME * 0.35) * 0.8 + 0.25 * sin(TIME * 2.6 + root.x * 1.7 + root.y * 1.3 + ins.w * 6.0);
-	vec2 bend = fd * (0.28 + 0.5 * fract(ins.w * 7.3)) + wind * gust * 0.16;
-	float tall = smoothstep(0.02, 0.3, hgt), w = wide * (0.45 + 0.55 * smoothstep(0.02, 0.12, hgt)) * step(0.002, hgt);
-	VERTEX = vec3(root.x, m.x - 0.006, root.y);
-	VERTEX.xz += vec2(-fd.y, fd.x) * bl.z * w + bend * h * h * hgt * mix(0.75, 1.0, tall);
-	VERTEX.y += h * hgt * (1.0 - 0.22 * h * length(bend));
-	NORMAL = normalize(vec3(-sl.x, 1.0, -sl.y) + 0.22 * vec3(fd.x, 0.0, fd.y));
-	vn = (VIEW_MATRIX * vec4(NORMAL, 0.0)).xyz;
-	float cut = first_cut(sht);
-	vec3 dc = mix(vec3(0.235, 0.225, 0.105), vec3(0.17, 0.20, 0.10), ns(root * 0.05));
-	vec3 c = mix(mix(vec3(0.135, 0.200, 0.098), dc, dp), mix(vec3(0.205, 0.290, 0.135), vec3(0.225, 0.312, 0.150), stripe(root.y / 11.0)), cut);
-	c = mix(c, vec3(0.34, 0.29, 0.15), step(0.86, ins.w) * mix(0.55, 0.12, cut)); // dead stalks
-	c *= 0.82 + 0.4 * fract(ins.w * 13.7);
-	float sh = mix(1.0, 0.25, cut);
-	vec3 view = normalize(VERTEX - CAMERA_POSITION_WORLD);
-	gc = c * mix(1.0 - 0.52 * sh, 1.0 + 0.42 * sh, h) + vec3(0.20, 0.19, 0.05) * h * sh * pow(max(dot(view, sun_dir), 0.0), 3.0);
-	gc = mix(gc, mix(gc, vec3(0.42, 0.35, 0.19), 0.6), dp * smoothstep(0.6, 1.0, h));
-	gc *= mix(vec3(1.0), vec3(1.22, 1.10, 0.72), smoothstep(0.5, 0.85, ns(root * 0.23 + 3.0)) * 0.6) * mix(vec3(1.0), vec3(0.80, 0.96, 0.84), smoothstep(0.5, 0.8, ns(root * 0.07 + 11.0)) * 0.6);
-	if (autumn > 0.0) gc *= mix(vec3(1.0), vec3(1.25, 0.98, 0.62), autumn * mix(0.8, 0.25, cut));
-	if (frost > 0.0) {
-		gc = mix(gc, vec3(dot(gc, vec3(0.3, 0.6, 0.1))) * vec3(1.15, 1.05, 0.80), frost * 0.5);
-		gc = mix(gc, vec3(0.52, 0.58, 0.63), frost * rime(root) * mix(0.15, 0.85, h * h) * mix(0.95, 0.55, cut));
+	// three clumps in four are behind you or out of the picture: leave those before the real work. The margin covers the clump, its height and the slope under it
+	const float ROOM = 2.2;
+	vec4 at = PROJECTION_MATRIX * VIEW_MATRIX * vec4(b.x, texelFetch(heights, ivec2(clamp((b - CORNER) / CELL, vec2(0.0), CELLS - 1.0)), 0).r, b.y, 1.0);
+	bool seen = max(abs(b.x - mid.x), abs(b.y - mid.y)) < size * 0.5 && at.w > -ROOM
+		&& abs(at.x) - at.w < ROOM * length(vec2(PROJECTION_MATRIX[0][0], 1.0)) && abs(at.y) - at.w < ROOM * length(vec2(PROJECTION_MATRIX[1][1], 1.0));
+	VERTEX = vec3(0.0, -500.0, 0.0);
+	if (seen) {
+		float ca = cos(ins.z * 6.28), sa = sin(ins.z * 6.28);
+		vec2 root = b + mat2(vec2(ca, sa), vec2(-sa, ca)) * bl.xy;
+		vec4 m = course(root, sl);
+		float sht = m.y + (ns(root * 2.6) - 0.5) * 0.2;
+		float dp = smoothstep(9.0, 17.0, m.y + (ns(root * 0.4) - 0.5) * 7.0), cl = ns(root * 0.9);
+		float ed = 1.0 - smoothstep(0.36, 0.5, max(abs(b.x - mid.x), abs(b.y - mid.y)) / size);
+		float hgt = sht < -0.2 ? 0.020 : mix(mix(0.055, 0.10, cl) * smoothstep(-0.2, 1.3, sht) + 0.020, mix(0.20, 0.52, cl * cl + 0.25 * ins.w), dp);
+		if (m.w < 0.45 && sht > -9.0) hgt = max(hgt, 0.085); // ragged bunker lip
+		if (kind == 1 && sht < 0.1) hgt = 0.0;
+		if (kind == 2) hgt *= step(0.35, dp);
+		if (m.z < 0.0 || m.w < 0.0 || m.x < -1.25) hgt = 0.0;
+		hgt *= ed * (0.6 + 0.8 * ins.w);
+		if (autumn > 0.0) hgt *= 1.0 - 0.82 * under(root); // pressed down by the fallen leaves
+		float dz;
+		if (hgt > 0.0 && divot(root, 0.0, dz) > 0.25) hgt = 0.0;
+		hgt *= mix(0.22, 1.0, smoothstep(0.08, 0.42, distance(root, ball.xz))); // the ball presses the grass down
+		float h = fract(bl.w) / 0.999, face = floor(bl.w) * 0.1 + ins.z * 6.28;
+		vec2 fd = vec2(cos(face), sin(face));
+		float gust = ns(root * 0.09 - wind * TIME * 0.35) * 0.8 + 0.25 * sin(TIME * 2.6 + root.x * 1.7 + root.y * 1.3 + ins.w * 6.0);
+		vec2 bend = fd * (0.28 + 0.5 * fract(ins.w * 7.3)) + wind * gust * 0.16;
+		float tall = smoothstep(0.02, 0.3, hgt), w = wide * (0.45 + 0.55 * smoothstep(0.02, 0.12, hgt)) * step(0.002, hgt);
+		VERTEX = vec3(root.x, m.x - 0.006, root.y);
+		VERTEX.xz += vec2(-fd.y, fd.x) * bl.z * w + bend * h * h * hgt * mix(0.75, 1.0, tall);
+		VERTEX.y += h * hgt * (1.0 - 0.22 * h * length(bend));
+		NORMAL = normalize(vec3(-sl.x, 1.0, -sl.y) + 0.22 * vec3(fd.x, 0.0, fd.y));
+		vn = (VIEW_MATRIX * vec4(NORMAL, 0.0)).xyz;
+		float cut = first_cut(sht);
+		vec3 dc = mix(vec3(0.235, 0.225, 0.105), vec3(0.17, 0.20, 0.10), ns(root * 0.05));
+		vec3 c = mix(mix(vec3(0.135, 0.200, 0.098), dc, dp), mix(vec3(0.205, 0.290, 0.135), vec3(0.225, 0.312, 0.150), stripe(root.y / 11.0)), cut);
+		c = mix(c, vec3(0.34, 0.29, 0.15), step(0.86, ins.w) * mix(0.55, 0.12, cut)); // dead stalks
+		c *= 0.82 + 0.4 * fract(ins.w * 13.7);
+		float sh = mix(1.0, 0.25, cut);
+		vec3 view = normalize(VERTEX - CAMERA_POSITION_WORLD);
+		gc = c * mix(1.0 - 0.52 * sh, 1.0 + 0.42 * sh, h) + vec3(0.20, 0.19, 0.05) * h * sh * pow(max(dot(view, sun_dir), 0.0), 3.0);
+		gc = mix(gc, mix(gc, vec3(0.42, 0.35, 0.19), 0.6), dp * smoothstep(0.6, 1.0, h));
+		gc *= mix(vec3(1.0), vec3(1.22, 1.10, 0.72), smoothstep(0.5, 0.85, ns(root * 0.23 + 3.0)) * 0.6) * mix(vec3(1.0), vec3(0.80, 0.96, 0.84), smoothstep(0.5, 0.8, ns(root * 0.07 + 11.0)) * 0.6);
+		if (autumn > 0.0) gc *= mix(vec3(1.0), vec3(1.25, 0.98, 0.62), autumn * mix(0.8, 0.25, cut));
+		if (frost > 0.0) {
+			gc = mix(gc, vec3(dot(gc, vec3(0.3, 0.6, 0.1))) * vec3(1.15, 1.05, 0.80), frost * 0.5);
+			gc = mix(gc, vec3(0.52, 0.58, 0.63), frost * rime(root) * mix(0.15, 0.85, h * h) * mix(0.95, 0.55, cut));
+		}
+		gc *= cloud(root);
 	}
-	gc *= cloud(root);
 	sd = bl.z;
 }
 void fragment() {

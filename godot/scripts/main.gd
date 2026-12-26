@@ -351,7 +351,6 @@ func _options() -> void:
 	get_viewport().msaa_3d = [Viewport.MSAA_DISABLED, Viewport.MSAA_2X, Viewport.MSAA_4X][quality]
 	world.env.ssao_enabled = quality > 0
 	(world.env.sky.sky_material as ShaderMaterial).set_shader_parameter("steps", [12, 24, 40][quality])
-	world.env.ssr_enabled = quality > 0
 	world.mirrors = quality
 	world.sun.shadow_enabled = quality > 0
 	RenderingServer.directional_shadow_atlas_set_size([2048, 4096, 8192][quality], true)

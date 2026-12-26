@@ -153,9 +153,6 @@ func _light() -> void:
 	env.ssao_enabled = true
 	env.ssao_radius = 1.4
 	env.ssao_intensity = 2.2
-	env.ssr_enabled = true
-	env.ssr_max_steps = 96
-	env.ssr_fade_out = 1.0
 	env.adjustment_enabled = true
 	env.adjustment_contrast = 1.04
 	env.adjustment_saturation = look.rich
@@ -268,7 +265,6 @@ func _lakes() -> void:
 	e.tonemap_mode = Environment.TONE_MAPPER_LINEAR
 	e.tonemap_exposure = 1
 	e.ssao_enabled = false
-	e.ssr_enabled = false
 	e.ssil_enabled = false
 	e.glow_enabled = false
 	e.adjustment_enabled = false
@@ -438,7 +434,8 @@ func _plants() -> void:
 			if part == "leaf":
 				if bare: mat = shader_mat("twigs", {tex = tex("twigs"), frost = look.frost})
 				else: mat = shader_mat("leaves", {tex = tex("leaf_" + kind), sun_dir = sun_dir, turned = 1.0 if changes and look.autumn > 0 else 0.0, frost = look.frost})
-			var mesh: Mesh = load("res://assets/meshes/%s_%s.res" % ["bare_" + name if bare and kind != "gorse" else name, part])
+			var mesh: ArrayMesh = load("res://assets/meshes/%s_%s.res" % ["bare_" + name if bare and kind != "gorse" else name, part])
+			mesh = _sparse(mesh, 2.4 if kind == "spruce" else 1.0) if part == "leaf" else _plain_far(mesh)
 			for sq: Vector2i in squares:
 				var mm := MultiMesh.new()
 				mm.transform_format = MultiMesh.TRANSFORM_3D
@@ -455,6 +452,49 @@ func _plants() -> void:
 				o.material_override = mat
 				if kind == "gorse": o.visibility_range_end = 420
 				add_child(o)
+
+## The same leaves, with fewer and larger squares of them for trees further off: half at 70 m, a quarter at 150 m, an eighth at 300 m.
+## later: how many times further off for a tree whose outline is made by a few of them.
+## They cover about as much, so from there the tree looks the same.
+static func _sparse(mesh: ArrayMesh, later := 1.0) -> ArrayMesh:
+	var a := mesh.surface_get_arrays(0)
+	var full: int = a[Mesh.ARRAY_VERTEX].size()
+	var idx: PackedInt32Array = a[Mesh.ARRAY_INDEX]
+	var lods := {}
+	var rng := RandomNumberGenerator.new()
+	rng.seed = 3
+	for q: Array in [[2, 70.0], [4, 150.0], [8, 300.0]]:
+		var few := PackedInt32Array()
+		for n in full / 4 / int(q[0]): # each square is four corners. One stays of every few that follow each other, so no part of the tree goes bare
+			var c := n * int(q[0]) + rng.randi_range(0, q[0] - 1)
+			var v: PackedVector3Array = a[Mesh.ARRAY_VERTEX]
+			var at := v.size()
+			var mid := (v[c * 4] + v[c * 4 + 1] + v[c * 4 + 2] + v[c * 4 + 3]) / 4
+			for i in 4: v.append(mid + (v[c * 4 + i] - mid) * sqrt(q[0]))
+			a[Mesh.ARRAY_VERTEX] = v
+			for k: int in [Mesh.ARRAY_NORMAL, Mesh.ARRAY_TANGENT, Mesh.ARRAY_COLOR, Mesh.ARRAY_TEX_UV, Mesh.ARRAY_TEX_UV2]:
+				if a[k] == null: continue
+				var each: int = a[k].size() / at
+				a[k].append_array(a[k].slice(c * 4 * each, (c * 4 + 4) * each))
+			for i in 6: few.append(at + idx[c * 6 + i] - c * 4)
+		lods[q[1] * later / LOOKS_SAME] = few
+	var out := ArrayMesh.new()
+	out.add_surface_from_arrays(Mesh.PRIMITIVE_TRIANGLES, a, [], lods)
+	return out
+
+const LOOKS_SAME := 900.0 ## the engine takes a simpler shape once its error is under a pixel, which for an error of e metres is about this many times e away
+
+## Trunks and branches with fewer sides, further off. The engine is careful with thin things, so they may be three times nearer than it says.
+static func _plain_far(mesh: ArrayMesh) -> ArrayMesh:
+	var m := ImporterMesh.new()
+	var a := mesh.surface_get_arrays(0)
+	m.add_surface(Mesh.PRIMITIVE_TRIANGLES, a)
+	m.generate_lods(60, 25, [])
+	var lods := {}
+	for i in m.get_surface_lod_count(0): lods[m.get_surface_lod_size(0, i) / 3] = m.get_surface_lod_indices(0, i)
+	var out := ArrayMesh.new()
+	out.add_surface_from_arrays(Mesh.PRIMITIVE_TRIANGLES, a, [], lods)
+	return out
 
 func _grass() -> void:
 	var rng := RandomNumberGenerator.new()
