@@ -6,6 +6,7 @@ var heads: Array[Node3D] = []
 var shaft: MeshInstance3D
 var grip: MeshInstance3D
 var ghosts: Array[MeshInstance3D] = []
+const NECK := .045 ## how far above the ground the shaft of the putter ends, in the neck of the head
 var _hand := 1.0 ## how large the hands are
 var _tall := 1.0
 var _lefty := false
@@ -141,7 +142,7 @@ func pose(club: int, sw: Swing, org: Vector3, eye: Vector3, F: Vector3, R: Vecto
 	var hp: Vector3 = c + at.call(clampf(hg * (.95 if putt else .6), -2.1, 2.15)) * ARM
 	var dir: Vector3 = at.call(sw.a)
 	var tip := hp + dir * (length - ARM)
-	between(shaft, tip, hp - dir * .12)
+	between(shaft, tip - dir * NECK if putt else tip, hp - dir * .12)
 	var turned := along(-dir)
 	grip.transform = Transform3D(turned, hp + dir * .015)
 	var turn := on_club(dir, r0, back, sw.a, putt)

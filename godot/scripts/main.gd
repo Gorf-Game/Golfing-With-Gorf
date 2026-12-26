@@ -324,9 +324,10 @@ func _load() -> void:
 		var r := {scores = [], mid = [], totals = []}
 		for k: String in ["scores", "totals"]:
 			for n: Variant in c.get_value(_part(i), k, []): r[k].append(int(n))
-		if r.scores.size() >= 18: r.scores.clear()
+		var same: bool = int(c.get_value(_part(i), "layout", 1)) == int(Courses.ALL[i].get("layout", 1))
+		if r.scores.size() >= 18 or not same: r.scores.clear() # a part-played round is over if the holes have been laid out anew
 		var mid: Variant = c.get_value(_part(i), "mid", [])
-		if mid is Array and mid.size() == 4 and mid.all(func(q: Variant) -> bool: return (q is float or q is int) and is_finite(q)): r.mid = mid
+		if same and mid is Array and mid.size() == 4 and mid.all(func(q: Variant) -> bool: return (q is float or q is int) and is_finite(q)): r.mid = mid
 		rounds.append(r)
 	home = clampi(int(c.get_value("game", "course", 0)), 0, Courses.ALL.size() - 1)
 	if Course.id != home: Course.use(home)
@@ -349,6 +350,7 @@ func _save() -> void:
 	else: rounds[Course.id].totals = totals.duplicate()
 	for i in rounds.size():
 		for k: String in rounds[i]: c.set_value(_part(i), k, rounds[i][k])
+		c.set_value(_part(i), "layout", Courses.ALL[i].get("layout", 1))
 	c.set_value("game", "course", home)
 	c.set_value("game", "sensitivity", sens); c.set_value("game", "pace", sw.pace); c.set_value("game", "quality", quality); c.set_value("game", "chase", chasing); c.set_value("game", "jumps", jumps); c.set_value("game", "fps", counting); c.set_value("game", "look", outfit.pack())
 	c.set_value("game", "muted", Sfx.muted); c.set_value("game", "name", hud.nick.text)

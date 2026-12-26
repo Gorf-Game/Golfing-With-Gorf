@@ -32,6 +32,9 @@ var _wheels: Array[Array] = []
 func _ready() -> void:
 	var m: Node3D = load("res://assets/meshes/buggy.scn").instantiate()
 	add_child(m)
+	var bag: Node3D = load("res://assets/meshes/bag.scn").instantiate()
+	bag.transform = Transform3D(Basis(Vector3.RIGHT, .06), Vector3(.22, .69, 1.04)) # leaning back a little
+	add_child(bag)
 	wheel = m.find_child("sw", true, false)
 	for i in 4: _wheels.append([m.find_child("h%d" % i, true, false), m.find_child("w%d" % i, true, false)])
 

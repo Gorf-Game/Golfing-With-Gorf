@@ -5,8 +5,11 @@ var tees := PackedFloat32Array()
 var t0 := Time.get_ticks_msec()
 
 func _ready() -> void:
-	for a in OS.get_cmdline_user_args(): c.use(int(a))
+	for a in OS.get_cmdline_user_args():
+		if a.is_valid_int(): c.use(int(a))
 	c.paths.clear(); c.trees.clear(); c._wood.clear()
+	if "sides" in OS.get_cmdline_user_args():
+		_sides(); get_tree().quit(); return
 	_paths()
 	var w: int = c.NX + 1
 	var h: int = c.NZ + 1
@@ -62,6 +65,8 @@ func _smooth(p: PackedVector2Array) -> PackedVector2Array:
 
 var about_lakes: float = 7.0 if c.about.season == "south" else 13.0 # how far the paths keep from the water
 func _clear(p: Vector2) -> Vector2: # push a point away from water, sand, greens, tees and the short grass
+	for q: Dictionary in c.links:
+		if q.stone and Geometry2D.get_closest_point_to_segment(p, q.a, q.b).distance_to(p) < 9: return p # on its way over a bridge
 	for i in 60:
 		var push := Vector2.ZERO
 		for q: Array in [[c.d_lake, about_lakes], [c.d_green, 7.0], [c.d_bunker, 6.5], [c.d_tee, 5.0], [c.d_fair, 7.0], [c.d_house, 5.0]]:
@@ -74,40 +79,48 @@ func _clear(p: Vector2) -> Vector2: # push a point away from water, sand, greens
 	return p
 
 func _paths() -> void:
-	for i in 18:
-		var h: Dictionary = c.holes[i]
-		var nx: Dictionary = c.holes[(i + 1) % 18]
-		var p: PackedVector2Array = []
-		var s := -4.0
-		while s < h.length - 22:
-			var q: Array = c.along(h, maxf(s, 0))
-			var off: float = h.side * lerpf(10, h.wide + 15, c.ss(0, 55, s))
-			p.append(_clear(Vector2(q[0] - q[3] * off, q[1] + q[2] * off)))
-			s += 22
-		for e: float in [-4.0, 16.0]:
-			var q: Vector2 = Vector2(h.gx, h.gz) + Vector2(h.ex, h.ez) * e + Vector2(-h.ez, h.ex) * h.side * (h.r + 17)
-			p.append(_clear(q))
-		# on to the next tee
-		var to: Vector2 = Vector2(nx.tx - nx.dz * 10 * nx.side + nx.dx * -4, nx.tz + nx.dx * 10 * nx.side + nx.dz * -4)
-		var a := p[-1]
-		var n := maxi(2, int(a.distance_to(to) / 20))
-		for k in range(1, n): p.append(_clear(a.lerp(to, float(k) / n)))
-		p.append(_clear(to))
-		for r in 2: # ease out the corners the pushing made
-			for k in range(1, p.size() - 1): p[k] = _clear(p[k - 1] * .25 + p[k] * .5 + p[k + 1] * .25)
-		p = _smooth(p)
-		for r in 4 if c.id == 0 else 12: # nudge the finished path round anything it still clips
-			for k in range(1, p.size() - 1):
-				for q: Array in [[c.d_bunker, 3.0 if c.id < 3 else 4.0], [c.d_tee, 3.0 if c.id < 3 else 4.5], [c.d_green, 4.5]] + ([[c.d_house, 5.0]] if c.id else []):
-					var d: float = q[0].call(p[k].x, p[k].y)
-					if d < q[1]: p[k] += Vector2(q[0].call(p[k].x + .5, p[k].y) - q[0].call(p[k].x - .5, p[k].y), q[0].call(p[k].x, p[k].y + .5) - q[0].call(p[k].x, p[k].y - .5)).normalized() * (q[1] - d)
-			for k in range(1, p.size() - 1): p[k] = p[k - 1] * .25 + p[k] * .5 + p[k + 1] * .25
-		c.paths.append(p)
+	for i in 18: c.paths.append(_path(i, c.holes[i].side, c.holes[(i + 1) % 18].side))
 	for q: Dictionary in c.links:
 		if q.stone: continue
 		var p: PackedVector2Array = []
 		for k in 21: p.append(q.a.lerp(q.b, k / 20.0))
 		c.paths.append(p)
+
+## The way along a hole, on this side of it, and on to the next tee, on that side of it.
+func _path(i: int, side: float, next: float) -> PackedVector2Array:
+	var h: Dictionary = c.holes[i]
+	var nx: Dictionary = c.holes[(i + 1) % 18]
+	var p: PackedVector2Array = []
+	var way: Array = c.about.plan[i].get("way", []) # points it has to go through first, and how far along the hole they reach
+	var s := -4.0
+	if way:
+		for q: Array in way[1]: p.append(Vector2(q[0], q[1]))
+		s = way[0]
+	while s < h.length - 22:
+		var q: Array = c.along(h, maxf(s, 0))
+		var off: float = side * lerpf(10, h.wide + 15, c.ss(0, 55, s))
+		p.append(_clear(Vector2(q[0] - q[3] * off, q[1] + q[2] * off)))
+		s += 22
+	var whole: bool = way and s > h.length # nothing left to work out
+	for e: float in [] if whole else [-4.0, 16.0]:
+		var q: Vector2 = Vector2(h.gx, h.gz) + Vector2(h.ex, h.ez) * e + Vector2(-h.ez, h.ex) * side * (h.r + 17)
+		p.append(_clear(q))
+	# on to the next tee
+	var to: Vector2 = Vector2(nx.tx - nx.dz * 10 * next + nx.dx * -4, nx.tz + nx.dx * 10 * next + nx.dz * -4)
+	var a := p[-1]
+	var n := maxi(2, int(a.distance_to(to) / 20))
+	for k in range(1, n if not whole else 1): p.append(_clear(a.lerp(to, float(k) / n)))
+	if not whole: p.append(_clear(to))
+	for r in 2: # ease out the corners the pushing made
+		for k in range(1, p.size() - 1): p[k] = _clear(p[k - 1] * .25 + p[k] * .5 + p[k + 1] * .25)
+	p = _smooth(p)
+	for r in 4 if c.id == 0 else 12: # nudge the finished path round anything it still clips
+		for k in range(1, p.size() - 1):
+			for q: Array in [[c.d_bunker, 3.0 if c.id < 3 else 4.0], [c.d_tee, 3.0 if c.id < 3 else 4.5], [c.d_green, 4.5]] + ([[c.d_house, 5.0]] if c.id else []):
+				var d: float = q[0].call(p[k].x, p[k].y)
+				if d < q[1]: p[k] += Vector2(q[0].call(p[k].x + .5, p[k].y) - q[0].call(p[k].x - .5, p[k].y), q[0].call(p[k].x, p[k].y + .5) - q[0].call(p[k].x, p[k].y - .5)).normalized() * (q[1] - d)
+		for k in range(1, p.size() - 1): p[k] = p[k - 1] * .25 + p[k] * .5 + p[k + 1] * .25
+	return p
 
 func _path_field() -> PackedFloat32Array:
 	var w: int = c.NX + 1
@@ -166,9 +179,10 @@ func _plant() -> Array:
 		var x := r.randf_range(c.X0 + 3, c.X1 - 3); var z := r.randf_range(c.Z0 + 3, c.Z1 - 3)
 		if c.first_share(x, z) > .99: continue
 		var f: float = c.d_fair(x, z)
-		if c.id and (f < 11 or f > 60 and r.randf() < .7): continue # the woods stand along the holes
+		var rim: bool = c.about.has("fall") and minf(minf(x - c.X0, c.X1 - x), minf(z - c.Z0, c.Z1 - z)) < 26 # and hide where the land ends
+		if c.id and (f < 11 or f > 60 and not rim and r.randf() < .7): continue # the woods stand along the holes
 		if c.id == 0 and f < 15 or c.d_green(x, z) < 20 or c.d_lake(x, z) < 12 or c.d_path(x, z) < 2.6 or c.d_bunker(x, z) < 4 or c.d_house(x, z) < 9 or not _line_clear(x, z): continue
-		if sin(x * .045 + 2) + sin(z * .052) + sin((x + z) * .03) < r.randf() * 1.9 - woods: continue
+		if sin(x * .045 + 2) + sin(z * .052) + sin((x + z) * .03) < r.randf() * 1.9 - (woods if not rim else 1.9): continue
 		var g := sin(x * .031 + 1.3) + sin(z * .027 + .6) + (r.randf() - .5) * 1.3
 		var k := 2 if c.d_lake(x, z) < 42 and r.randf() < .65 else 1 if g > 1.05 else 3 if g < -.95 else 2 if r.randf() < .17 else 3 if r.randf() < .12 else 0
 		if c.id: k = _kind(x, z, g, r)
@@ -199,7 +213,7 @@ func _plant() -> Array:
 				if u > -4 and sqrt(u * u + v * v) - h.r - 17 - 9 * sin(atan2(v, u) * 4 + h.n) < 0 and sqrt(u * u + v * v) > h.r + 7: behind = true
 			var l: float = c.d_lake(x, z)
 			if not behind and not (l > 9 and l < 30 and sin(x * .11) + sin(z * .13) > .7): continue
-			if l < 8 or c.d_fair(x, z) < 8 or c.d_green(x, z) < 6.5 or c.d_path(x, z) < 1.6 or c.d_bunker(x, z) < 2.5 or c.d_tee(x, z) < 6 or c.d_house(x, z) < 7 or not _line_clear(x, z): continue
+			if c.is_out(x, z) or l < 8 or c.d_fair(x, z) < 8 or c.d_green(x, z) < 6.5 or c.d_path(x, z) < 1.6 or c.d_bunker(x, z) < 2.5 or c.d_tee(x, z) < 6 or c.d_house(x, z) < 7 or not _line_clear(x, z): continue
 			if bush.any(func(b: Array) -> bool: return absf(b[0] - x) < 1.15 and absf(b[1] - z) < 1.15): continue
 			bush.append([x, z]); add.call("gorse_%d" % (bush.size() % 3), x, c.ground(x, z) - .15, z, .8 + r.randf() * .55)
 		print("azaleas ", bush.size())
@@ -280,6 +294,37 @@ func _dot(img: Image, x: float, z: float, r: float, col: Color) -> void:
 			if Vector2(i + .5 - u, j + .5 - v).length() < r: img.set_pixel(i, j, col)
 
 # ---------- anything that would spoil a hole ----------
+func _hits(p: PackedVector2Array) -> Dictionary: # what a path runs over that it should not, and how much of it
+	var hit := {}
+	for q in p:
+		var over: bool = c.links.any(func(l: Dictionary) -> bool: return Geometry2D.get_closest_point_to_segment(q, l.a, l.b).distance_to(q) < l.half + .5)
+		for e: Array in [["water", c.is_wet(q.x, q.y) and not over], ["fairway", c.d_fair(q.x, q.y) < 1], ["green", c.d_green(q.x, q.y) < 2], ["bunker", c.d_bunker(q.x, q.y) < 1], ["tee", c.d_tee(q.x, q.y) < 1.5], ["edge", c.is_out(q.x, q.y)]]:
+			if e[1]: hit[e[0]] = hit.get(e[0], 0) + 1
+	return hit
+
+## Prints the best sides for the paths, so that they run over as little as possible: tools/bake.tscn -- <which course> sides
+func _sides() -> void:
+	var cost := {}
+	for i in 18:
+		for a: int in [-1, 1]:
+			for b: int in [-1, 1]:
+				var p := _path(i, a, b); var hit := _hits(p); var sum := 0.0
+				for k: String in hit: sum += hit[k] + 20
+				for k in p.size() - 1: sum += p[k].distance_to(p[k + 1]) * .02
+				cost[[i, a, b]] = sum
+	var best := []; var least := INF
+	for first: int in [-1, 1]:
+		var at := {first: [0.0, [first]]}
+		for i in 18:
+			var on := {}
+			for a: int in at:
+				for b: int in [-1, 1]:
+					var sum: float = at[a][0] + cost[[i, a, b]]
+					if not on.has(b) or sum < on[b][0]: on[b] = [sum, at[a][1] + [b]]
+			at = on
+		if at[first][0] < least: least = at[first][0]; best = at[first][1].slice(0, 18)
+	print("SIDES ", best, " ", least)
+	for i in 18: print(i + 1, " ", _hits(_path(i, best[i], best[(i + 1) % 18])))
 func _report() -> void:
 	var par := 0; var yd := 0; var bad := 0
 	for h: Dictionary in c.holes:
@@ -302,15 +347,7 @@ func _report() -> void:
 		print("%2d  par %d  %d yd  tee %.1f green %.1f  steepest %.0f%%  pin slope %.1f%%  %s" % [h.n, h.par, c.yards(i), h.ty, h.gy, hi * 100, c.slope(h.pin.x, h.pin.y).length() * 100, ", ".join(notes)])
 		if notes: bad += 1
 	for i in 18:
-		var p: PackedVector2Array = c.paths[i]
-		var hit := {}
-		for q in p:
-			if c.is_wet(q.x, q.y): hit["water"] = 1
-			if c.d_fair(q.x, q.y) < 1: hit["fairway"] = 1
-			if c.d_green(q.x, q.y) < 2: hit["green"] = 1
-			if c.d_bunker(q.x, q.y) < 1: hit["bunker"] = 1
-			if c.d_tee(q.x, q.y) < 1.5: hit["tee"] = 1
-			if c.is_out(q.x, q.y): hit["edge"] = 1
+		var hit := _hits(c.paths[i])
 		if hit: print("path ", i + 1, " crosses ", hit.keys()); bad += 1
 	var jump := 0.0
 	for j in range(1, c.NZ - 1): # any step in the ground that should not be there

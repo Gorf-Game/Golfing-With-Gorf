@@ -96,6 +96,14 @@ func _plan() -> void:
 		if first:
 			for k in 23: line.append([fair_x(-15.0 * k), -15.0 * k])
 		elif a.size() == 2: line = a.duplicate(true)
+		elif about.has("fall"): # straight from bend to bend, with the corners rounded off
+			line = a.duplicate(true)
+			for turn in 3:
+				var o := [line[0]]
+				for k in line.size() - 1:
+					for t: float in [.25, .75]: o.append([lerpf(line[k][0], line[k + 1][0], t), lerpf(line[k][1], line[k + 1][1], t)])
+				o.append(line[-1])
+				line = o
 		else: # a smooth bend that passes close to the middle point
 			var mx: float = 2.0 * a[1][0] - .5 * (a[0][0] + a[2][0])
 			var mz: float = 2.0 * a[1][1] - .5 * (a[0][1] + a[2][1])
@@ -113,8 +121,8 @@ func _plan() -> void:
 		var e := Vector2(line[-1][0] - line[-2][0], line[-1][1] - line[-2][1]).normalized()
 		h.ex = float(e.x)
 		h.ez = float(e.y)
-		h.wide = 10.0 if p.par == 3 else float(about.get("wide", 15))
-		h.from = maxf(h.length - 38, 30) if p.par == 3 else 66.0
+		h.wide = 10.0 if p.par == 3 else float(p.get("wide", about.get("wide", 15)))
+		h.from = maxf(h.length - 38, 30) if p.par == 3 else float(p.get("from", 66))
 		h.to = h.length - 13.0
 		h.wave = rng.randf() * TAU
 		if p.get("island"): # the green stands alone in the water, this far across from its middle
@@ -127,6 +135,9 @@ func _plan() -> void:
 		holes.append(h)
 		if first:
 			for b: Array in Courses.BUNKERS_1: bunkers.append(b)
+			continue
+		if p.has("traps"): # bunkers where the map has them: x, z and how big
+			bunkers.append_array(p.traps)
 			continue
 		if p.has("sand"): # bunkers of its own: which way from the green, measured from the way you come in, and how big
 			for b: Array in p.sand:
@@ -155,7 +166,7 @@ func _plan() -> void:
 			for b in bunkers:
 				if hyp(b[0] - x, b[1] - z) < 26 + 34: n.b.append(b)
 			for l: Array in lakes:
-				if _lake(l, x, z) < hollow + 2 + 26 * l[5] / minf(l[2], l[3]): n.l.append(l)
+				if _lake(l, x, z) < hollow + 2 + 26 * l[5] / minf(l[2], l[3]) or about.has("fall") and _off(l, x, z) < hollow + 28: n.l.append(l)
 			_near.append(n)
 	_yard = _wide(house[0], house[1]) - .4 if id else 0.0
 	_bridges()
@@ -328,6 +339,10 @@ static func _lake(l: Array, x: float, z: float) -> float:
 	var s := sin(l[4])
 	return (hyp(((x - l[0]) * c + (z - l[1]) * s) / l[2], ((z - l[1]) * c - (x - l[0]) * s) / l[3]) - 1) * l[5]
 
+## How far a lake really is, also from the end of a long thin one.
+static func _off(l: Array, x: float, z: float) -> float:
+	return hyp(x - l[0], z - l[1]) * (1 - 1 / maxf(_lake(l, x, z) / l[5] + 1, .01))
+
 func d_lake(x: float, z: float) -> float:
 	var d := 1e3
 	for l: Array in near(x, z).l: d = minf(d, _lake(l, x, z))
@@ -377,11 +392,16 @@ func _wide(x: float, z: float) -> float: # the land away from the first hole, be
 		var v := z * .96 - x * .28 + o.y
 		h = 4.3 + (_rolls(u, v) - 4.3) * about.rolls + 5.4 + about.hills * (3.4 * sin(u * .0083 + .6) * cos(v * .0071 - .4) + 2.2 * sin(u * .0047 - v * .0059 + 1))
 	var e := minf(minf(x - X0, X1 - x), minf(z - Z0, Z1 - z))
-	h += 13 * (1 - ss(0, 80, e))
+	h += about.get("rim", 13) * (1 - ss(0, 80, e))
+	if about.has("fall"): h += about.fall * (1 - ss(-460, 60, z)) # the whole course falls away from the clubhouse
 	if h < 2.5: h = 2.5 - (2.5 - h) * .25
 	var d := 1e3
 	for l: Array in near(x, z).l: d = minf(d, _lake(l, x, z))
-	h = lerpf(minf(h, 2.2), h, ss(8, hollow, d)) # lakes lie in hollows
+	var out := d
+	if about.has("fall"): # how far it really is, also from the end of a long thin creek
+		out = 1e3
+		for l: Array in near(x, z).l: out = minf(out, _off(l, x, z))
+	h = lerpf(minf(h, 2.2), h, ss(8, hollow, out)) # lakes lie in hollows
 	return lerpf(-3.6, h, ss(-7, 17, d))
 
 func _land(x: float, z: float) -> float:

@@ -261,7 +261,7 @@ func _pose(dt: float) -> void:
 	_grip.visible = on
 	for i in _clubs.size(): _clubs[i].visible = on and i == club
 	if not on: return
-	Golfer.between(_shaft, tip, held - _dir * .12)
+	Golfer.between(_shaft, tip - _dir * Golfer.NECK if putt else tip, held - _dir * .12)
 	_grip.transform = Transform3D(Golfer.along(-_dir), held + _dir * .01)
 	var u := -_dir
 	var out := (_right - u * _right.dot(u)).normalized()
