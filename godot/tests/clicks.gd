@@ -69,4 +69,8 @@ func _ready() -> void:
 	await key(KEY_G); check("G lifts the rangefinder", g.held.scope_up); await key(KEY_G, false); await key(KEY_G); await key(KEY_G, false); check("G lowers it", not g.held.scope_up)
 	g.P.x = g.buggy.x - 1.5; g.P.z = g.buggy.z; await key(KEY_E); check("E gets in", g.phase == "drive"); await key(KEY_E, false); await key(KEY_E); check("E gets out", g.phase == "roam"); await key(KEY_E, false)
 	g.phase = "done"; await click(mid, true); check("click plays again", g.phase == "fading")
+	await click(mid, false); await get_tree().create_timer(1).timeout; var before: int = Course.id
+	g.phase = "menu"; g.hud.start.visible = true; g.hud.play.visible = false; g._capture(false); await press.call(g.hud._start_b.range)
+	for w in 200: if g._moving or g.phase == "menu": await get_tree().process_frame
+	check("the Driving range button", Course.mats.size() == 8 and g.phase == "aim" and not g.hud.start.visible and g.home == before)
 	get_tree().quit()

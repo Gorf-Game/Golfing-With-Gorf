@@ -23,7 +23,7 @@ func putt(from: Vector2, turn: float, speed: float) -> Dictionary:
 	return out
 
 func _ready() -> void:
-	for c in Courses.ALL.size():
+	for c in Courses.practice():
 		var t := Time.get_ticks_msec()
 		Course.use(c)
 		t = Time.get_ticks_msec() - t

@@ -28,14 +28,19 @@ func _process(_dt: float) -> void:
 func _draw() -> void:
 	var mid := size / 2
 	var zoom := minf(size.x / (Course.NX * Course.CELL), (size.y - BAR * 2) / (Course.NZ * Course.CELL)) if big else .5
+	if Course.mats: zoom = (size.y - BAR * 2) / 460 if big else .7
 	var turn := 0.0 if big else -facing
-	var centre := Vector2(1, -48) if big else me
+	var centre := (Vector2(1, -48) if not Course.mats else Vector2(0, 130)) if big else me
 	var to := func(p: Vector2) -> Vector2: return mid + ((p - centre) * zoom).rotated(turn)
 	draw_rect(Rect2(Vector2.ZERO, size), {"summer": Color("59613f"), "autumn": Color("7a6438"), "winter": Color("8d9896"), "spring": Color("4f6638"), "south": Color("5a6b3c")}[Course.about.season])
 	draw_set_transform(mid, turn, Vector2.ONE * zoom * Course.CELL)
 	draw_texture(_pic, (Vector2(Course.X0, Course.Z0) - centre) / Course.CELL)
 	draw_set_transform(Vector2.ZERO)
-	for h: Dictionary in Course.holes:
+	for h: Dictionary in Course.holes if Course.mats else []: # the yards on each green
+		var p: Vector2 = to.call(Vector2(h.gx, h.gz))
+		if Rect2(Vector2(8, 8), size - Vector2(16, 16)).has_point(p): _tag(p + Vector2(-_wide(str(Course.yards(h.n - 1)), 14) / 2, -8), str(Course.yards(h.n - 1)))
+	for p: Vector2 in Course.marks: draw_circle(to.call(p), 2.5, Color("ffd166"), true, -1, true)
+	for h: Dictionary in [] if Course.mats else Course.holes:
 		var on: bool = h.n - 1 == hole
 		var tee: Vector2 = to.call(Vector2(h.tx, h.tz))
 		if big:
@@ -76,11 +81,11 @@ func _bars() -> void:
 	draw_rect(Rect2(0, size.y - BAR, size.x, BAR), INK)
 	var h: Dictionary = Course.holes[hole]
 	draw_string(_font, Vector2(14, 23), Course.about.name, HORIZONTAL_ALIGNMENT_LEFT, -1, 17, PALE)
-	var on := "Hole %d, par %d, %d yd" % [h.n, h.par, Course.yards(hole)]
+	var on := "%d mats, greens from 50 to 250 yd" % Course.mats.size() if Course.mats else "Hole %d, par %d, %d yd" % [h.n, h.par, Course.yards(hole)]
 	draw_string(_font, Vector2(size.x - 14 - _wide(on, 15), 22), on, HORIZONTAL_ALIGNMENT_LEFT, -1, 15, PALE)
 	var x := 22.0
 	var y := size.y - BAR / 2
-	for q: Array in [["You", true], ["Your ball", ball != Vector2.INF], ["Your buggy", buggy != Vector2.INF], ["Next tee" if target != Course.pin else "The pin", true]]:
+	for q: Array in [["You", true], ["Your ball", ball != Vector2.INF], ["Your buggy", buggy != Vector2.INF], ["Your mat" if Course.mats and target != Course.pin else "Next tee" if target != Course.pin else "The pin", true]]:
 		if not q[1]: continue
 		match q[0]:
 			"You": draw_colored_polygon([Vector2(x, y - 8), Vector2(x + 6, y + 6), Vector2(x - 6, y + 6)], PALE)

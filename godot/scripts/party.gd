@@ -253,6 +253,13 @@ func lift_near(p: Vector3, reach: float) -> String:
 		if d < reach: reach = d; best = id
 	return best
 
+## Whether someone else hits balls from this mat.
+func at_mat(m: Vector2) -> bool:
+	for id: String in players:
+		var o: Other = players[id]
+		if o.news and o.news.r == _round and o.news.h < 2 and Vector2(o.news.v[Other.OX], o.news.v[Other.OZ]).distance_to(m) < 1: return true
+	return false
+
 ## Who sits beside this player, other than you.
 func _riding(driver: String) -> String:
 	for id: String in players:
@@ -285,7 +292,7 @@ func _tell() -> void:
 	var o: Vector2 = m.from if b.moving or m.phase in ["wait", "done"] else Vector2(b.x, b.z)
 	var at: Vector3 = m.P if walking else m.eye
 	var v := [at.x, -m.duck if m.duck > 0 else m.lift(), at.z, m.yaw if walking else m.aim, m.tilt if walking else m.pitch, b.x, -50.0 if m.drop > 0 else b.y, b.z, m.buggy.x, m.buggy.y, m.buggy.z, m.buggy.yaw, m.buggy.steer, m.sw.a, m.sw.hand, m.step, m.aim, m.sw.off, o.x, o.y]
-	net.tell({"p": {"r": _round, "h": how, "c": m.club, "s": m.strokes, "q": m.aboard, "d": 1 if m.phase == "done" else 0, "hl": m.hole, "t": 1 if m.in_hand and how >= 2 else 0, "k": hit.map(_short), "o": m.scores, "v": v.map(_short)}})
+	net.tell({"p": {"r": _round, "h": how, "c": m.club, "s": m.strokes, "q": m.aboard, "y": roundf(m.longest * Course.YD), "d": 1 if m.phase == "done" else 0, "hl": m.hole, "t": 1 if m.in_hand and how >= 2 else 0, "k": hit.map(_short), "o": m.scores, "v": v.map(_short)}})
 
 static func _short(x: float) -> float:
 	return snappedf(x, .001)
@@ -357,6 +364,10 @@ func _lines() -> Array:
 		var me := id == net.me
 		if not me and not (players.has(id) and players[id].news and players[id].news.r == _round): continue
 		var n: Dictionary = {} if me else players[id].news
+		if Course.mats:
+			var far: float = main.longest * Course.YD if me else n.y
+			out.append([Other.COL[slot if me else players[id].slot], "%s  %s" % ["You" if me else named(id), "longest %d yd" % roundi(far) if far > 0 else "hitting balls"]])
+			continue
 		var hole: int = main.hole if me else n.hl
 		var done: bool = main.phase == "done" if me else n.d
 		var s: int = main.strokes if me else n.s

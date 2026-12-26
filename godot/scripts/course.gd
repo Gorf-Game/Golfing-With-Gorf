@@ -49,6 +49,8 @@ const TZ := 30
 var id := 0 ## which course this is
 var about: Dictionary ## its entry in Courses.ALL
 var lakes: Array
+var mats: Array[Vector2] = [] ## where you hit from on the driving range. Empty on a course
+var marks: Array[Vector2] = [] ## flags out there without a green
 var bare := false ## the broad trees have no leaves to stop a ball
 var hollow := 62.0 ## how far from a lake the land is still low
 var house: Array ## the clubhouse: centre, half width, half depth, turn, height
@@ -76,6 +78,10 @@ func use(which: int) -> void:
 	lakes = about.lakes
 	house = about.house
 	hollow = about.get("hollow", 62.0)
+	mats.clear()
+	for m: Array in about.get("mats", []): mats.append(Vector2(m[0], m[1]))
+	marks.clear()
+	for m: Array in about.get("marks", []): marks.append(Vector2(m[0], m[1]))
 	bare = Courses.LOOKS[about.season].bare
 	for a: Array in [paths, links, holes, bunkers, trees, _near]: a.clear()
 	_wood.clear()
@@ -116,8 +122,9 @@ func _plan() -> void:
 				line.append([(1 - t) * (1 - t) * a[0][0] + 2 * t * (1 - t) * mx + t * t * a[2][0], (1 - t) * (1 - t) * a[0][1] + 2 * t * (1 - t) * mz + t * t * a[2][1]])
 		var s := [0.0]
 		for k in range(1, line.size()): s.append(s[-1] + hyp(line[k][0] - line[k - 1][0], line[k][1] - line[k - 1][1]))
-		var h := {n = i + 1, old = first, par = p.par, line = line, s = s, length = s[-1], tx = float(a[0][0]), tz = float(a[0][1]), gx = float(a[-1][0]), gz = float(a[-1][1]), r = float(p.r), side = p.path}
+		var h := {n = i + 1, old = first, par = p.par, line = line, s = s, length = s[-1], tx = float(a[0][0]), tz = float(a[0][1]), gx = float(a[-1][0]), gz = float(a[-1][1]), r = float(p.r), side = p.path, tw = 17.0 if mats else 4.0, td = 4.0 if mats else 5.0}
 		var d := Vector2(line[1][0] - line[0][0], line[1][1] - line[0][1]).normalized()
+		if mats: d = Vector2(0, -1)
 		h.dx = 0.0 if first else float(d.x)
 		h.dz = -1.0 if first else float(d.y)
 		var e := Vector2(line[-1][0] - line[-2][0], line[-1][1] - line[-2][1]).normalized()
@@ -165,7 +172,9 @@ func _plan() -> void:
 			var z := Z0 + (j + .5) * TILE
 			var n := {h = [], b = [], l = []}
 			for h in holes:
-				if line_at(h, x, z)[0] < 26 + 62: n.h.append(h)
+				if mats: # only what is near its green or the mats: the field between them is no hole's own
+					if minf(hyp(x - h.gx, z - h.gz), hyp(maxf(absf(x - h.tx) - h.tw, 0), z - h.tz)) < 26 + 40: n.h.append(h)
+				elif line_at(h, x, z)[0] < 26 + 62: n.h.append(h)
 			for b in bunkers:
 				if hyp(b[0] - x, b[1] - z) < 26 + 34: n.b.append(b)
 			for l: Array in lakes:
@@ -223,6 +232,9 @@ func _shape(h: Dictionary) -> Dictionary:
 		var a := turn + i * TAU / 4 + rng.randf_range(-.45, .45)
 		var out: float = h.r * rng.randf_range(.35, .85)
 		bumps.append([cos(a) * out, sin(a) * out, rng.randf_range(.20, .36) * (1 if i % 2 else -1), 1 / (2 * pow(rng.randf_range(3.6, 5.0), 2))])
+	if mats: # small greens, gentler with it
+		for b: Array in bumps: b[2] *= .45
+		return {back = .024, side = rng.randf_range(-.008, .008), step = .08, x = cos(way), z = sin(way), at = 0.0, bumps = bumps}
 	return {back = rng.randf_range(.006, .014), side = rng.randf_range(-.014, .014), step = rng.randf_range(.20, .38), x = cos(way), z = sin(way), at = rng.randf_range(-3.0, 1.0), bumps = bumps}
 
 ## Greens (course times 100 and hole) whose first shape came out too steep or too flat, and which one they have instead.
@@ -332,7 +344,15 @@ static func along(h: Dictionary, s: float) -> Array:
 	var t := (s - float(h.s[k])) / n
 	return [l[k][0] + dx * t, l[k][1] + dz * t, dx / n, dz / n]
 
+## The field of the driving range: how far outside it a point is. It widens away from the mats.
+func _field_edge(x: float, z: float) -> float:
+	var out := 312.0 - z
+	var a := absf(x) - lerpf(46, 92, ss(-20, 330, out)) - 4 * sin(z * .035 + signf(x))
+	var b := maxf(-out, out - 385)
+	return hyp(maxf(a + 20, 0), maxf(b + 20, 0)) + minf(maxf(a, b) + 20, 0) - 20
+
 func d_fair(x: float, z: float) -> float:
+	if mats: return _field_edge(x, z)
 	var d := 1e3
 	for h: Dictionary in near(x, z).h:
 		if h.old:
@@ -357,7 +377,7 @@ static func tee_xy(h: Dictionary, x: float, z: float) -> Vector2:
 	return Vector2((x - h.tx) * -h.dz + (z - h.tz) * h.dx, (x - h.tx) * h.dx + (z - h.tz) * h.dz)
 
 static func d_tee_of(h: Dictionary, x: float, z: float) -> float:
-	return maxf(absf((x - h.tx) * -h.dz + (z - h.tz) * h.dx) - 4, absf((x - h.tx) * h.dx + (z - h.tz) * h.dz) - 5)
+	return maxf(absf((x - h.tx) * -h.dz + (z - h.tz) * h.dx) - h.tw, absf((x - h.tx) * h.dx + (z - h.tz) * h.dz) - h.td)
 
 func d_tee(x: float, z: float) -> float:
 	var d := 1e3
@@ -433,6 +453,9 @@ func _wide(x: float, z: float) -> float: # the land away from the first hole, be
 		var u := x * .96 + z * .28 + o.x
 		var v := z * .96 - x * .28 + o.y
 		h = 4.3 + (_rolls(u, v) - 4.3) * about.rolls + 5.4 + about.hills * (3.4 * sin(u * .0083 + .6) * cos(v * .0071 - .4) + 2.2 * sin(u * .0047 - v * .0059 + 1))
+	if mats: # you look down on it from the mats, and its far end rises, so that every green shows. Banks round it
+		var d_edge := _field_edge(x, z)
+		h = lerpf(2.9 + .25 * (h - 9.7) + 8 * ss(110, 350, 300 - z) + 4 * ss(281, 296, z), h + 3 * ss(10, 70, d_edge), ss(-6, 46, d_edge))
 	var e := minf(minf(x - X0, X1 - x), minf(z - Z0, Z1 - z))
 	h += about.get("rim", 13) * (1 - ss(0, 80, e))
 	if about.has("fall"): h += about.fall * (1 - ss(-460, 60, z)) # the whole course falls away from the clubhouse
@@ -457,7 +480,7 @@ func _land(x: float, z: float) -> float:
 func height(x: float, z: float) -> float:
 	var h := _land(x, z)
 	var n := near(x, z)
-	if id > 2: # on a short hole you see the green from the tee, so the ground between stays under that line
+	if id > 2 and not mats: # on a short hole you see the green from the tee, so the ground between stays under that line
 		for q: Dictionary in n.h:
 			if q.par > 3: continue
 			var at := line_at(q, x, z)
@@ -482,7 +505,7 @@ func height(x: float, z: float) -> float:
 			var g: float = q.gy + a[0] * f + a[1] * r + a[2] * ss(1.4, 9.8, w) + .075 * sin(.24 * f - .19 * r + a[6]) - a[5] * ss(4, 14, f * sin(a[7]) + r * cos(a[7]))
 			h = lerpf(g, h, ss(-.5, 13, e)) + humps(q, x, z, e)
 		e = d_tee_of(q, x, z)
-		if e < 16: h = lerpf(q.ty, h, ss(0, 16, e))
+		if e < 16: h = lerpf(q.ty, h, ss(0, 16 if not mats else 11, e))
 	return h - .95 * (1 - ss(-2.6, .4, d_bunker(x, z)))
 
 const RAMP := 2.2
@@ -552,7 +575,15 @@ func surface(x: float, z: float) -> String:
 
 ## Height of what you stand on: a bridge, or the ground mesh, triangle by triangle.
 func ground(x: float, z: float) -> float:
+	if mats and mat_at(x, z) >= 0: return _mesh(x, z) + Bays.LIFT
 	return maxf(_mesh(x, z), deck(x, z)) if decks else _mesh(x, z)
+
+## The mat that a place on the driving range is on, or -1.
+func mat_at(x: float, z: float, room := 0.0) -> int:
+	if absf(z - mats[0].y) > Bays.MAT.y + room: return -1
+	for i in mats.size():
+		if absf(x - mats[i].x) < Bays.MAT.x + room: return i
+	return -1
 
 func _mesh(x: float, z: float) -> float:
 	var u := clampf((x - X0) / CELL, 0, NX - .001)

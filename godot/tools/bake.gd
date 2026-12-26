@@ -41,8 +41,8 @@ func _ready() -> void:
 			for e in 4: c.field[k * 4 + e] = a[i * 6 + 1 + e]
 			tees[k] = a[i * 6 + 5]
 	if c.id: # rounded, which packs far smaller
-		for i in c.grid.size(): c.grid[i] = snappedf(c.grid[i], 1.0 / 4096)
-		for i in c.field.size(): c.field[i] = snappedf(clampf(c.field[i], -20, 60), 1.0 / 128)
+		for i in c.grid.size(): c.grid[i] = snappedf(c.grid[i], 1.0 / (4096 if not c.mats else 1024))
+		for i in c.field.size(): c.field[i] = snappedf(clampf(c.field[i], -20, 60), 1.0 / (128 if not c.mats else 32))
 	print("ground ", Time.get_ticks_msec() - t0, " ms")
 	var f := FileAccess.open_compressed(c.file("course", "bin"), FileAccess.WRITE, FileAccess.COMPRESSION_ZSTD)
 	f.store_buffer(c.grid.to_byte_array()); f.store_buffer(c.field.to_byte_array());
@@ -79,6 +79,16 @@ func _clear(p: Vector2) -> Vector2: # push a point away from water, sand, greens
 	return p
 
 func _paths() -> void:
+	if c.mats: # one way round the outside, for the buggies, and one along behind the mats
+		var p: PackedVector2Array = []
+		for i in 73:
+			var a := i * TAU / 72
+			var at := Vector2(0, 120)
+			while c.d_fair(at.x, at.y) < 9: at += Vector2.from_angle(a + PI / 2) * .5
+			p.append(at)
+		c.paths.append(_smooth(p))
+		c.paths.append(PackedVector2Array([Vector2(-60, 317), Vector2(-20, 315), Vector2(20, 315), Vector2(60, 317)]))
+		return
 	for i in 18: c.paths.append(_path(i, c.holes[i].side, c.holes[(i + 1) % 18].side))
 	for q: Dictionary in c.links:
 		if q.stone: continue
@@ -333,9 +343,9 @@ func _report() -> void:
 		var notes := []
 		for s in range(0, int(h.length), 4): # water or another hole's ground on the line of play
 			var q: Array = c.along(h, s)
-			if s > 60 and c.is_wet(q[0], q[1]) and h.par != 3: notes.append("water at %d m" % s)
+			if s > 60 and not c.mats and c.is_wet(q[0], q[1]) and h.par != 3: notes.append("water at %d m" % s)
 			for o: Dictionary in c.holes:
-				if o.n != h.n and c.line_at(o, q[0], q[1])[0] < 48: notes.append("%.0f m from hole %d at %d m" % [c.line_at(o, q[0], q[1])[0], o.n, s])
+				if not c.mats and o.n != h.n and c.line_at(o, q[0], q[1])[0] < 48: notes.append("%.0f m from hole %d at %d m" % [c.line_at(o, q[0], q[1])[0], o.n, s])
 		for a in 24:
 			var x: float = h.gx + cos(a * TAU / 24) * (h.r + 1); var z: float = h.gz + sin(a * TAU / 24) * (h.r + 1)
 			if c.is_wet(x, z): notes.append("wet green edge")
@@ -346,7 +356,7 @@ func _report() -> void:
 			var q: Array = c.along(h, s); hi = maxf(hi, c.slope(q[0], q[1]).length())
 		print("%2d  par %d  %d yd  tee %.1f green %.1f  steepest %.0f%%  pin slope %.1f%%  %s" % [h.n, h.par, c.yards(i), h.ty, h.gy, hi * 100, c.slope(h.pin.x, h.pin.y).length() * 100, ", ".join(notes)])
 		if notes: bad += 1
-	for i in 18:
+	for i in mini(18, c.paths.size()):
 		var hit := _hits(c.paths[i])
 		if hit: print("path ", i + 1, " crosses ", hit.keys()); bad += 1
 	var jump := 0.0

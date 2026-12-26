@@ -96,7 +96,7 @@ static func check(p: Variant) -> Dictionary:
 		for x: Variant in p.o.slice(0, 18): o.append(int(num.call(x, 0, 99)))
 	var hit: Array = []
 	if p.get("k") is Array and p.k.size() == 6: hit = p.k.map(func(x: Variant) -> float: return num.call(x, -1e6, 1e6))
-	return {q = p.get("q") if Net.ok_id(p.get("q")) else "", r = int(num.call(p.get("r"), 0, 1e6)), h = int(num.call(p.get("h"), 0, 3)), c = clampi(int(num.call(p.get("c"), 0, 99)), 0, Ball.PUTTER), s = int(num.call(p.get("s"), 0, 99)),
+	return {q = p.get("q") if Net.ok_id(p.get("q")) else "", y = num.call(p.get("y"), 0, 600), r = int(num.call(p.get("r"), 0, 1e6)), h = int(num.call(p.get("h"), 0, 3)), c = clampi(int(num.call(p.get("c"), 0, 99)), 0, Ball.PUTTER), s = int(num.call(p.get("s"), 0, 99)),
 		d = p.get("d") == 1.0, hl = int(num.call(p.get("hl"), 0, 17)), hand = p.get("t") == 1.0, k = hit, o = o, v = p.v.slice(0, SIZE).map(func(x: Variant) -> float: return num.call(x, -2000, 2000))}
 
 func hear(p: Dictionary) -> void:

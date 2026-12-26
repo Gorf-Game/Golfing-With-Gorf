@@ -5,7 +5,7 @@ func fail(ok: bool, what: String) -> void:
 	print("ok   " if ok else "FAIL ", what); bad += int(not ok)
 func _ready() -> void:
 	seed(5)
-	for c in Courses.ALL.size():
+	for c in Courses.practice():
 		Course.use(c)
 		var w := World.new(); add_child(w)
 		var cam := Camera3D.new(); cam.far = 2500; cam.cull_mask &= ~World.MIRRORED; add_child(cam)

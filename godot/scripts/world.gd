@@ -69,6 +69,8 @@ static func lumps() -> ImageTexture3D:
 	return o
 
 var wild: Wild
+var tall := 1.0 ## the flags, against an ordinary one
+var bays: Bays ## on the driving range
 
 func _ready() -> void:
 	divots.resize(12)
@@ -88,6 +90,9 @@ func _ready() -> void:
 	_flags()
 	_house()
 	_bridges()
+	if Course.mats:
+		bays = Bays.new(self)
+		add_child(bays)
 	_leaves()
 	wild = Wild.new(self)
 	add_child(wild)
@@ -614,11 +619,12 @@ func _flags() -> void:
 	var pole := CylinderMesh.new()
 	pole.top_radius = .012
 	pole.bottom_radius = .014
-	pole.height = 2.3
+	tall = 1.5 if Course.mats else 1.0 # to be seen from the mats
+	pole.height = 2.3 * tall
 	var cloth := PlaneMesh.new()
 	cloth.orientation = PlaneMesh.FACE_Z
-	cloth.size = Vector2(.62, .4)
-	cloth.center_offset = Vector3(.31, 0, 0)
+	cloth.size = Vector2(.62, .4) * tall
+	cloth.center_offset = Vector3(.31 * tall, 0, 0)
 	cloth.subdivide_width = 14
 	var s := SphereMesh.new()
 	s.radius = .085
@@ -635,8 +641,9 @@ func _flags() -> void:
 	for h: Dictionary in Course.holes:
 		var y := Course.ground(h.pin.x, h.pin.y)
 		_cup(h.pin)
-		poles.append(put(pole, white, Vector3(h.pin.x, y + 1.15 - DEEP, h.pin.y)))
-		flags.append(put(cloth, red, Vector3(h.pin.x, y + 2.08 - DEEP, h.pin.y)))
+		poles.append(put(pole, white, Vector3(h.pin.x, y + 1.15 * tall - DEEP, h.pin.y)))
+		flags.append(put(cloth, red, Vector3(h.pin.x, y + 2.08 * tall - DEEP, h.pin.y)))
+		if Course.mats: continue
 		var across := Vector2(-h.dz, h.dx)
 		var on := Vector2(h.dx, h.dz)
 		for x: float in [-3.0, 3.0]:
@@ -805,13 +812,13 @@ func shake(hole: int, going: Vector2, speed: float) -> void:
 	_shiver = create_tween()
 	_shiver.tween_method(func(t: float) -> void:
 		var b := Basis(axis, hard * exp(-3.5 * t) * sin(t * 34) if t < 1.6 else 0.0)
-		poles[hole].transform = Transform3D(b, foot + b * Vector3(0, 1.15, 0))
-		flags[hole].position = foot + b * Vector3(0, 2.08, 0), 0.0, 1.6, 1.6)
+		poles[hole].transform = Transform3D(b, foot + b * Vector3(0, 1.15 * tall, 0))
+		flags[hole].position = foot + b * Vector3(0, 2.08 * tall, 0), 0.0, 1.6, 1.6)
 var _shiver: Tween
 
 func set_wind(w: Vector2) -> void:
 	for f in flags: f.rotation.y = -atan2(w.y, w.x)
-	(flags[0].material_override as ShaderMaterial).set_shader_parameter("blow", w.length())
+	for f in flags: (f.material_override as ShaderMaterial).set_shader_parameter("blow", w.length())
 	for g in grass:
 		g.mat.set_shader_parameter("wind", w * .22)
 		g.mat.set_shader_parameter("drift", w * 1.6)

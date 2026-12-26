@@ -29,6 +29,7 @@ func _score(n: int, par: int, r: Rect2) -> void:
 	if d > 1: draw_rect(Rect2(c - Vector2(23, 23), Vector2(46, 46)), PENCIL, false, 2)
 
 func _draw() -> void:
+	if Course.mats: return # nothing to keep score of
 	draw_rect(Rect2(Vector2.ZERO, SIZE), Color("f5f0e1"))
 	draw_rect(Rect2(0, 0, SIZE.x, 74), INK)
 	draw_string(_b, Vector2(30, 50), Course.about.name, HORIZONTAL_ALIGNMENT_LEFT, -1, 36, Color("f5f0e1"))

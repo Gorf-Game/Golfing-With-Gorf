@@ -66,7 +66,7 @@ func _ready() -> void:
 		h = Course.holes[q[0]]; g.hole = q[0]; g.new_hole(); g.phase = "aim"; g.in_hand = false; g.lined = {}
 		var a := Course.along(h, maxf(4, h.length - q[1])); g.ball.x = a[0]; g.ball.z = a[1]; g.setup(); t(60); g.scope(true); t(60)
 		var s: Scope = g.hud.scope
-		if not g._flag_clear(g.cam.position): print("     flag hidden on ", q[0] + 1)
+		if not g._flag_clear(g.cam.position, Course.pin): print("     flag hidden on ", q[0] + 1)
 		else:
 			var d: float = Vector2(h.pin.x - a[0], h.pin.y - a[1]).length() * Course.YD; var rise: float = (Course.ground(h.pin.x, h.pin.y) - g.ball.y) * Course.YD
 			fail(s.locked and absf(int(s.distance) - sqrt(d * d + rise * rise)) < 1.1 and absf(int(s.plays) - d - rise) < 1.1 and absf(tan(deg_to_rad(s.angle)) * d - rise) < 1, "hole %d: %s %s, %.1f degrees, plays %s" % [q[0] + 1, s.distance, s.unit, s.angle, s.plays])

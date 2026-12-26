@@ -123,6 +123,19 @@ const PLAN_SOUTH := [
 const LAKES_SOUTH := [[213.5, 79.5, 48.0, 36.0, 2.23, 30.0], [52.7, 37.7, 74.9, 26.9, -1.88, 20.0], [171.8, -71.5, 75.8, 26.9, 0.46, 20.0], [430.5, -406.0, 77.0, 26.8, 0.47, 20.0], [-105.8, 349.0, 76.6, 26.9, -3.11, 20.0], [-81.7, -258.2, 63.8, 25.0, -1.88, 20.0], [-184.6, -460.6, 76.3, 26.0, 0.01, 20.0], [285.4, 311.3, 76.9, 26.6, -2.77, 20.0], [-294.2, -260.0, 76.8, 26.8, 0.96, 20.0], [205.8, -478.2, 76.7, 26.6, 0.32, 20.0], [108.2, 301.5, 75.4, 27.0, -0.26, 20.0], [453.7, -157.7, 76.7, 26.9, 2.92, 20.0], [-174.9, 234.0, 76.7, 26.9, -1.15, 20.0], [-432.1, -199.1, 76.9, 26.7, -2.26, 20.0], [-82.0, 98.0, 71.1, 26.4, 1.89, 20.0], [72.6, -324.7, 77.0, 26.9, -2.49, 20.0]]
 const HOUSE_SOUTH := [-54.2, -134.5, 13.0, 6.0, -.4, 4.2]
 
+## The driving range: a field with small greens to aim at, each of them kept as a short hole from the middle of the row of mats. marks: flags without a green, and how many yards off.
+const PLAN_RANGE := [
+	{par = 3, at = [[0, 300], [-13, 256.2]], r = 6.0, path = 1, traps = []},
+	{par = 3, at = [[0, 300], [17, 233.6]], r = 6.5, path = 1, traps = []},
+	{par = 3, at = [[0, 300], [-27, 212.6]], r = 7.5, path = 1, traps = [[-22.0, 225.5, 4]]},
+	{par = 3, at = [[0, 300], [9, 186.1]], r = 8.0, path = 1, traps = [[4.2, 171.9, 4.5]]},
+	{par = 3, at = [[0, 300], [-40, 168.8]], r = 8.5, path = 1, traps = [[-26.7, 177.9, 5], [-52.8, 176.5, 4]]},
+	{par = 3, at = [[0, 300], [36, 144.1]], r = 9.0, path = 1, traps = [[46.0, 131.5, 4.5]]},
+	{par = 3, at = [[0, 300], [-14, 117.7]], r = 9.5, path = 1, traps = [[-4.7, 132.1, 5], [-9.4, 101.1, 5]]},
+	{par = 3, at = [[0, 300], [24, 72.7]], r = 10.5, path = 1, traps = [[12.9, 87.9, 5.5]]}]
+const MATS := [[-14, 300], [-10, 300], [-6, 300], [-2, 300], [2, 300], [6, 300], [10, 300], [14, 300]]
+const MARKS := [[20, 269.4, 40], [42, 229.2, 90], [-58, 212.3, 115], [-6, 172.1, 140], [-46, 99.5, 225], [50, 100.4, 225], [-22, 49.5, 275], [14, 26.0, 300], [-8, -1.6, 330]]
+
 ## What each season looks like. sun: where it stands. colour, energy: its light. ambient: light from the sky. haze, fog: the distance. rich: how strong colours are.
 ## autumn: turned and fallen leaves, 0 to 1. bare: no leaves on the trees. frost: 0 to 1. leaves: how many blow past. sky: see shaders/sky.gdshader.
 ## straw: pine needles on the ground under the trees. lush: how green the grass is kept. sand: its colour. blooms: what is in flower. wall, roof, flag: colours of the clubhouse and the flags.
@@ -145,6 +158,11 @@ const LOOKS := {
 
 }
 
+## The place of the driving range in ALL.
+static func practice() -> int:
+	for i in ALL.size(): if ALL[i].has("mats"): return i
+	return -1
+
 ## name and time are what the title screen says. For the later courses, at, rolls and hills shape the land, mix says how much pine, spruce, birch and oak grows,
 ## trees at most how many, and woods how close they come.
 const ALL := [
@@ -153,4 +171,5 @@ const ALL := [
 	{name = "Frostmere", time = "Winter", season = "winter", plan = PLAN_WINTER, lakes = LAKES_WINTER, house = HOUSE_WINTER, at = Vector2(-1420, 3150), rolls = 1.15, hills = .8, mix = [0.0, .10, .40, .5], trees = 2600, woods = .55},
 	{name = "Pinebloom", time = "Spring", season = "spring", plan = PLAN_SPRING, lakes = LAKES_SPRING, house = HOUSE_SPRING, bridges = BRIDGES_SPRING, at = Vector2(4210, 1980), rolls = .8, hills = 1.2, trees = 3900, woods = 1.15, hollow = 120.0, wide = 19, rough = 20, bushes = 2600, fall = 20.0, rim = 8.0, layout = 2},
 	{name = "Palmwater", time = "Midsummer", season = "south", plan = PLAN_SOUTH, lakes = LAKES_SOUTH, house = HOUSE_SOUTH, at = Vector2(-3080, -2210), rolls = .6, hills = .45, trees = 2300, woods = .5, bushes = 300},
+	{name = "Driving range", time = "Late summer", season = "summer", plan = PLAN_RANGE, lakes = [[39.0, 181.0, 15.0, 10.0, .2, 12.0]], house = [0.0, 346.0, 13.0, 6.0, 0.0, 4.2], mats = MATS, marks = MARKS, at = Vector2(610, 940), rolls = .35, hills = .5, mix = [.3, .12, .2, .38], trees = 1100, woods = 1.1, bushes = 160, hollow = 24.0},
 ]

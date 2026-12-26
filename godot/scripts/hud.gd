@@ -258,7 +258,7 @@ func _start() -> void:
 	var s := Control.new(); s.size_flags_vertical = Control.SIZE_EXPAND_FILL; v.add_child(s)
 	var land := HBoxContainer.new(); land.add_theme_constant_override("separation", 12); v.add_child(land)
 	for i in Courses.ALL.size():
-		var b := _button("%s\n%s" % [Courses.ALL[i].name, Courses.ALL[i].time], DARK)
+		var b := _button("%s\n%s" % [Courses.ALL[i].name, Courses.ALL[i].time if not Courses.ALL[i].has("mats") else "Endless balls"], DARK)
 		b.toggle_mode = true; b.alignment = HORIZONTAL_ALIGNMENT_LEFT; b.custom_minimum_size.x = 150
 		var on: StyleBoxFlat = b.get_theme_stylebox("pressed"); on.bg_color = PALE
 		for c: String in ["font_pressed_color", "font_hover_pressed_color"]: b.add_theme_color_override(c, INK)
@@ -270,7 +270,7 @@ func _start() -> void:
 	_course_row = land; land.visible = false
 	var air := Control.new(); air.custom_minimum_size.y = 6; v.add_child(air)
 	var row := HBoxContainer.new(); row.add_theme_constant_override("separation", 12); v.add_child(row)
-	for q: Array in [["go", "Tee off", MAIN], ["fresh", "New round", DARK], ["look", "Your golfer", DARK], ["options", "Options", DARK], ["how", "How to play", DARK], ["quit", "Quit", DARK]]:
+	for q: Array in [["go", "Tee off", MAIN], ["fresh", "New round", DARK], ["range", "Driving range", DARK], ["look", "Your golfer", DARK], ["options", "Options", DARK], ["how", "How to play", DARK], ["quit", "Quit", DARK]]:
 		var b := _button(q[1], q[2]); b.pressed.connect(func() -> void: pressed.emit("courses" if q[0] == "fresh" else q[0])); row.add_child(b); _start_b[q[0]] = b
 	_start_b.go.custom_minimum_size.x = 170
 
@@ -354,9 +354,9 @@ func _play_together(v: VBoxContainer) -> void:
 ## Says which course this is. coming: one that is being put up.
 func show_course(coming := -1) -> void:
 	var yards := 0
-	for i in 18: yards += Course.yards(i)
+	for i in Course.holes.size(): yards += Course.yards(i)
 	var q: Dictionary = Courses.ALL[Course.id if coming < 0 else coming]
-	(start.get_child(0).get_child(1) as Label).text = "%s, %s. Eighteen holes, par 72, %s yards." % [q.name, q.time.to_lower(), "%d,%03d" % [yards / 1000, yards % 1000]] if coming < 0 else "Going to %s..." % q.name
+	(start.get_child(0).get_child(1) as Label).text = "Driving range. Endless balls, and greens from 50 to 250 yards." if coming < 0 and q.has("mats") else "%s, %s. Eighteen holes, par 72, %s yards." % [q.name, q.time.to_lower(), "%d,%03d" % [yards / 1000, yards % 1000]] if coming < 0 else "Going to %s..." % q.name
 	for i in courses.size(): courses[i].set_pressed_no_signal(i == (Course.id if coming < 0 else coming))
 
 func why(text: String) -> void:
@@ -403,8 +403,9 @@ func lobby(p: Party) -> void:
 	if ready:
 		for i in p.g.pl.size(): lines.append([Other.COL[i], p.named(p.g.pl[i]) + (" (you)" if p.g.pl[i] == p.net.me else "")])
 	_list(_lobby_who, lines, 20)
-	var where: String = "" if not ready else "Course: %s, %s.\n" % [Courses.ALL[p.g.c].name, Courses.ALL[p.g.c].time.to_lower()]
+	var where: String = "" if not ready else "Driving range. Everyone hits as many balls as they like.\n" if Courses.ALL[p.g.c].has("mats") else "Course: %s, %s.\n" % [Courses.ALL[p.g.c].name, Courses.ALL[p.g.c].time.to_lower()]
 	_lobby_go.visible = ready and p.host
+	_lobby_go.text = "Start" if ready and Courses.ALL[p.g.c].has("mats") else "Start the round"
 	_lobby_jump.visible = ready and p.host
 	if ready and not p.host and p.g.st != "play": where += "Teleport to your ball: %s.\n" % ("on" if p.g.tp else "off")
 	_copy.visible = ready
@@ -478,8 +479,8 @@ func show_options(all: Dictionary) -> void:
 
 func open_menu(on: bool, p: Party) -> void:
 	menu.visible = on
-	_menu_b.restart.visible = not p.on
-	_menu_b.fresh.visible = not p.on or p.host
+	_menu_b.restart.visible = not p.on and not Course.mats
+	_menu_b.fresh.visible = (not p.on or p.host) and not Course.mats
 	_menu_b.title.text = "Leave the group" if p.on else "Quit to main menu"
 	_paused.text = "Game %s" % p.code if p.on else "Paused"
 	if on: _menu_b.resume.grab_focus()
@@ -572,6 +573,9 @@ func _picker() -> void:
 	var all := _label(17, 500, PALE); all.text = "All of them are 18 holes, par 72."; all.modulate.a = .8; v.add_child(all)
 	var row := HBoxContainer.new(); row.add_theme_constant_override("separation", 16); v.add_child(row)
 	for i in Courses.ALL.size():
+		if Courses.ALL[i].has("mats"): # it has a button of its own
+			picks.append({})
+			continue
 		var c := VBoxContainer.new(); c.custom_minimum_size.x = 212; c.add_theme_constant_override("separation", 8); row.add_child(c)
 		var pic := TextureRect.new(); pic.texture = load("res://assets/textures/course_%d.png" % i); pic.expand_mode = TextureRect.EXPAND_IGNORE_SIZE; pic.custom_minimum_size = Vector2(212, 106); c.add_child(pic)
 		var name := _label(24, 600, PALE); name.text = Courses.ALL[i].name; c.add_child(name)
@@ -586,6 +590,7 @@ func _picker() -> void:
 ## left: for each course the hole you left it at, from 0, or -1 if there is nothing to carry on.
 func open_courses(left: Array) -> void:
 	for i in picks.size():
+		if not picks[i]: continue
 		picks[i].on.visible = left[i] >= 0
 		picks[i].on.text = "Carry on at hole %d" % (left[i] + 1)
 	_going.text = "A new round replaces the one you left on that course." if left.any(func(n: int) -> bool: return n >= 0) else ""
