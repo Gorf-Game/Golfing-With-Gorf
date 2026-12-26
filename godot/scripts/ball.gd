@@ -84,7 +84,7 @@ static func shots(club: int, lie: String) -> Array[String]:
 		if club >= WEDGE: out.append("splash")
 		return out
 	if club > WEDGE: out.append("flop")
-	if club >= 4 and club <= WEDGE + 1 and lie != "deep": out.append("bump")
+	if club >= 4 and lie != "deep": out.append("bump")
 	if club > 0 and club <= WEDGE: out.append("punch")
 	return out
 
