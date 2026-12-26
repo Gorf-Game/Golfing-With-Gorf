@@ -6,7 +6,8 @@ uniform sampler2D stones : repeat_enable, filter_linear_mipmap_anisotropic; // c
 uniform sampler2D grains : repeat_enable, filter_linear_mipmap_anisotropic; // height, lightness
 uniform vec3 m_mown = vec3(1.944, 1.764, 2.284);
 uniform vec3 m_long = vec3(1.443, 1.341, 1.669);
-uniform float contour = 0.0;
+uniform float contour = 0.0; // how far the lines that show the slope of a green have faded in
+uniform vec4 lines = vec4(0.0, 0.0, 1.0, 0.0); // a point they pass through, and which way the first of them run
 uniform vec3 sun_dir;
 uniform vec3 sand_c = vec3(0.62, 0.53, 0.375);
 const float HALF_PATH = 1.35;
@@ -48,6 +49,40 @@ vec4 fallen(vec2 q, float cell, float much) {
 	return vec4(c * (0.72 + 0.5 * fract(a * 57.0)) * (1.0 - 0.35 * smoothstep(0.07, 0.0, abs(f.y))) * (0.8 + 0.35 * step(0.0, f.y)), 1.0);
 }
 float edge(float d) { float w = max(fwidth(d), 0.05); return 1.0 - smoothstep(-w, w, d); }
+
+float level(vec2 q) {
+	vec2 u = (q - CORNER) / CELL, i = floor(u), f = u - i;
+	ivec2 k = ivec2(i);
+	return mix(mix(texelFetch(heights, k, 0).r, texelFetch(heights, k + ivec2(1, 0), 0).r, f.x), mix(texelFetch(heights, k + ivec2(0, 1), 0).r, texelFetch(heights, k + ivec2(1, 1), 0).r, f.x), f.y);
+}
+// A square net over a green. Each stretch of line, from knot to knot, is green where the ground is gentle, amber where it slopes and red where it is steep,
+// and streaks run along it the way a ball would roll, faster where that is steeper. Returns the colour, and how much of it.
+vec4 net(vec2 q) {
+	const float GAP = 0.9;
+	vec2 d = lines.zw, n = vec2(-d.y, d.x), p = vec2(dot(q - lines.xy, d), dot(q - lines.xy, n)) / GAP;
+	vec2 wide = fwidth(p);
+	vec4 best = vec4(0.0);
+	for (int k = 0; k < 2; k++) {
+		vec2 u = k == 0 ? p : p.yx; // along the line, and across it
+		float w = k == 0 ? wide.y : wide.x, off = abs(u.y - round(u.y)), half_ = max(0.010, w * 0.6);
+		float on = 1.0 - smoothstep(half_, half_ * 1.5 + w * 0.5, off), glow = 1.0 - smoothstep(half_, half_ * 2.6 + w, off);
+		if (glow <= 0.0) continue;
+		vec2 m = vec2(floor(u.x) + 0.5, round(u.y)) * GAP, along = k == 0 ? d : n, side = k == 0 ? n : d;
+		vec2 at = lines.xy + along * m.x + side * m.y;
+		vec2 fall = vec2(level(at - along * 0.6) - level(at + along * 0.6), level(at - side * 0.6) - level(at + side * 0.6)) / 1.2; // downhill, along and across
+		float steep = length(fall), run = abs(fall.x);
+		vec3 c = steep < 0.05 ? mix(vec3(0.0, 0.50, 0.06), vec3(0.95, 0.38, 0.0), smoothstep(0.022, 0.05, steep)) : mix(vec3(0.95, 0.38, 0.0), vec3(0.80, 0.0, 0.0), smoothstep(0.05, 0.08, steep));
+		float x = fract(u.x);
+		if (fall.x < 0.0) x = 1.0 - x;
+		float pace = 0.35 * clamp(ceil(run / 0.02), 1.0, 5.0); // in steps, so that a streak goes on from one stretch to the next
+		float behind = fract(TIME * pace - x);
+		float streak = (1.0 - smoothstep(0.0, 0.42, behind)) * smoothstep(0.0, 0.05, 1.0 - behind) * smoothstep(0.003, 0.010, run);
+		float a = max(on * 0.55, glow * streak);
+		if (a > best.a) best = vec4(mix(c * 0.8, c * 1.5 + 0.03, streak), a);
+	}
+	best.a *= 1.0 - smoothstep(0.12, 0.35, max(wide.x, wide.y)) * 0.75; // far off they would run together
+	return best;
+}
 
 void fragment() {
 	const float px = 2.0 / 1024.0;
@@ -163,10 +198,6 @@ void fragment() {
 		c *= 1.0 - 0.55 * dv * (1.0 - w1);
 		bump *= 1.0 - dv * 0.4;
 	}
-	if (contour > 0.01) { // height lines on the green
-		float hh = wp.y / 0.08, l = abs(fract(hh) - 0.5) / max(fwidth(hh), 1e-4);
-		c = mix(c, vec3(0.75, 0.80, 0.62), (1.0 - smoothstep(0.4, 1.4, l)) * contour * 0.55 * isG);
-	}
 #ifdef CUP
 	float hole = length(q - pin);
 	if (hole < CUP) discard;
@@ -185,6 +216,12 @@ void fragment() {
 		NORMAL = (VIEW_MATRIX * vec4(normalize(vec3(up.xz * (1.0 + clamp((sun_dir.y - 0.19) * 18.0, 0.8, 4.0) * shape), up.y).xzy), 0.0)).xyz;
 		float low = clamp(hollow * 9.0, -0.45, 0.55) * shape;
 		ALBEDO *= mix(1.0, 0.82 - 0.14 * smoothstep(0.35, 0.6, sun_dir.y), shape) * mix(vec3(1.0), low > 0.0 ? vec3(0.52, 0.66, 0.60) : vec3(1.34, 1.30, 1.12), abs(low) * 1.6); // damp and dark in the hollows, dry and pale on the crowns
+	}
+	if (contour > 0.01 && isG > 0.0) {
+		vec4 l = net(q);
+		l.a *= contour * isG * (1.0 - smoothstep(26.0, 34.0, distance(q, lines.xy)));
+		ALBEDO = mix(ALBEDO, l.rgb * 0.6, l.a);
+		EMISSION = l.rgb * l.a * 0.35; // as easy to see in the shade
 	}
 	NORMAL = normalize(NORMAL - (VIEW_MATRIX * vec4(bump.x, 0.0, bump.y, 0.0)).xyz);
 }

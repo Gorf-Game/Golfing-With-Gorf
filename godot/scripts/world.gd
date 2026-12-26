@@ -786,6 +786,13 @@ func follow(cam: Camera3D, ball: Vector3, contour: float) -> void:
 	leaves.position = Vector3(cam.position.x, Course.ground(cam.position.x, cam.position.z) + 6.5, cam.position.z) - Vector3(_breeze.x, 0, _breeze.y) * 3 + Vector3(d.x, 0, d.z) * 11
 	_reflect(cam)
 
+## Where the net over a green goes: a point it passes through, and which way.
+func lay_net(at: Vector2, way: Vector2) -> void:
+	if _net == [at, way]: return
+	_net = [at, way]
+	for m: ShaderMaterial in [ground_mat] + _cups: m.set_shader_parameter("lines", Vector4(at.x, at.y, way.x, way.y))
+var _net := []
+
 func scar(x: float, z: float, dir: float, length: float) -> void:
 	divots[next_divot] = Vector4(x, z, dir, length)
 	next_divot = (next_divot + 1) % 12

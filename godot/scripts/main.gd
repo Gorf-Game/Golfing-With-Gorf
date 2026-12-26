@@ -95,8 +95,6 @@ var _spot := Vector3.ZERO
 var _spot_for := []
 var _trail: MeshInstance3D
 var _path: PackedVector3Array = []
-var _drops: MultiMeshInstance3D
-var _drop_at: Array[Vector3] = [] ## x, z, seconds left
 
 func _ready() -> void:
 	_load()
@@ -297,12 +295,6 @@ func _props() -> void:
 	_ghost_ring = put.call(null, gm)
 	for o: MeshInstance3D in [_ring, _ghost_ring]: o.layers = 4 # not in the lakes, nor in the small picture from above
 	_trail = put.call(null, lm)
-	_drops = MultiMeshInstance3D.new()
-	var mm := MultiMesh.new(); mm.transform_format = MultiMesh.TRANSFORM_3D
-	var dm := SphereMesh.new(); dm.radius = .02; dm.height = .012; dm.radial_segments = 8; dm.rings = 3
-	mm.mesh = dm; mm.instance_count = 170
-	_drops.multimesh = mm; _drops.material_override = lm; _drops.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF; add_child(_drops)
-	for i in 170: _drop_at.append(Vector3(1e3, 1e3, 0))
 
 # ---------- settings ----------
 func _load() -> void:
@@ -1568,9 +1560,9 @@ func _show(dt: float) -> void:
 		m.ball = Vector2(ball.x, ball.z) if not in_hand else Vector2.INF
 		m.target = Vector2(here().tx, here().tz) if in_hand and walking else Course.pin
 	hud.map.visible = walking or phase in ["aim", "wait"] and club != Ball.PUTTER
-	var read := putt and phase in ["aim", "swing", "back"] and Course.surface(ball.x, ball.z) == "green" or walking and Course.d_green(P.x, P.z) < 9
+	var read := putt and phase in ["aim", "swing", "back"] and Course.d_green(ball.x, ball.z) < 6 or walking and Course.d_green(P.x, P.z) < 9
 	contour += ((1.0 if read else 0.0) - contour) * (1 - exp(-dt * 5))
-	_flow(dt)
+	if read: _net(walking)
 	world.follow(cam, at, contour)
 	if phase in ["swing", "back"] or phase == "wait" and sw.done: hud.feedback.follow(sw)
 	Sfx.motor(absf(buggy.v) if phase == "drive" and not paused else 0.0, buggy.boost > 0, buggy.air, buggy.drift != 0)
@@ -1603,7 +1595,7 @@ func _show(dt: float) -> void:
 	elif walking and (airborne or vel.length() > 7.6): hud.gauge.text = "%d mph" % roundi(vel.length() * 2.237)
 	elif walking: hud.gauge.text = (("Click to tee off" if party.open(hole) else "Waiting for the others") if in_hand else "Click to line up") if near_ball() else "E to drive" if buggy.gap(P.x, P.z) < 4 else (Keys.fill("{go} to go to %s, {call} for the buggy") % ("the tee" if in_hand else "your ball") if party.may_jump() else Keys.fill("Go to %s, {call} for the buggy") % ("the tee" if in_hand else "your ball"))
 	elif swinging: hud.gauge.text = "About " + Course.dist_text(metres(top)) if top > .03 else "Take the club back"
-	elif phase == "aim": hud.gauge.text = ("Full stroke rolls about %s here" % Course.dist_text(bat().d) if bat().has("shot") else "Drops run downhill") if putt else "Full swing lands about %s away" % Course.dist_text(Course.hyp(landing().x - ball.x, landing().z - ball.z))
+	elif phase == "aim": hud.gauge.text = ("Full stroke rolls about %s here" % Course.dist_text(bat().d) if bat().has("shot") else "Lines run downhill, red is steep") if putt else "Full swing lands about %s away" % Course.dist_text(Course.hyp(landing().x - ball.x, landing().z - ball.z))
 	if held.card_up and party.on and fmod(time, 1) < dt: # the others play on while you read it
 		held.card.players = _rows()
 		held.refresh()
@@ -1633,22 +1625,11 @@ func _draw_trail() -> void:
 		st.add_vertex(p + side)
 	_trail.mesh = st.commit()
 
-## Drops that run downhill while you read a putt.
-func _flow(dt: float) -> void:
-	_drops.visible = contour > .05
-	if not _drops.visible: return
-	var gx: float = here().gx
-	var gz: float = here().gz
-	for i in _drop_at.size():
-		var d := _drop_at[i]
-		d.z -= dt
-		if d.z < 0 or Course.d_green(d.x, d.y) > 0:
-			d = Vector3(gx + (randf() - .5) * 34, gz + (randf() - .5) * 34, 1 + randf() * 2.5)
-			if Course.d_green(d.x, d.y) > 0:
-				_drop_at[i] = Vector3(1e3, 1e3, 0)
-				continue
-		var g := Course.ground(d.x, d.y)
-		d.x -= (Course.ground(d.x + .3, d.y) - g) / .3 * dt * 14
-		d.y -= (Course.ground(d.x, d.y + .3) - g) / .3 * dt * 14
-		_drop_at[i] = d
-		_drops.multimesh.set_instance_transform(i, Transform3D(Basis.IDENTITY, Vector3(d.x, g + .02, d.y)))
+## Lays the net that shows the slopes over the green you are at: along the line from your ball to the hole, or the way the hole is played.
+func _net(walking: bool) -> void:
+	var of := here()
+	if walking:
+		for h: Dictionary in Course.holes: if Vector2(h.gx - P.x, h.gz - P.z).length() < Vector2(of.gx - P.x, of.gz - P.z).length(): of = h
+	var way: Vector2 = of.pin - Vector2(ball.x, ball.z)
+	if way.length() < .3 or in_hand or of != here() or Course.d_green(ball.x, ball.z) > 6: way = Vector2(of.ex, of.ez)
+	world.lay_net(of.pin, way.normalized())
