@@ -66,6 +66,8 @@ static func lumps() -> ImageTexture3D:
 	o.create(Image.FORMAT_L8, 64, 64, 64, false, cut)
 	return o
 
+var wild: Wild
+
 func _ready() -> void:
 	divots.resize(12)
 	look = Courses.LOOKS[Course.about.season]
@@ -85,6 +87,8 @@ func _ready() -> void:
 	_house()
 	_bridges()
 	_leaves()
+	wild = Wild.new(self)
+	add_child(wild)
 	for m: ShaderMaterial in [ground_mat, _lake] + _cups + grass.map(func(g: Dictionary) -> ShaderMaterial: return g.mat):
 		m.set_shader_parameter("autumn", look.autumn)
 		m.set_shader_parameter("frost", look.frost)
@@ -282,6 +286,10 @@ func _lakes() -> void:
 		o.rotation.y = -l[4]
 		o.scale = Vector3(l[2] * 1.46, 1, l[3] * 1.46)
 		o.layers = 2 # not in its own reflection
+
+## The fish under the surface: x, z, which way, and how long.
+func lake_fish(f: PackedVector4Array) -> void:
+	_lake.set_shader_parameter("fish", f)
 
 ## Rings on the water, from something that lands in it. size: a drop is .1, a well hit ball about 1.
 func ring(at: Vector2, size: float) -> void:
@@ -689,6 +697,11 @@ func _bridges() -> void:
 			var high := .55 if q.stone else .12
 			_box(Vector3(.42 if q.stone else .16, 7 + high, long), Vector3(side * (q.half + (1.2 if q.stone else 1.1)), high - (7 + high) / 2, 0), stone if q.stone else timber, root)
 			if q.stone: _box(Vector3(.56, .12, long + .2), Vector3(side * (q.half + 1.2), high + .05, 0), plain(Color("b1aa9a")), root)
+			if q.stone: # a broader foot, which also covers the corners of the land that stick out under the deck
+				var foot := (a.y + b.y) / 2 - Course.WATER
+				for step: Array in [[1.15, 1.5], [.62, 2.4]]:
+					_box(Vector3(step[0], 5, long), Vector3(side * (q.half + 1.2 + step[0] / 2), step[1] - foot - 2.5, 0), stone, root)
+					_box(Vector3(step[0] + .08, .14, long), Vector3(side * (q.half + 1.2 + step[0] / 2), step[1] - foot, 0), plain(Color("b1aa9a")), root)
 		if q.stone: # the arch, where the water is
 			var at: Vector2 = q.a
 			for i in 41:
@@ -697,7 +710,7 @@ func _bridges() -> void:
 			var arch := CylinderMesh.new()
 			arch.top_radius = 2.7
 			arch.bottom_radius = 2.7
-			arch.height = q.half * 2 + 2.9
+			arch.height = q.half * 2 + 4.76
 			arch.radial_segments = 40
 			var o := MeshInstance3D.new()
 			o.mesh = arch

@@ -371,6 +371,7 @@ func _options() -> void:
 	world.env.ssao_enabled = quality > 0
 	(world.env.sky.sky_material as ShaderMaterial).set_shader_parameter("steps", [12, 24, 40][quality])
 	world.mirrors = quality
+	world.wild.few = quality == 0
 	world.sun.shadow_enabled = quality > 0
 	RenderingServer.directional_shadow_atlas_set_size([2048, 4096, 8192][quality], true)
 
@@ -1436,6 +1437,7 @@ func tick(dt: float) -> void:
 		if not ball.rolling and not Ball.CLUBS[club].putt and _path.size() < 900: _path.append(ball.pos())
 	fx.tick(dt)
 	world.water(dt, cam.position)
+	world.wild.tick(dt, cam, Vector2(cam.position.x, cam.position.z), ball.pos() if ball.moving else Vector3.INF, hole, fx)
 	_view(dt)
 	_show(dt)
 

@@ -8,6 +8,7 @@ uniform float mirrored = 0.0;
 uniform float blow = 2.0;
 uniform vec3 sun_dir;
 uniform vec4 rings[16]; // x, z, age, size
+uniform vec4 fish[6]; // x, z, which way, how long. Less than 0 long: a golden one
 varying vec3 w;
 
 void vertex() { w = (MODEL_MATRIX * vec4(VERTEX, 1.0)).xyz; }
@@ -62,6 +63,18 @@ void fragment() {
 		look = textureLod(mirror, clamp(uv, vec2(0.002), vec2(0.998)), 0.0).rgb;
 	}
 	vec3 under = mix(vec3(0.125, 0.105, 0.055), vec3(0.012, 0.030, 0.026), 1.0 - exp(-deep * 2.2)) * cloud(q);
+	if (ds < 45.0) for (int i = 0; i < 6; i++) { // fish, not far down
+		vec2 d = q - fish[i].xy + s * 0.5;
+		float len = abs(fish[i].w);
+		if (len == 0.0 || dot(d, d) > len * len) continue;
+		vec2 e = vec2(dot(d, vec2(cos(fish[i].z), sin(fish[i].z))), dot(d, vec2(-sin(fish[i].z), cos(fish[i].z)))) / len; // along it from the middle, and across
+		e.y += 0.05 * sin(e.x * 7.0 + TIME * 7.0 + float(i)) * smoothstep(0.3, -0.6, e.x);
+		float along = pow(abs(e.x - 0.08) / 0.42, 2.4), body = along < 1.0 ? 0.115 * sqrt(1.0 - along) : -0.1, tail = abs(e.x + 0.42) < 0.08 ? 0.03 + 0.9 * max(0.0, -0.36 - e.x) : -0.1;
+		float on = 1.0 - smoothstep(-0.03, 0.035, abs(e.y) - max(body, tail));
+		vec3 c = fish[i].w < 0.0 ? mix(vec3(0.30, 0.095, 0.022), vec3(0.32, 0.26, 0.19), smoothstep(0.52, 0.60, ns(e * 7.0 + float(i) * 9.0))) : vec3(0.075, 0.072, 0.040) * (0.75 + 0.5 * smoothstep(0.02, 0.09, abs(e.y)));
+		under = mix(under, c, on * 0.9);
+		f *= 1.0 - 0.45 * on; // a little clearer than it would really be, or you would hardly ever see one from the bank
+	}
 	float edge = smoothstep(0.0, 0.05, deep + (ns(q * 5.0 + TIME * 0.2) - 0.5) * 0.03);
 	ALBEDO = under * (1.0 - f) * mix(0.6, 1.0, edge);
 	EMISSION = look * f * edge + under * 0.10;

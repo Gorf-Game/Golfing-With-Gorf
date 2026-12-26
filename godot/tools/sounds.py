@@ -93,6 +93,13 @@ def bird(v): # five different birds, a little way off
         notes.append((y * np.sin(np.pi * x / s) ** .7, R.uniform(.7, 1), at)); at += step_
     return low(outdoors(add(*notes), .5), 7000 if v != 4 else 1500)
 
+def flutter(v): # wings beating as a bird goes up: soft puffs, close together, that thin out as it leaves
+    parts = []; at = 0; step_ = .052 + v * .012
+    for i in range(11):
+        s = R.uniform(.045, .06); x = band(noise(int(s * SR)), 260 + 40 * v, 2300 - 90 * i, 1) * np.sin(np.pi * np.linspace(0, 1, int(s * SR))) ** 1.6
+        parts.append((x, min(1, .5 + i * .3) * np.exp(-i * .24) * R.uniform(.8, 1.1), at)); at += step_ * R.uniform(.93, 1.07)
+    return outdoors(add(*parts), .08)
+
 # ---- long ones, which run all the time and must not sound like they repeat ----
 def wind(v): # air moving past your ears: no steady hiss, only gusts that swell, brighten and fall away
     n = int((37 + 1.5) * SR); x = noise(n); g = slow(n, 2.7) * .6 + slow(n, .8) * .25 + slow(n, 7.5) * .55; g = np.clip(g - .28, .03, None) ** 1.5
@@ -107,7 +114,7 @@ def motor(v): # an electric buggy: a soft gear whine over a low hum, with nothin
 def tyres(v): n = int(7 * SR); return loop(band(noise(n), 90, 700, 1) * (.8 + .4 * slow(n, .11)) + grains(n / SR, 2600, 700, 5000)[:n] * 1.6, .5)
 
 ALL = dict(thin=(thin, 2), sand=(sand, 3), rough=(rough, 3), land=(land, 4), plug=(plug, 2), cup=(cup, 2), pole=(pole, 1), leaves=(leaves, 2), trunk=(trunk, 2),
-    splash=(splash, 2), step=(step, 4), stepsand=(stepsand, 2), bump=(bump, 2), paper=(paper, 1), click=(click, 1), chime=(chime, 1), bird=(bird, 5), wind=(wind, 1), trees=(trees, 1), motor=(motor, 1), tyres=(tyres, 1))
+    splash=(splash, 2), step=(step, 4), stepsand=(stepsand, 2), bump=(bump, 2), paper=(paper, 1), click=(click, 1), chime=(chime, 1), bird=(bird, 5), flutter=(flutter, 2), wind=(wind, 1), trees=(trees, 1), motor=(motor, 1), tyres=(tyres, 1))
 RECORDED = dict(driver="golf-1", wood="golf-3", iron="golf-9")
 
 def save(name, x, q=5): subprocess.run(["ffmpeg", "-y", "-loglevel", "error", "-f", "f32le", "-ar", str(SR), "-ac", "1", "-i", "-", "-c:a", "libvorbis", "-q:a", str(q), str(OUT / f"{name}.ogg")], input=np.asarray(x).astype("<f4").tobytes(), check=True)

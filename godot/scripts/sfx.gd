@@ -3,7 +3,7 @@ extends Node
 const LONG := ["wind", "trees", "motor", "tyres"]
 ## Each kind of sound has a volume of its own. Anything not named here counts as a shot.
 const KINDS := ["Master", "Nature", "Shots", "Buggy", "Steps"]
-const KIND := {"wind": "Nature", "trees": "Nature", "bird": "Nature", "motor": "Buggy", "tyres": "Buggy", "bump": "Buggy", "step": "Steps", "stepsand": "Steps", "paper": "Steps", "click": "Steps", "chime": "Steps"}
+const KIND := {"wind": "Nature", "trees": "Nature", "bird": "Nature", "flutter": "Nature", "motor": "Buggy", "tyres": "Buggy", "bump": "Buggy", "step": "Steps", "stepsand": "Steps", "paper": "Steps", "click": "Steps", "chime": "Steps"}
 const FIRST := {"Master": .4, "Nature": 1.0, "Shots": 1.0, "Buggy": 1.0, "Steps": 1.0} ## where the sliders start, 0 to 1. A new player gets it soft.
 var level := FIRST.duplicate()
 ## The clubs bring the sound of their own swing: how many seconds of it come before the hit.

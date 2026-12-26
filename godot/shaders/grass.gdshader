@@ -31,7 +31,8 @@ void vertex() {
 	// three clumps in four are behind you or out of the picture: leave those before the real work. The margin covers the clump, its height and the slope under it
 	const float ROOM = 2.2;
 	vec4 at = PROJECTION_MATRIX * VIEW_MATRIX * vec4(b.x, texelFetch(heights, ivec2(clamp((b - CORNER) / CELL, vec2(0.0), CELLS - 1.0)), 0).r, b.y, 1.0);
-	bool seen = max(abs(b.x - mid.x), abs(b.y - mid.y)) < size * 0.5 && at.w > -ROOM
+	vec2 cell = (b - CORNER) / CELL; // none past the end of the land
+	bool seen = cell == clamp(cell, vec2(0.0), CELLS - 1.0) && max(abs(b.x - mid.x), abs(b.y - mid.y)) < size * 0.5 && at.w > -ROOM
 		&& abs(at.x) - at.w < ROOM * length(vec2(PROJECTION_MATRIX[0][0], 1.0)) && abs(at.y) - at.w < ROOM * length(vec2(PROJECTION_MATRIX[1][1], 1.0));
 	VERTEX = vec3(0.0, -500.0, 0.0);
 	if (seen) {
