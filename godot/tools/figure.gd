@@ -37,7 +37,7 @@ func _ready() -> void:
 			a[Mesh.ARRAY_WEIGHTS] = PackedFloat32Array(d.w)
 		var still := PackedByteArray() # the way each point faces while standing still, to lay cloth on it
 		for q in nrm: still.append_array([int(roundf(q.x * 127)) & 255, int(roundf(q.y * 127)) & 255, int(roundf(q.z * 127)) & 255, 0])
-		var bare: bool = d.has("along") or n.begins_with("fuzz") or n.begins_with("hair") or n in ["lenses.json", "glasses.json"] # nothing is laid on these
+		var bare: bool = d.has("along") or n.begins_with("face") or n.begins_with("fuzz") or n.begins_with("hair") or n in ["lenses.json", "glasses.json"] # nothing is laid on these, or their shader can do without
 		var how := 0
 		if not bare:
 			a[Mesh.ARRAY_CUSTOM0] = still

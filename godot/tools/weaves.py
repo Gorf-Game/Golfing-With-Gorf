@@ -13,7 +13,7 @@ from scipy.spatial import cKDTree
 
 OUT = os.path.join(os.path.dirname(os.path.abspath(__file__)), "../assets/textures/")
 rng = np.random.default_rng(5)
-SPAN = {"jersey": 0.016, "pique": 0.0144, "wool": 0.036, "twill": 0.0128, "tweed": 0.048, "leather": 0.024, "fleece": 0.030, "skin": 0.036, "creases": 0.50}
+SPAN = {"jersey": 0.016, "pique": 0.0144, "wool": 0.036, "twill": 0.0128, "tweed": 0.072, "leather": 0.024, "fleece": 0.030, "skin": 0.036, "creases": 0.50}
 
 
 def grid(n):
@@ -102,7 +102,7 @@ def tweed():
     dark = 0.55 + 0.45 * (a > 0.5)
     dark = gaussian_filter(dark, 1.0, mode="wrap")
     fleck = (noise(n, 1.6) > 2.7) * 1.0
-    save("tweed", h * 0.00030, np.clip(dark * 0.86 + 0.045 * fluff + 0.3 * gaussian_filter(fleck, 0.7, mode="wrap"), 0, 1))
+    save("tweed", h * 0.00042, np.clip(dark * 0.86 + 0.045 * fluff + 0.3 * gaussian_filter(fleck, 0.7, mode="wrap"), 0, 1))
 
 
 def cells(n, many, jitter=1.0):

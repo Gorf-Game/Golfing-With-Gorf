@@ -102,7 +102,7 @@ keep=(ref[quads][...,1].min(1)>-.24)&(np.abs(ref[quads][...,0]).max(1)<.13)
 quads=quads[keep]; inside=inside[keep]
 used,inv=np.unique(quads,return_inverse=True); Q=inv.reshape(-1,4)
 def uv_of(p):
-    a=np.arctan2(p[...,0],-(p[...,2]-.012)); return np.stack([np.clip(a/(2*SPAN)+.5,0,1),np.clip((HIGH-p[...,1])/(HIGH-LOW),0,1)],-1)
+    a=np.arctan2(p[...,0],-(p[...,2]-.012)); return np.stack([np.clip(a/(2*SPAN)+.5,0,1),np.clip((HIGH-p[...,1])/(HIGH-LOW),0,2)],-1)
 UV=uv_of(ref[used]); DARK=np.zeros(len(used)); DARK[np.unique(Q[inside])]=1; RIM=np.zeros(len(used)); RIM[np.intersect1d(np.unique(Q[inside]),np.unique(Q[~inside]))]=.6; DARK[np.unique(Q[~inside])]=0; UV[DARK>0]=[0,0]
 _r=ref[used]; LIPS=np.where((np.abs(_r[:,0])<.004)&(np.abs(_r[:,1]+.0632)<.0016)&(_r[:,2]<-.075))[0]; LIPS=LIPS[np.argsort(_r[LIPS,2])[:4]]
 def normals(v,q):

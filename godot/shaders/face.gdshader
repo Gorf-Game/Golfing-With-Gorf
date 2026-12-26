@@ -34,7 +34,7 @@ float plump(float a, float y) {
 void vertex() {
 	rest = vec3(UV.x * 0.27, UV.y * -0.24, UV2.x); // not VERTEX, which moves as the golfer does
 	at = vec3(UV2.y, -UV.y * 0.24, UV2.x);
-	way_out = CUSTOM0.xyz;
+	way_out = vec3(at.x, (at.y + 0.02) * 0.4, at.z - 0.012); // near enough: a head is round
 	if (COLOR.r < 0.2) VERTEX += NORMAL * plump((UV.x - 0.5) * 3.5, 0.08 - UV.y * 0.24);
 }
 
@@ -54,7 +54,7 @@ void fragment() {
 	float spot = ns(at * 330.0 + 3.0) * ns(at * 90.0); // a few freckles
 	c = mix(c, c * vec3(0.72, 0.55, 0.45), smoothstep(0.62, 0.74, spot) * 0.7);
 	vec3 line = texture(lines, UV).rgb;
-	c *= mix(1.0, line.b * 1.1, 0.30 + 0.70 * age);
+	if (COLOR.r < 0.02) c *= mix(1.0, line.b * 1.1, 0.30 + 0.70 * age);
 	vec3 lip = mix(tone * vec3(0.93, 0.56, 0.54), vec3(0.42, 0.15, 0.13), 0.18);
 	c = mix(c, lip * (0.90 + 0.16 * ns(vec3(rest.x * 900.0, rest.y * 160.0, 0.0))), m.r * 0.80);
 	c = mix(c, tone * vec3(0.20, 0.10, 0.09), m.a * 0.75);
@@ -70,6 +70,7 @@ void fragment() {
 	vec2 slope = (line.rg * 2.0 - 1.0) * (0.35 + 0.65 * age) * step(0.01, line.b);
 	vec2 d = vec2(dot(rise, dFdx(at)), dot(rise, dFdy(at)));
 	d += vec2(dot(slope, dFdx(UV) * vec2(0.27, -0.24)), dot(slope, dFdy(UV) * vec2(0.27, -0.24)));
+	d *= 1.0 - smoothstep(0.01, 0.08, COLOR.r); // the maps stop at the lips
 	NORMAL = tilted(NORMAL, dFdx(VERTEX), dFdy(VERTEX), d);
 	ROUGHNESS = mix(mix(0.50, 0.40, max(m.b, smoothstep(0.32, 0.22, UV.y) * 0.6)) + 0.20 * fine.w, 0.36, m.r);
 	SPECULAR = 0.46 * (1.0 - m.a) * (1.0 - smoothstep(0.05, 0.40, COLOR.r)) * (1.0 - smoothstep(0.1, 0.5, root));

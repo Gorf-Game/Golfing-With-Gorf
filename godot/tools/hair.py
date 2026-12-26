@@ -211,7 +211,7 @@ def styles():
     return {"short": short, "parting": parting, "curly": curly, "long": long, "ponytail": ponytail, "bun": bun}
 
 
-def beard(i, folder, n=4200):
+def beard(i, folder, n=2900):
     """One beard for each face. Of each ribbon it is noted whether it also belongs to a goatee (x) and to a moustache (y)."""
     d = json.load(open(f"{folder}/fuzz_{i}.json"))
     v, nr, uv = (np.array(d[k]).reshape(-1, w) for k, w in (("v", 3), ("n", 3), ("uv", 2)))
@@ -231,7 +231,7 @@ def beard(i, folder, n=4200):
     s = np.linspace(0, 1, 3)[None, :, None]
     layer = rng.random(len(p))
     c = p[:, None] + nn[:, None] * (0.0003 + (0.0022 + 0.0030 * layer[:, None, None]) * np.sin(s * 2.2)) + way[:, None] * L * s
-    mesh([(c, rng.uniform(0.0010, 0.0021, len(p)), layer)], f"beard_{i}", folder, 0.65, nn, (g[:, 1:] > 0.3) * 1.0, (4, 8))
+    mesh([(c, rng.uniform(0.0012, 0.0025, len(p)), layer)], f"beard_{i}", folder, 0.65, nn, (g[:, 1:] > 0.3) * 1.0, (4, 8))
 
 
 def strands(path):

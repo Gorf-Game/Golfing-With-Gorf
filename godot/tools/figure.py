@@ -321,7 +321,6 @@ def top(kind):
             hood = cut(hood, egg(p, (0, HIP + 0.615, 0.030), (0.062, 0.070, 0.070)), 0.012)
             d = np.minimum(d, hood)
             d = np.minimum(d, both(torso(p, loose + 0.006), np.maximum(np.maximum(q[..., 0] - 0.105, np.abs(p[..., 1] - HIP - 0.10) - 0.062), p[..., 2]), 0.005))
-            d = np.minimum(d, chain(q, STRINGS, [0.0028] * 3))
         return d
     return f
 
@@ -329,9 +328,6 @@ def top(kind):
 def ink(d, margin=0.002):
     """A colour's strength from the distance to its edge: the shader draws the line where it passes a half, so it comes out smooth."""
     return np.clip(0.5 - (d - margin) / 0.016, 0, 1)
-
-
-STRINGS = [(0.022, HIP + 0.50, -0.112), (0.024, HIP + 0.43, -0.146), (0.022, HIP + 0.36, -0.150)]
 
 
 def second_colour(kind):
@@ -354,8 +350,6 @@ def second_colour(kind):
         if kind == "vest":
             d = np.minimum(d, np.maximum(np.maximum(0.085 - t, 0.19 - out), rod(side(p), SHOULDER, ELBOW, 0.085)))  # the sleeves of the shirt below, not the hips
             d = np.minimum(d, np.maximum(egg(side(p), (0.0, HIP + 0.545, -0.115), (0.050, 0.120, 0.075)), p[..., 2]))
-        if kind == "hoodie":
-            d = np.minimum(d, chain(side(p), STRINGS, [0.0030] * 3))
         return ink(d)
     return f
 

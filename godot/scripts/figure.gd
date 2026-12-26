@@ -36,7 +36,7 @@ static func skin(l: Look, nails := false) -> ShaderMaterial:
 	return World.shader_mat("skin", {tone = l.shade("skin"), nails = 1.0 if nails else 0.0, pores = load("res://assets/textures/skin.png")})
 
 ## What things are made of: the picture of tools/weaves.py, how wide it is in metres, how strongly the threads stand out, and how much it creases.
-const STUFF := {"jersey": [.016, .8, .9], "pique": [.0144, .8, .85], "wool": [.036, .8, .55], "twill": [.0128, .8, 1.0], "tweed": [.048, .7, 0.0], "leather": [.024, 1.4, 0.0], "fleece": [.030, .5, 1.1], "canvas": [.0128, .8, 0.0]}
+const STUFF := {"jersey": [.016, .8, .9], "pique": [.0144, .8, .85], "wool": [.036, .8, .55], "twill": [.0128, .8, 1.0], "tweed": [.072, .9, 0.0], "leather": [.024, 1.4, 0.0], "fleece": [.030, .5, 1.1], "canvas": [.0128, .8, 0.0]}
 const TOPS := {"polo": "pique", "tee": "jersey", "long": "jersey", "jumper": "wool", "vest": "wool", "hoodie": "fleece"}
 const HATS := {"cap": ["twill", 3], "visor": ["twill", 3], "bucket": ["canvas", 7], "beanie": ["wool", 0], "flat": ["tweed", 4]}
 
@@ -47,7 +47,7 @@ static func cloth(main: Color, green := Color.WHITE, red := Color.WHITE, blue :=
 		"stuff": load("res://assets/textures/weave_%s.png" % ("twill" if stuff == "canvas" else stuff)), "creases": load("res://assets/textures/creases.png")})
 
 static func top_cloth(l: Look) -> ShaderMaterial:
-	var m := cloth(l.shade("top_c"), l.shade("top_2"), Color.WHITE, Color.WHITE, TOPS[l.mesh("top")], 8 if l.mesh("top") == "polo" else 1)
+	var m := cloth(l.shade("top_c"), l.shade("top_2"), Color.WHITE, Color.WHITE, TOPS[l.mesh("top")], {"polo": 8, "vest": 9, "hoodie": 10}.get(l.mesh("top"), 1))
 	m.set_shader_parameter("pattern", l.v.top_p)
 	Brand.put(m, "top", l.v.top_b, l.shade("top_c"))
 	return m
@@ -56,7 +56,7 @@ static func top_cloth(l: Look) -> ShaderMaterial:
 static func make_hand(to: Node3D, pose: String, l: Look, left: bool, own := true) -> void:
 	var glove := l.gloved(0 if left else 1)
 	var h := MeshInstance3D.new()
-	h.name = pose
+	h.set_meta("pose", pose)
 	h.mesh = part("hand_" + pose)
 	h.material_override = cloth(l.shade("glove_c"), Color.WHITE, l.shade("glove_c"), l.shade("glove_c"), "leather", 5) if glove else skin(l, true)
 	if glove: Brand.glove(h.material_override, pose, l.v.glove_b, l.shade("glove_c"), left, own)
@@ -222,12 +222,13 @@ func wear(l: Look) -> void:
 		_fur("hair_buzz", {tint = l.shade("hair_c") * (.9 if loose else 1.0), pressed = under, room = room, inside = inside, len = .0012 if loose else .0022, whorl = Vector3(0, .10, .035), under = 1.0 if loose else 0.0}, 2 if loose else LAYERS)
 		if loose:
 			var o := _add("hair_" + l.mesh("hair"), World.shader_mat("strands", {tint = l.shade("hair_c"), pressed = under, room = room, inside = inside, hairs = load("res://assets/textures/strands.png")}), head)
-			o.visibility_range_end = 60 # from there on only what is under it shows
+			o.visibility_range_end = 45 # from there on only what is under it shows
+			if l.mesh("hair") in ["short", "parting", "curly"]: o.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF # what is under it has nearly the same shadow, for a fraction of the work
 	if l.v.beard > 1:
 		var how := {tint = l.shade("hair_c"), beard = 5 - l.v.beard}
 		_fur("fuzz_%d" % l.v.face, how.merged({tint = how.tint * .85, len = .0030, under = 1.0, hairs = load("res://assets/textures/beard.png")}, true), 2)
 		var o := _add("beard_%d" % l.v.face, World.shader_mat("strands", how.merged({hairs = load("res://assets/textures/strands.png")})), head)
-		o.visibility_range_end = 25; o.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
+		o.visibility_range_end = 15; o.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
 	for e: float in [-1, 1]:
 		var s := SphereMesh.new()
 		s.radius = .0141; s.height = .0282; s.radial_segments = 32; s.rings = 18
@@ -261,6 +262,7 @@ func wear(l: Look) -> void:
 		make_hand(hands[i], "grip", l, i == 0, false)
 		make_hand(hands[i], "rest", l, i == 0, false)
 		if l.gloved(i): make_cuff(_cuffs[i], l)
+	holding(true, true)
 	shape(l)
 
 func _bone(i: int, basis: Basis, at: Vector3) -> void:
@@ -287,7 +289,7 @@ static func frame(x: Vector3, u: Vector3) -> Basis:
 func holding(l: bool, r: bool) -> void:
 	for i in 2:
 		for h: Node3D in hands[i].get_children():
-			if h.name.begins_with("grip") or h.name.begins_with("rest"): h.visible = h.name.begins_with("grip") == [l, r][i]
+			if h.has_meta("pose"): h.visible = (h.get_meta("pose") == "grip") == [l, r][i]
 
 ## A loose hand at the end of an arm that comes from up, with its back to one side. e: -1 the left, 1 the right.
 static func hang(up: Vector3, side: Vector3, e: float, at: Vector3) -> Transform3D:

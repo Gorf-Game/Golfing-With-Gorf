@@ -29,6 +29,5 @@ void fragment() {
 	NORMAL = tilted(NORMAL, dFdx(VERTEX), dFdy(VERTEX), vec2(dot(rise, dFdx(at)), dot(rise, dFdy(at))));
 	ROUGHNESS = mix(0.50 + 0.22 * fine.w, 0.28, nail);
 	SPECULAR = 0.42;
-	SSS_STRENGTH = 0.12;
 	BACKLIGHT = tone * vec3(0.12, 0.04, 0.02);
 }

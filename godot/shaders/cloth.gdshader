@@ -12,7 +12,7 @@ uniform sampler2D creases : hint_default_white, filter_linear_mipmap_anisotropic
 uniform float span = 0.016; // how wide that picture is
 uniform float deep = 1.0; // how strongly the threads stand out
 uniform float folds = 0.0; // how much it creases
-uniform int made = 0; // where the seams run: 1 a top, 2 trousers, 3 a cap, 4 a flat cap, 5 a glove, 6 shoes, 7 a bucket hat, 8 a top with a collar and buttons
+uniform int made = 0; // where the seams run: 1 a top, 2 trousers, 3 a cap, 4 a flat cap, 5 a glove, 6 shoes, 7 a bucket hat, 8 a top with a collar and buttons, 9 a knitted vest over a shirt, 10 a hood with strings
 uniform bool leather = false;
 // Up to three marks of a brand, each laid on where its own box says; see Brand in scripts/brand.gd.
 uniform sampler2D marks : hint_default_transparent, filter_linear_mipmap_anisotropic, repeat_disable;
@@ -44,7 +44,7 @@ vec3 near_(vec3 s, float d, float along, float beside) { return abs(d) < abs(s.x
 const vec3 SHOULDER = vec3(0.185, 1.426, 0.0), ARM = vec3(0.4226, -0.9063, 0.0);
 vec3 seams(vec3 p, bool peak) {
 	vec3 s = vec3(1.0, 0.0, 0.0), q = vec3(abs(p.x), p.yz);
-	if (made == 1 || made == 8) {
+	if (made == 1 || made >= 8) {
 		float t = dot(q - SHOULDER, ARM), out_ = dot(q - SHOULDER, normalize(vec3(0.93, -0.36, 0.0)));
 		if (q.y > 1.33) s = near_(s, out_ - 0.006, atan(q.y - 1.41, q.z) * 0.06, 0.004); // where the sleeve is set in
 		if (out_ < 0.0 && q.y > 1.40) s = near_(s, q.z - 0.012, q.x, 0.004); // along the shoulder
@@ -82,7 +82,17 @@ void fragment() {
 		vec2 g = abs(fract(u + 0.5) - 0.5);
 		c = mix(c, green * 0.7 + 0.25, band(g.x + g.y - 0.5, 0.012) * (1.0 - arm) * step(0.03, y) * 0.7);
 	}
-	c = mix(c, green, step(0.5, COLOR.g));
+	float second = step(0.5, COLOR.g);
+	if (made == 9 && at.z < 0.0 && at.y < 1.475 && abs(at.x) < 0.075) { // the neck of a vest, drawn sharper than the model is
+		vec3 e = (at - vec3(0.0, 1.486, -0.115)) / vec3(0.050, 0.120, 0.075);
+		float d = (length(e) - 1.0) * 0.05, w = fwidth(d) + 0.0001;
+		second = smoothstep(w, -w, d);
+	}
+	if (made == 10 && at.z < -0.06 && abs(at.x) < 0.06 && at.y < 1.47) { // and the strings of a hood
+		float d = abs(abs(at.x) - 0.0235) - 0.0030, w = fwidth(d) + 0.0001;
+		second = smoothstep(w, -w, d) * step(1.300, at.y) * step(at.y, 1.450);
+	}
+	c = mix(c, green, second);
 	c = mix(c, red, step(0.5, COLOR.r));
 	c = mix(c, blue, step(0.5, COLOR.b));
 	float sewn = 0.0;
@@ -105,7 +115,7 @@ void fragment() {
 	if (folds > 0.0) {
 		float much = 0.40;
 		if (made == 2) much += 0.8 * exp(-pow((at.y - 0.86) / 0.07, 2.0)) + 0.6 * exp(-pow((at.y - 0.49) / 0.08, 2.0)) + 0.9 * smoothstep(0.22, 0.08, at.y);
-		else if (made == 1 || made == 8) {
+		else if (made == 1 || made >= 8) {
 			vec3 q = vec3(abs(at.x), at.yz);
 			float pit = length(q - vec3(0.165, 1.33, 0.0)), elbow = length(q - vec3(0.3075, 1.163, 0.0));
 			much += 0.9 * exp(-pit * pit / 0.006) + 0.8 * exp(-pow((at.y - 1.02) / 0.075, 2.0)) * (1.0 - arm) + 0.9 * exp(-elbow * elbow / 0.005);
@@ -118,6 +128,12 @@ void fragment() {
 		vec4 f = weave(stuff, at * vec3(1.0, 0.6, 1.0) + 0.3, n, span * 5.0);
 		rise += f.xyz * (0.25 + 0.9 * COLOR.r);
 		shade *= 1.0 - (1.0 - smoothstep(0.82, 0.96, f.w)) * (0.05 + 0.18 * COLOR.r);
+	}
+	if (made == 10 && at.z < -0.06 && at.y > 1.300 && at.y < 1.450) { // the strings of a hood are round, and end in a knot
+		float x = abs(at.x) - 0.0235;
+		rise.x += second * x / 0.0030 * 0.9 * sign(at.x);
+		shade *= 1.0 - 0.45 * smoothstep(0.0075, 0.0030, abs(x)) * (1.0 - second);
+		shade *= mix(1.0, 0.75 + 0.25 * smoothstep(0.0, 0.5, abs(fract(at.y / 0.004 + x * 90.0) - 0.5) * 2.0), second);
 	}
 	vec3 s = seams(at, COLOR.g > 0.4);
 	float px = max(fwidth(s.x), 1e-5);
