@@ -28,6 +28,9 @@ func _ready() -> void:
 	g.setup(); await key(KEY_Q); check("Q changes club", g.club == Ball.PUTTER); await key(KEY_Q, false)
 	for q: Array in [[KEY_1, 0], [KEY_3, 1], [KEY_5, 4], [KEY_5, 2], [KEY_4, 3], [KEY_6, 5], [KEY_7, 6], [KEY_8, 7], [KEY_9, 8], [KEY_0, 9], [KEY_0, 10], [KEY_0, 11], [KEY_0, 12], [KEY_0, 9], [KEY_P, 13]]:
 		await key(q[0]); check("key gives " + Ball.CLUBS[q[1]].n, g.club == q[1]); await key(q[0], false)
+	g.ball.x = g.here().tx + g.here().dx * 60; g.ball.z = g.here().tz + g.here().dz * 60; g.in_hand = false; g.setup(); await key(KEY_0); await key(KEY_0, false); g.set_club(12); g.tick(.016); await get_tree().process_frame; await get_tree().process_frame
+	var f: Button = g.hud._shot_b.flop; at = (f.global_position + f.size / 2) * k; await click(at, true); await click(at, false); check("clicking Flop picks it and does not swing", g.shot_now() == "flop" and g.phase == "aim")
+	await key(KEY_X); check("X goes on to the next shot", g.shot_now() == "normal"); await key(KEY_X, false); g.new_hole(); g.setup()
 	await key(KEY_TAB); check("Tab opens card", g.held.card_up); await key(KEY_TAB, false)
 	await key(KEY_ESCAPE); check("Esc closes card", not g.held.card_up and not g.paused); await key(KEY_ESCAPE, false)
 	await key(KEY_ESCAPE); check("Esc opens menu", g.paused); await key(KEY_ESCAPE, false); await key(KEY_ESCAPE); check("Esc closes menu", not g.paused); await key(KEY_ESCAPE, false)

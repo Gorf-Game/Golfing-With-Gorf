@@ -10,6 +10,7 @@ signal stopped
 signal went_out
 
 const RADIUS := .03
+const BRUSH := .35 ## a ball that was putted brushes over longer grass, which holds it less than one that falls into it
 
 ## b: short name. y: full-swing carry in yards (change this to retune a club), l: launch in degrees, s: backspin in rpm. Ball speed v is worked out from the carry.
 static var CLUBS: Array[Dictionary] = [
@@ -51,17 +52,66 @@ var dry := Vector2.ZERO
 
 static func _static_init() -> void:
 	for c in CLUBS:
-		if c.putt:
-			c.d = c.v * c.v / (2 * Course.SURFACE.green.a)
-			continue
-		c.d = c.y / Course.YD
-		var a := 15.0
-		var b := 90.0
-		for i in 22:
-			var m := (a + b) / 2
-			if _carry(c, m) < c.d: a = m
-			else: b = m
-		c.v = (a + b) / 2
+		if c.putt: c.d = c.v * c.v / (2 * Course.SURFACE.green.a)
+		else: _fit(c)
+
+## Works out the ball speed, and the carry in metres, from the carry in yards.
+static func _fit(c: Dictionary) -> void:
+	c.d = c.y / Course.YD
+	var a := 5.0
+	var b := 90.0
+	for i in 26:
+		var m := (a + b) / 2
+		if _carry(c, m) < c.d: a = m
+		else: b = m
+	c.v = (a + b) / 2
+
+## The other ways to use a club. y: share of its full carry, l: what its launch is multiplied by, more: degrees on top, s: share of its backspin.
+const SHOTS := {
+	normal = {n = "Normal"},
+	flop = {n = "Flop", y = .55, l = 1.0, more = 17.0, s = 1.0},
+	splash = {n = "Splash", y = .5, l = 1.0, more = 12.0, s = 1.0},
+	punch = {n = "Punch", y = .8, l = .5, more = 0.0, s = .6},
+	bump = {n = "Bump and run", y = .3, l = .6, more = 0.0, s = .35},
+	texas = {n = "Texas wedge"}}
+const TEXAS := 11.0 ## how fast the putter can send it when it has longer grass to get through, in metres a second
+
+## What you can play with a club from a lie. The first is what you get unless you choose.
+static func shots(club: int, lie: String) -> Array[String]:
+	var out: Array[String] = ["texas" if club == PUTTER and lie in ["fairway", "rough", "path"] else "normal"]
+	if club == PUTTER: return out
+	if lie == "sand":
+		if club >= WEDGE: out.append("splash")
+		return out
+	if club > WEDGE: out.append("flop")
+	if club >= 4 and club <= WEDGE + 1 and lie != "deep": out.append("bump")
+	if club > 0 and club <= WEDGE: out.append("punch")
+	return out
+
+static var _made := {}
+## A club as it behaves for one of those shots.
+static func shaped(club: int, shot: String) -> Dictionary:
+	if shot == "normal": return CLUBS[club]
+	var key := "%d %s" % [club, shot]
+	if _made.has(key): return _made[key]
+	var c := CLUBS[club].duplicate()
+	var q: Dictionary = SHOTS[shot]
+	c.shot = shot
+	c.n += ", " + q.n.to_lower()
+	if shot == "texas":
+		c.v = TEXAS
+		var g: Dictionary = Course.SURFACE.fairway
+		var k: float = g.c * BRUSH
+		c.d = TEXAS / k - g.a / (k * k) * log(1 + TEXAS * k / g.a) # rolling to a stop on the fairway
+	else:
+		c.y *= q.y; c.l = minf(c.l * q.l + q.more, 62); c.s *= q.s
+		_fit(c)
+	_made[key] = c
+	return c
+
+## How much of a shot is left after what the ball lies in. A splash takes sand on purpose, so it is made for it.
+static func share(c: Dictionary, lie: String) -> float:
+	return 1.0 if c.get("shot") == "splash" and lie == "sand" else Course.share(lie, c.l)
 
 static func _carry(c: Dictionary, speed: float) -> float:
 	return flight(c, speed).y
@@ -292,7 +342,7 @@ func _roll(dt: float) -> bool:
 			wx += slip.y / (.4 * R)
 	var sl := _slope(x, z)
 	var sp := Course.hyp(vx, vz)
-	var drag: float = s.a + (s.c * sp if landed or name != "green" else 0.0) # long grass holds a fast ball harder
+	var drag: float = s.a + (s.c * sp if landed else s.c * sp * BRUSH if name != "green" else 0.0) # long grass holds a fast ball harder
 	var gx := -7.0 * sl.x
 	var gz := -7.0 * sl.y
 	var pull := Course.hyp(gx, gz)

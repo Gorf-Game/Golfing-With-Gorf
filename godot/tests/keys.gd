@@ -26,8 +26,8 @@ func _ready() -> void:
 	await choose("ride", KEY_Q); fail(Keys.now.ride == KEY_Q and Keys.now.prev == KEY_Q, "driving and club keys may be the same")
 	await choose("card", KEY_ENTER); fail(Keys.now.card == KEY_ENTER, "Enter can be chosen"); await choose("jump", KEY_CTRL); fail(Keys.now.jump == KEY_CTRL, "so can Ctrl")
 	await choose("map", KEY_5); fail(Keys.now.map == KEY_V and c._asking == "map", "a number is refused: " + c._said.text); await snap("keys_ask"); await tap(KEY_ESCAPE); fail(c._asking == "" and c.visible and Keys.now.map == KEY_V, "Esc leaves the key alone")
-	await choose("ride", KEY_X); await choose("spin", KEY_E); fail(Keys.now.spin == KEY_E and Keys.now.next == KEY_C, "and swaps with a club key: " + c._said.text)
-	await choose("ride", KEY_E); fail(Keys.now.ride == KEY_E and Keys.now.spin == KEY_X, "no two that count at once share a key")
+	await choose("ride", KEY_Z); await choose("spin", KEY_E); fail(Keys.now.spin == KEY_E and Keys.now.next == KEY_C, "and swaps with a club key: " + c._said.text)
+	await choose("ride", KEY_E); fail(Keys.now.ride == KEY_E and Keys.now.spin == KEY_Z, "no two that count at once share a key")
 	for a: String in Keys.ALL:
 		for b: String in Keys.ALL: if a < b and Keys.now[a] == Keys.now[b] and Keys.ALL[a][2] & Keys.ALL[b][2]: fail(false, a + " and " + b + " share a key")
 	await tap(KEY_ESCAPE); fail(not c.visible and g.phase == "menu", "Esc closes the screen")

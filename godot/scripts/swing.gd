@@ -153,6 +153,9 @@ func strike(ball: Ball, aim: float, uphill: float, across: float, lie: String, m
 	var late := 0.0 if putt else clampf((rate - 1.1) * 15, 0, 1.5) # past 110% the hands begin to outrun the club and the face stays a little open
 	# grass and sand: some power goes, how much is never certain, and long grass grabs the club and turns the face shut
 	var bad: float = {"rough": 1.0, "deep": 2.0, "sand": 1.3}.get(lie, 0.0) if not putt else 0.0
+	if club.get("shot") == "splash":
+		bad *= .4
+		mess *= .5
 	var luck := mess + .5
 	var wild := mess * 4.5 * bad
 	var grab := 0.0 if lie == "sand" else -way * bad * (.4 + luck) * (4.0 + 5.0 * clampf((31 - float(club.l)) / 18.5, 0, 1))
@@ -166,7 +169,7 @@ func strike(ball: Ball, aim: float, uphill: float, across: float, lie: String, m
 	var chosen := Vector4(1, 0, 0, 1) if putt else effect(spin)
 	var lean := clampf(hard_tilt + (path_tilt + slope_tilt) + grab + chosen.y, -55, 55)
 	var tilt := lean * D
-	var sp: float = club.v * (eff if putt else pow(eff, .82)) * (1.0 if putt else pow(Course.share(lie, club.l) * lost, .6)) * (1 - (.12 if putt else .16) * u)
+	var sp: float = club.v * (eff if putt else pow(eff, .82)) * (1.0 if putt else pow(Ball.share(club, lie) * lost, .6)) * (1 - (.12 if putt else .16) * u)
 	var to := allow(club, sp, spin) # side spin bends the shot, but not away from where you aim
 	dir += to.x
 	sp *= chosen.w * to.y
@@ -200,7 +203,7 @@ func strike(ball: Ball, aim: float, uphill: float, across: float, lie: String, m
 		if absf(spin.x) > .12: note += ", with spin to the " + ("right" if spin.x > 0 else "left")
 		if absf(spin.y) > .12: note += (" and " if absf(spin.x) > .12 else ", with ") + ("extra run" if spin.y > 0 else "backspin")
 		if bad > 0:
-			var gone := roundi((1 - Course.share(lie, club.l) * lost) * 100)
+			var gone := roundi((1 - Ball.share(club, lie) * lost) * 100)
 			note = {"rough": "The rough took %d%%", "deep": "The long grass grabbed the club and took %d%%", "sand": "The sand took %d%%"}[lie] % gone + ("" if note == "Square face" else ". " + note)
 		note = "Swing speed %d%%. %s" % [roundi(rate * 100), note]
 	return {eff = eff, u = u, note = note, start = rad_to_deg(dir - to.x - aim), tilt = lean, path_tilt = path_tilt, hard_tilt = hard_tilt, slope_tilt = slope_tilt, lie_tilt = grab, spin_tilt = chosen.y}

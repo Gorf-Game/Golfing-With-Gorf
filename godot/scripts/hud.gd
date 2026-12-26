@@ -1,6 +1,7 @@
 class_name Hud extends CanvasLayer
 const INK := Color("20281f")
 const PALE := Color("f4f1e8")
+signal shot_picked(shot: String)
 signal club_picked(i: int)
 signal pressed(what: String)
 signal course(i: int)
@@ -155,17 +156,19 @@ func _ready() -> void:
 	low.grow_vertical = Control.GROW_DIRECTION_BEGIN
 	low.offset_bottom = -14
 	play.add_child(low)
+	_shots = HBoxContainer.new(); _shots.alignment = BoxContainer.ALIGNMENT_CENTER; _shots.add_theme_constant_override("separation", 8); low.add_child(_shots)
+	for k: String in Ball.SHOTS:
+		var b := _word_button(Ball.SHOTS[k].n, "")
+		b.pressed.connect(func() -> void: shot_picked.emit(k))
+		_shots.add_child(b); _shot_b[k] = b
+	_shot_key = _label(16, 500, PALE); _shots.add_child(_shot_key)
 	gauge = _label(21, 500, PALE); gauge.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER; low.add_child(gauge)
 	track = ColorRect.new(); track.color = Color(PALE, .33); track.custom_minimum_size = Vector2(320, 3); track.size_flags_horizontal = Control.SIZE_SHRINK_CENTER; low.add_child(track)
 	fill = ColorRect.new(); fill.color = PALE; fill.size = Vector2(0, 3); track.add_child(fill)
 	var gap := Control.new(); gap.custom_minimum_size.y = 14; low.add_child(gap)
 	row = HBoxContainer.new(); row.alignment = BoxContainer.ALIGNMENT_CENTER; row.add_theme_constant_override("separation", 8); low.add_child(row)
 	for i in Ball.CLUBS.size():
-		var b := Button.new()
-		b.text = Ball.CLUBS[i].b; b.tooltip_text = Ball.CLUBS[i].n; b.flat = true; b.focus_mode = Control.FOCUS_NONE
-		b.add_theme_font_size_override("font_size", 16)
-		for s: String in ["font_color", "font_hover_color", "font_pressed_color"]: b.add_theme_color_override(s, PALE)
-		b.add_theme_color_override("font_outline_color", Color(INK, .45)); b.add_theme_constant_override("outline_size", 5)
+		var b := _word_button(Ball.CLUBS[i].b, Ball.CLUBS[i].n)
 		b.pressed.connect(func() -> void: club_picked.emit(i))
 		row.add_child(b); clubs.append(b)
 	feedback = Feedback.new(); play.add_child(feedback)
@@ -199,8 +202,8 @@ func _let_through(c: Node) -> void:
 	if c is Control and not c is Button: c.mouse_filter = Control.MOUSE_FILTER_IGNORE
 	for k in c.get_children(): _let_through(k)
 
-const HOW := "Aim with the mouse and scroll to change club. Hold the left button or {jump} to step up to the ball, sweep right to take the club back, then left to swing (the other way round if you choose left-handed under Your golfer). How far back you go and how fast you swipe through set the power. Stay level to hit it straight: drift down and it draws, drift up and it fades. The panel in the bottom right shows your speed, path and shot shape. Walk with {walk}, jump with {jump}, or press {ride} by the buggy to drive. Hold {spin} and move the mouse to add spin. Hold right click for the rangefinder, {card} for your scorecard, and {map} for the map. Play the holes in order: the arrow leads you to the next tee."
-const CHEAT := "\nHold click: step up and swing      Scroll, {prev}, {next}: change club\n1, 3 to 9: that club (5 again: 5 wood)      0: wedges      {putter}: putter\n{walk}, {run}: walk, run      {jump}: jump      {go}: go to your ball or the next tee\nKeep {jump} down, hold {left} or {right} and turn the same way: every hop gets faster\n{ride}: get in or out of the buggy      {call}: call it over      {jump} in a turn: drift\nHold {spin} or the wheel and move the mouse: spin      Tap {spin}: normal spin\nRight click or {range}: rangefinder      {card}: scorecard      {map}: map\n{restart}: restart hole      {mute}: sound on or off      {fps}: frame rate"
+const HOW := "Aim with the mouse and scroll to change club. Hold the left button or {jump} to step up to the ball, sweep right to take the club back, then left to swing (the other way round if you choose left-handed under Your golfer). How far back you go and how fast you swipe through set the power. Stay level to hit it straight: drift down and it draws, drift up and it fades. The panel in the bottom right shows your speed, path and shot shape. Walk with {walk}, jump with {jump}, or press {ride} by the buggy to drive. Hold {spin} and move the mouse to add spin, and press {shot} for a flop, splash, punch or bump and run. Hold right click for the rangefinder, {card} for your scorecard, and {map} for the map. Play the holes in order: the arrow leads you to the next tee."
+const CHEAT := "\nHold click: step up and swing      Scroll, {prev}, {next}: change club\n1, 3 to 9: that club (5 again: 5 wood)      0: wedges      {putter}: putter\n{walk}, {run}: walk, run      {jump}: jump      {go}: go to your ball or the next tee\nKeep {jump} down, hold {left} or {right} and turn the same way: every hop gets faster\n{ride}: get in or out of the buggy      {call}: call it over      {jump} in a turn: drift\nHold {spin} or the wheel and move the mouse: spin      Tap {spin}: normal spin      {shot}: shot type\nRight click or {range}: rangefinder      {card}: scorecard      {map}: map\n{restart}: restart hole      {mute}: sound on or off      {fps}: frame rate"
 var _how: Label
 var _cheat: Label
 var controls: Controls
@@ -575,6 +578,34 @@ func say(a: String, b := "", secs := 3.2) -> void:
 
 func hush() -> void:
 	_msg_t = 0
+
+## A word at the bottom of the screen that you can click.
+func _word_button(text: String, tip: String) -> Button:
+	var b := Button.new()
+	b.text = text; b.tooltip_text = tip; b.flat = true; b.focus_mode = Control.FOCUS_NONE
+	b.add_theme_font_size_override("font_size", 16)
+	for s: String in ["font_color", "font_hover_color", "font_pressed_color"]: b.add_theme_color_override(s, PALE)
+	b.add_theme_color_override("font_outline_color", Color(INK, .45)); b.add_theme_constant_override("outline_size", 5)
+	return b
+
+var _shots: HBoxContainer ## the kinds of shot, above the distance
+var _shot_b := {}
+var _shot_key: Label
+var _shown := []
+func show_shots(all: Array, now: String) -> void:
+	var want := [all, now, Keys.called("shot")]
+	if want == _shown: return
+	_shown = want
+	_shots.modulate.a = 0.0 if all.is_empty() or all == ["normal"] else 1.0 # it keeps its place, so nothing jumps
+	for k: String in _shot_b:
+		var b: Button = _shot_b[k]
+		b.visible = k in all
+		b.disabled = all.size() < 2 and k == "normal"
+		b.modulate.a = 1.0 if k == now else .82
+		b.add_theme_font_override("font", font(700 if k == now else 500))
+		b.text = ("[ %s ]" if k == now and all.size() > 1 else "%s") % Ball.SHOTS[k].n
+	_shot_key.visible = all.size() > 1
+	_shot_key.text = Keys.fill("{shot} to change")
 
 func set_club(i: int) -> void:
 	for k in clubs.size():
