@@ -13,6 +13,7 @@ uniform sampler2D pores : hint_default_white, filter_linear_mipmap_anisotropic, 
 uniform sampler2D map : hint_default_black, filter_linear_mipmap_anisotropic, repeat_disable;
 uniform sampler2D hairs : hint_default_black, filter_linear_mipmap, repeat_disable;
 varying vec3 rest;
+varying float up;
 varying vec3 at;
 varying vec3 way_out;
 #include "weave.gdshaderinc"
@@ -34,7 +35,8 @@ float plump(float a, float y) {
 void vertex() {
 	rest = vec3(UV.x * 0.27, UV.y * -0.24, UV2.x); // not VERTEX, which moves as the golfer does
 	at = vec3(UV2.y, -UV.y * 0.24, UV2.x);
-	way_out = vec3(at.x, (at.y + 0.02) * 0.4, at.z - 0.012); // near enough: a head is round
+	up = NORMAL.y;
+	way_out = vec3(at.x, max(at.y - 0.03, 0.0) * 1.2, at.z - 0.012); // near enough: a head is round
 	if (COLOR.r < 0.2) VERTEX += NORMAL * plump((UV.x - 0.5) * 3.5, 0.08 - UV.y * 0.24);
 }
 
@@ -74,7 +76,8 @@ void fragment() {
 	NORMAL = tilted(NORMAL, dFdx(VERTEX), dFdy(VERTEX), d);
 	ROUGHNESS = mix(mix(0.50, 0.40, max(m.b, smoothstep(0.32, 0.22, UV.y) * 0.6)) + 0.20 * fine.w, 0.36, m.r);
 	SPECULAR = 0.46 * (1.0 - m.a) * (1.0 - smoothstep(0.05, 0.40, COLOR.r)) * (1.0 - smoothstep(0.1, 0.5, root));
-	float inner = smoothstep(0.05, 0.40, COLOR.r);
+	vec2 lips_ = vec2(at.x / 0.030, (at.y + 0.142) / 0.0075); // the edge of the lower lip that faces up, in the gap: no light gets in there
+	float inner = max(smoothstep(0.0, 0.22, COLOR.r), smoothstep(0.70, 0.90, up) * smoothstep(1.2, 0.8, length(lips_)) * step(at.z, -0.04) * 0.92);
 	AO = 1.0 - inner;
 	AO_LIGHT_AFFECT = 1.0;
 	SSS_STRENGTH = 0.22 * (1.0 - inner);
