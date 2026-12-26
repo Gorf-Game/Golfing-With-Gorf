@@ -7,6 +7,7 @@ const PICKS := {
 	chase = ["Camera after a shot", ["Stays with you", "Follows the ball"]],
 	pace = ["Swipe for full power", ["Gentle", "Normal", "Fast"]],
 	jumps = ["Teleport to your ball", ["Off", "On"]],
+	scoring = ["Scoring", ["Stroke play", "Match play"]],
 	quality = ["Quality", ["Low", "Medium", "High"]],
 	fine = ["Resolution", ["67%", "80%", "Full"]],
 	full = ["Full screen", ["Off", "On"]],
@@ -35,7 +36,7 @@ func _init(hud: Hud) -> void:
 	for n: String in TABS:
 		var b := hud._button(n); b.size_flags_horizontal = Control.SIZE_EXPAND_FILL; b.pressed.connect(open_tab.bind(n)); t.add_child(b); _tabs[n] = b
 		var p := VBoxContainer.new(); p.add_theme_constant_override("separation", 12); body.add_child(p); _pages[n] = p
-	for k: String in ["chase", "pace", "jumps"]: _pick(k, _pages.Game)
+	for k: String in ["chase", "pace", "jumps", "scoring"]: _pick(k, _pages.Game)
 	_note = hud._label(15, 500, Hud.PALE); _note.modulate.a = .8; _pages.Game.add_child(_note)
 	for k: String in ["quality", "fine", "full", "fps"]: _pick(k, _pages.Graphics)
 	var said := hud._label(15, 500, Hud.PALE); said.modulate.a = .8; said.text = "Low has no shadows and no reflections in the lakes, and is the fastest. A lower resolution is sharpened again, and helps most on a 4K screen."; _pages.Graphics.add_child(said)
@@ -78,7 +79,8 @@ func open_tab(n: String) -> void:
 ## host: also what only the host of a group decides.
 func open(n: String, host: bool, group: bool) -> void:
 	_rows.jumps.visible = host
-	_note.text = "Teleporting is for the whole group: with it off, everyone walks or drives to their ball." if host else "The host decides whether the group may teleport to the ball." if group else ""
+	_rows.scoring.visible = host
+	_note.text = "These two are for the whole group. With teleporting off, everyone walks or drives to their ball. In match play the lowest score wins the hole, and most holes wins." if host else "The host decides whether the group may teleport, and between stroke play and match play." if group else ""
 	_names[PICKS.full[0]].text = Keys.fill("Full screen ({full})")
 	_names[PICKS.fps[0]].text = Keys.fill("Frame rate counter ({fps})")
 	open_tab(n if n else tab if tab else TABS[0])
