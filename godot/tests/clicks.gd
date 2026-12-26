@@ -15,14 +15,21 @@ func _ready() -> void:
 	for i in 5: await get_tree().process_frame
 	g.scores.clear(); g.hole = 0; g.new_hole(); g.hud.offer(0); await get_tree().process_frame; var b: Button = g.hud._start_b.go; var k := get_window().content_scale_factor
 	var at: Vector2
-	for i in [1, 0]: # the buttons for the courses
-		var o: Button = g.hud.courses[i]; at = (o.global_position + o.size / 2) * k; await click(at, true); await click(at, false)
-		for w in 200: if g._moving: await get_tree().process_frame
-		check("button for " + Courses.ALL[i].name, Course.id == i and g.phase == "menu")
-	g.scores.clear(); g.hole = 0; g.new_hole(); g.hud.offer(0); await get_tree().process_frame
+	var press := func(o: Button) -> void: await get_tree().process_frame; await get_tree().process_frame; var c0 := (o.global_position + o.size / 2) * k; await click(c0, true); await click(c0, false)
+	check("New round is the only way in at first", g.hud._start_b.fresh.visible and not b.visible)
+	for i in [1, 0]: # New round, then a course
+		await press.call(g.hud._start_b.fresh); check("New round asks for the course", g.hud.picker.visible and g.phase == "menu")
+		if i == 1: await key(KEY_ESCAPE); await key(KEY_ESCAPE, false); check("Esc goes back", not g.hud.picker.visible); await press.call(g.hud._start_b.fresh)
+		await press.call(g.hud.picks[i].fresh)
+		for w in 200: if g._moving or g.phase == "menu": await get_tree().process_frame
+		check("a new round on " + Courses.ALL[i].name, Course.id == i and g.phase == "aim" and not g.hud.picker.visible and g.hole == 0)
+		if i == 1: g.phase = "menu"; g.hud.start.visible = true; g.hud.play.visible = false; g._capture(false); g.scores.assign([4, 5]); g.hole = 2; g.new_hole()
+	check("the one left on Amberwood can be carried on", g._left_at()[1] == 2)
+	g.phase = "menu"; g.hud.start.visible = true; g.hud.play.visible = false; g._capture(false)
+	g.scores.clear(); g.hole = 0; g.new_hole(); g.hud.offer(2); await get_tree().process_frame; await get_tree().process_frame
 	at = (b.global_position + b.size / 2) * k
 	print(get_window().size, " ", k, " button at ", at, " under it: ", get_viewport().gui_get_hovered_control())
-	await click(at, true); await click(at, false); check("tee off button", g.phase == "aim")
+	await click(at, true); await click(at, false); check("carry on button", g.phase == "aim")
 	var mid := Vector2(get_window().size) / 2
 	await click(mid, true); check("hold to step up", g.phase == "swing"); await click(mid, false); check("let go cancels", g.phase in ["back", "aim"])
 	g.setup(); await key(KEY_Q); check("Q changes club", g.club == Ball.PUTTER); await key(KEY_Q, false)
@@ -46,7 +53,6 @@ func _ready() -> void:
 	await key(KEY_ESCAPE); check("Esc leaves the sound screen, not the menu", not g.hud.options.visible and g.paused); await key(KEY_ESCAPE, false); await key(KEY_ESCAPE); check("then the menu", not g.paused); await key(KEY_ESCAPE, false)
 	Sfx.set_level("Shots", 1); g._save()
 	# the Options screen, all through real clicks
-	var press := func(o: Button) -> void: await get_tree().process_frame; await get_tree().process_frame; var c0 := (o.global_position + o.size / 2) * k; await click(c0, true); await click(c0, false)
 	var op: Options = g.hud.options
 	await key(KEY_ESCAPE); await key(KEY_ESCAPE, false); await press.call(g.hud._menu_b.options); check("the Options button opens it", op.visible)
 	await press.call(op._tabs.Graphics); check("its Graphics group", op._pages.Graphics.is_visible_in_tree() and not op._pages.Game.visible)

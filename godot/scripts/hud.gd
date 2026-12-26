@@ -1,6 +1,7 @@
 class_name Hud extends CanvasLayer
 const INK := Color("20281f")
 const PALE := Color("f4f1e8")
+signal play_course(i: int, fresh: bool)
 signal shot_picked(shot: String)
 signal club_picked(i: int)
 signal pressed(what: String)
@@ -91,6 +92,10 @@ func _button(text: String, kind := PLAIN) -> Button:
 	b.text = text
 	b.add_theme_font_override("font", font(600))
 	b.add_theme_font_size_override("font_size", 18)
+	paint(b, kind)
+	return b
+
+func paint(b: Button, kind: int) -> void:
 	for s: String in ["normal", "hover", "pressed", "focus", "disabled"]:
 		var x := StyleBoxFlat.new()
 		x.set_corner_radius_all(9)
@@ -103,7 +108,6 @@ func _button(text: String, kind := PLAIN) -> Button:
 		b.add_theme_stylebox_override(s, x)
 	for s: String in ["font_color", "font_focus_color", "font_hover_color", "font_pressed_color", "font_hover_pressed_color"]: b.add_theme_color_override(s, INK if kind == MAIN else PALE)
 	b.add_theme_color_override("font_disabled_color", Color(PALE, .5))
-	return b
 
 ## A dark card with a column in it.
 func card(to: Container, wide: float) -> VBoxContainer:
@@ -212,6 +216,7 @@ func _ready() -> void:
 	_cheat = _label(15, 500, PALE)
 	_start(); _menu(); _chart()
 	options = Options.new(self); _full(options, self)
+	_picker()
 	options.closed.connect(func() -> void:
 		(menu.get_child(0) as Control).visible = true
 		if menu.visible: _menu_b.options.grab_focus()
@@ -258,11 +263,11 @@ func _start() -> void:
 			b.set_pressed_no_signal(true)
 			course.emit(i))
 		land.add_child(b); courses.append(b)
-	_course_row = land
+	_course_row = land; land.visible = false
 	var air := Control.new(); air.custom_minimum_size.y = 6; v.add_child(air)
 	var row := HBoxContainer.new(); row.add_theme_constant_override("separation", 12); v.add_child(row)
 	for q: Array in [["go", "Tee off", MAIN], ["fresh", "New round", DARK], ["look", "Your golfer", DARK], ["options", "Options", DARK], ["how", "How to play", DARK], ["quit", "Quit", DARK]]:
-		var b := _button(q[1], q[2]); b.pressed.connect(func() -> void: pressed.emit(q[0])); row.add_child(b); _start_b[q[0]] = b
+		var b := _button(q[1], q[2]); b.pressed.connect(func() -> void: pressed.emit("courses" if q[0] == "fresh" else q[0])); row.add_child(b); _start_b[q[0]] = b
 	_start_b.go.custom_minimum_size.x = 170
 
 	news = _label(17, 600, PALE); news.vertical_alignment = VERTICAL_ALIGNMENT_CENTER
@@ -385,7 +390,7 @@ func lobby(p: Party) -> void:
 	_friends.visible = not inside
 	_solo_row.visible = not inside
 	_corner.visible = not inside
-	_course_row.visible = not inside or p.host
+	_course_row.visible = inside and p.host
 	if not inside: return
 	why("")
 	var ready := p.net.up and not p.g.is_empty()
@@ -423,7 +428,8 @@ func _news() -> void:
 ## Offers to carry on with a round you left.
 func offer(hole: int, strokes := 0) -> void:
 	_start_b.go.text = "Tee off" if hole == 0 and strokes == 0 else "Carry on at hole %d" % (hole + 1)
-	_start_b.fresh.visible = hole > 0 or strokes > 0
+	_start_b.go.visible = hole > 0 or strokes > 0
+	paint(_start_b.fresh, DARK if _start_b.go.visible else MAIN)
 
 func _menu() -> void:
 	var back := ColorRect.new(); back.color = Color(INK, .5)
@@ -549,6 +555,43 @@ func hide_drop(yes: bool) -> void:
 func show_keys() -> void:
 	_how.text = Keys.fill(HOW)
 	_cheat.text = Keys.fill(CHEAT)
+
+## Where you choose the course for a new round, or carry on with one you left.
+var picker: Control
+var picks: Array[Dictionary] = [] ## for each course: its button for a new round, and the one to carry on
+var _going: Label
+func _picker() -> void:
+	picker = _full(ColorRect.new(), self); (picker as ColorRect).color = Color(INK, .55); picker.visible = false
+	var v := card(_full(CenterContainer.new(), picker), 0)
+	v.add_theme_constant_override("separation", 18)
+	var head := _label(34, 600, PALE); head.text = "Choose a course"; v.add_child(head)
+	var row := HBoxContainer.new(); row.add_theme_constant_override("separation", 20); v.add_child(row)
+	for i in Courses.ALL.size():
+		var c := VBoxContainer.new(); c.custom_minimum_size.x = 300; c.add_theme_constant_override("separation", 8); row.add_child(c)
+		var pic := TextureRect.new(); pic.texture = load("res://assets/textures/course_%d.png" % i); pic.expand_mode = TextureRect.EXPAND_IGNORE_SIZE; pic.custom_minimum_size = Vector2(300, 150); c.add_child(pic)
+		var name := _label(24, 600, PALE); name.text = Courses.ALL[i].name; c.add_child(name)
+		var when := _label(16, 500, PALE); when.text = "%s, 18 holes, par 72" % Courses.ALL[i].time; when.modulate.a = .8; c.add_child(when)
+		var fresh := _button("New round", MAIN); fresh.pressed.connect(func() -> void: play_course.emit(i, true)); c.add_child(fresh)
+		var on := _button(""); on.pressed.connect(func() -> void: play_course.emit(i, false)); c.add_child(on)
+		picks.append({fresh = fresh, on = on})
+	var low := HBoxContainer.new(); v.add_child(low)
+	_going = _label(17, 500, PALE); _going.size_flags_horizontal = Control.SIZE_EXPAND_FILL; low.add_child(_going)
+	var back := _button("Back"); back.custom_minimum_size.x = 150; back.pressed.connect(close_courses); low.add_child(back)
+
+## left: for each course the hole you left it at, from 0, or -1 if there is nothing to carry on.
+func open_courses(left: Array) -> void:
+	for i in picks.size():
+		picks[i].on.visible = left[i] >= 0
+		picks[i].on.text = "Carry on at hole %d" % (left[i] + 1)
+	_going.text = "A new round replaces the one you left on that course." if left.any(func(n: int) -> bool: return n >= 0) else ""
+	picker.visible = true
+	picks[0].fresh.grab_focus()
+
+func going_to(i: int) -> void: _going.text = "Going to %s..." % Courses.ALL[i].name
+
+func close_courses() -> void:
+	picker.visible = false
+	if start.visible: _start_b.fresh.grab_focus()
 
 ## The Options screen, at one of its groups. The Esc menu steps aside for it.
 func open_options(tab := "") -> void:

@@ -120,6 +120,7 @@ func _ready() -> void:
 	hud.meter.watched = [get_viewport(), world.mirror]
 	hud.nick.text = _name
 	hud.course.connect(change_course)
+	hud.play_course.connect(_play_course)
 	hud.show_course()
 	_options()
 	Input.use_accumulated_input = false
@@ -230,6 +231,21 @@ func change_course(i: int) -> void:
 	_save()
 	hud.show_course()
 	party.pick_course()
+
+## The hole each course's round was left at, or -1 where there is none.
+func _left_at() -> Array:
+	_keep()
+	return rounds.map(func(r: Dictionary) -> int: return r.scores.size() if r.scores.size() < 18 and (r.scores or r.mid) else -1)
+
+## Chosen on the course screen.
+func _play_course(i: int, fresh: bool) -> void:
+	if phase != "menu" or _moving: return
+	if i != Course.id:
+		hud.going_to(i)
+		await change_course(i)
+	if Course.id != i: return
+	hud.close_courses()
+	_menu("fresh" if fresh else "go")
 
 ## Clears one course away and puts up another.
 func _build(i: int) -> void:
@@ -388,6 +404,7 @@ func _menu(what: String) -> void:
 			party.let_jump(jumps)
 		"full": _fullscreen()
 		"options": hud.open_options()
+		"courses": hud.open_courses(_left_at())
 		"sound": hud.open_options("Sound")
 		"how": hud.open_options("How to play")
 		"check": _check_update()
@@ -514,6 +531,9 @@ func _unhandled_input(e: InputEvent) -> void:
 	if e.is_action_pressed("ui_cancel") and hud.controls.visible:
 		hud.controls.close()
 		get_viewport().set_input_as_handled()
+		return
+	if e.is_action_pressed("ui_cancel") and hud.picker.visible:
+		if not _moving: hud.close_courses()
 		return
 	if e.is_action_pressed("ui_cancel") and hud.options.visible:
 		hud.options.close()
