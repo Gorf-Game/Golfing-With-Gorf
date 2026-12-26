@@ -217,7 +217,7 @@ func wear(l: Look) -> void:
 	if l.v.hair:
 		var under := 0.0 if not l.v.hat else .5 if l.mesh("hat") == "visor" else 1.0
 		var loose := l.mesh("hair") != "buzz"
-		var room := Vector3(.0905, .108, .1120) if l.mesh("hat") == "beanie" else Vector3(.0790, .092, .1000) if l.mesh("hat") == "bucket" else Vector3(.0880, .102, .1105)
+		var room := Vector3(.0905, .108, .1120) if l.mesh("hat") == "beanie" else Vector3(.0790, .092, .1000) if l.mesh("hat") == "bucket" else Vector3(.0840, .095, .1000) if l.v.hat == 2 else Vector3(.0880, .102, .1105)
 		var inside := .085 if l.v.hat in [1, 2] else .066 # a cap is open at the back
 		_fur("hair_buzz", {tint = l.shade("hair_c") * (.9 if loose else 1.0), pressed = under, room = room, inside = inside, len = .0012 if loose else .0022, whorl = Vector3(0, .10, .035), under = 1.0 if loose else 0.0}, 2 if loose else LAYERS)
 		if loose:
