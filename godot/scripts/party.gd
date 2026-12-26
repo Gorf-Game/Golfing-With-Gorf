@@ -308,7 +308,7 @@ func _process(dt: float) -> void:
 		if under and not o.sunk: main.splash_at(Vector2(o.ball.position.x, o.ball.position.z), Vector2.ZERO, .7)
 		o.sunk = under
 		spots.append(Vector3(o.buggy.x, o.buggy.y, o.buggy.z))
-		dots.append([Vector2(o.v[Other.X], o.v[Other.Z]), Other.COL[o.slot]])
+		dots.append([Vector2(o.v[Other.X], o.v[Other.Z]), Other.COL[o.slot], o.title])
 	main.buggy.others = spots
 	main.hud.map.others = dots
 	main.hud.big_map.others = dots

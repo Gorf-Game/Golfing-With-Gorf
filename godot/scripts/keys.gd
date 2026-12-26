@@ -8,10 +8,10 @@ const PLAY := 2
 const ALL := {
 	forward = ["Forward", KEY_W, 3], back = ["Back", KEY_S, 3], left = ["Left", KEY_A, 3], right = ["Right", KEY_D, 3],
 	run = ["Run", KEY_SHIFT, 3], jump = ["Jump, drift, or step up to the ball", KEY_SPACE, 3], go = ["Go to your ball or the next tee", KEY_F, 3],
-	ride = ["Get in or out of the buggy", KEY_E, WALK], call = ["Call the buggy over", KEY_B, 3], map = ["Map", KEY_N, 3],
+	ride = ["Get in or out of the buggy", KEY_E, WALK], call = ["Call the buggy over", KEY_B, 3], map = ["Full map", KEY_M, 3],
 	next = ["Next club", KEY_E, PLAY], prev = ["Previous club", KEY_Q, PLAY], putter = ["Putter", KEY_P, 3], spin = ["Spin (hold)", KEY_C, 3], shot = ["Shot type (hold)", KEY_X, PLAY],
 	range = ["Rangefinder", KEY_G, 3], card = ["Scorecard", KEY_TAB, 3], restart = ["Restart the hole", KEY_R, 3],
-	mute = ["Sound on or off", KEY_M, 3], fps = ["Frame rate counter", KEY_F3, 3], full = ["Full screen", KEY_F11, 3]}
+	mute = ["Sound on or off", KEY_N, 3], fps = ["Frame rate counter", KEY_F3, 3], full = ["Full screen", KEY_F11, 3]}
 const FIXED := [KEY_ESCAPE, KEY_UP, KEY_DOWN, KEY_LEFT, KEY_RIGHT, KEY_0, KEY_1, KEY_2, KEY_3, KEY_4, KEY_5, KEY_6, KEY_7, KEY_8, KEY_9, KEY_META]
 static var now := {} ## name: the key, 0 for none
 
@@ -70,6 +70,9 @@ static func from(c: ConfigFile) -> void:
 	for k: String in ALL:
 		var v: Variant = c.get_value("keys", k, ALL[k][1])
 		if v is int and v >= 0 and not v in FIXED: now[k] = v
+	# until build 32 the map was on N and the sound on M: settings saved before then keep neither, unless one of them had been changed
+	if not c.has_section_key("keys", "since") and now.map == KEY_N and now.mute == KEY_M: now.map = KEY_M; now.mute = KEY_N
 
 static func to(c: ConfigFile) -> void:
+	c.set_value("keys", "since", 32)
 	for k: String in ALL: c.set_value("keys", k, now[k])

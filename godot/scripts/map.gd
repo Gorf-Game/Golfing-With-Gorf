@@ -7,7 +7,8 @@ var buggy := Vector2.INF
 var hole := 0
 var target := Vector2.ZERO ## the next tee, or the pin
 var ball := Vector2.INF
-var others: Array = [] ## [position, colour]
+var others: Array = [] ## [position, colour, name]
+const BAR := 34.0 ## the strips above and below the large one, for the name of the hole and what the marks mean
 var _pic: Texture2D
 var _font := Hud.font(700)
 const INK := Color("20281f")
@@ -26,7 +27,7 @@ func _process(_dt: float) -> void:
 
 func _draw() -> void:
 	var mid := size / 2
-	var zoom := minf(size.x / (Course.NX * Course.CELL), size.y / (Course.NZ * Course.CELL)) if big else .5
+	var zoom := minf(size.x / (Course.NX * Course.CELL), (size.y - BAR * 2) / (Course.NZ * Course.CELL)) if big else .5
 	var turn := 0.0 if big else -facing
 	var centre := Vector2(1, -48) if big else me
 	var to := func(p: Vector2) -> Vector2: return mid + ((p - centre) * zoom).rotated(turn)
@@ -53,8 +54,38 @@ func _draw() -> void:
 	draw_arc(goal, 6, 0, TAU, 20, Color("ff6a55"), 2.5, true)
 	if buggy != Vector2.INF: draw_rect(Rect2(to.call(buggy) - Vector2(4, 4), Vector2(8, 8)), Color("ffd166"))
 	if ball != Vector2.INF: draw_circle(to.call(ball), 3.5, Color.WHITE, true, -1, true)
-	for o: Array in others: draw_circle(to.call(o[0]), 5, o[1], true, -1, true)
+	for o: Array in others:
+		var p: Vector2 = to.call(o[0])
+		draw_circle(p, 5, o[1], true, -1, true)
+		if big: _tag(p + Vector2(10, 5), o[2], o[1])
 	var at: Vector2 = to.call(me)
 	var d := Vector2.UP.rotated(facing + turn)
 	draw_colored_polygon([at + d * 10, at + d.rotated(2.5) * 8, at + d.rotated(-2.5) * 8], PALE)
+	if big: _bars()
 	draw_rect(Rect2(Vector2.ZERO, size), Color(INK, .8), false, 3)
+
+func _wide(t: String, px: int) -> float: return _font.get_string_size(t, HORIZONTAL_ALIGNMENT_LEFT, -1, px).x
+
+func _tag(p: Vector2, t: String, c := PALE) -> void:
+	draw_string_outline(_font, p, t, HORIZONTAL_ALIGNMENT_LEFT, -1, 14, 5, INK)
+	draw_string(_font, p, t, HORIZONTAL_ALIGNMENT_LEFT, -1, 14, c)
+
+## Above, the course and the hole you are on. Below, what the marks mean.
+func _bars() -> void:
+	draw_rect(Rect2(0, 0, size.x, BAR), INK)
+	draw_rect(Rect2(0, size.y - BAR, size.x, BAR), INK)
+	var h: Dictionary = Course.holes[hole]
+	draw_string(_font, Vector2(14, 23), Course.about.name, HORIZONTAL_ALIGNMENT_LEFT, -1, 17, PALE)
+	var on := "Hole %d, par %d, %d yd" % [h.n, h.par, Course.yards(hole)]
+	draw_string(_font, Vector2(size.x - 14 - _wide(on, 15), 22), on, HORIZONTAL_ALIGNMENT_LEFT, -1, 15, PALE)
+	var x := 22.0
+	var y := size.y - BAR / 2
+	for q: Array in [["You", true], ["Your ball", ball != Vector2.INF], ["Your buggy", buggy != Vector2.INF], ["Next tee" if target != Course.pin else "The pin", true]]:
+		if not q[1]: continue
+		match q[0]:
+			"You": draw_colored_polygon([Vector2(x, y - 8), Vector2(x + 6, y + 6), Vector2(x - 6, y + 6)], PALE)
+			"Your ball": draw_circle(Vector2(x, y), 4, Color.WHITE, true, -1, true)
+			"Your buggy": draw_rect(Rect2(x - 4, y - 4, 8, 8), Color("ffd166"))
+			_: draw_arc(Vector2(x, y), 6, 0, TAU, 20, Color("ff6a55"), 2.5, true)
+		draw_string(_font, Vector2(x + 12, y + 5), q[0], HORIZONTAL_ALIGNMENT_LEFT, -1, 14, PALE)
+		x += 12 + _wide(q[0], 14) + 28

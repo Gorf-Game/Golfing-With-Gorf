@@ -238,8 +238,8 @@ func _let_through(c: Node) -> void:
 	if c is Control and not c is Button: c.mouse_filter = Control.MOUSE_FILTER_IGNORE
 	for k in c.get_children(): _let_through(k)
 
-const HOW := "Aim with the mouse and scroll to change club. Hold the left button or {jump} to step up to the ball, sweep right to take the club back, then left to swing (the other way round if you choose left-handed under Your golfer).\nHow far back you go and how fast you swipe through set the power.\nStay level to hit it straight: drift down and it draws, drift up and it fades.\nThe panel in the bottom right shows your speed, path and shot shape.\nWalk with {walk}, jump with {jump}, or press {ride} by the buggy to drive.\nHold {spin} and move the mouse to add spin, and hold {shot} for a flop, splash, punch or bump and run.\nHold right click for the rangefinder, {card} for your scorecard, and {map} for the map.\nPlay the holes in order: the arrow leads you to the next tee."
-const CHEAT := "\nHold click: step up and swing      Scroll, {prev}, {next}: change club\n1, 3 to 9: that club (5 again: 5 wood)      0: wedges      {putter}: putter\n{walk}, {run}: walk, run      {jump}: jump      {go}: go to your ball or the next tee\nKeep {jump} down, hold {left} or {right} and turn the same way: every hop gets faster\n{ride}: get in or out of the buggy      {call}: call it over      {jump} in a turn: drift\nHold {spin} or the wheel and move the mouse: spin      Tap {spin}: normal spin      Hold {shot} and move the mouse: shot type\nRight click or {range}: rangefinder      {card}: scorecard      {map}: map\n{restart}: restart hole      {mute}: sound on or off      {fps}: frame rate"
+const HOW := "Aim with the mouse and scroll to change club. Hold the left button or {jump} to step up to the ball, sweep right to take the club back, then left to swing (the other way round if you choose left-handed under Your golfer).\nHow far back you go and how fast you swipe through set the power.\nStay level to hit it straight: drift down and it draws, drift up and it fades.\nThe panel in the bottom right shows your speed, path and shot shape.\nWalk with {walk}, jump with {jump}, or press {ride} by the buggy to drive.\nHold {spin} and move the mouse to add spin, and hold {shot} for a flop, splash, punch or bump and run.\nHold right click for the rangefinder, {card} for your scorecard, and {map} for the full map.\nPlay the holes in order: the arrow leads you to the next tee."
+const CHEAT := "\nHold click: step up and swing      Scroll, {prev}, {next}: change club\n1, 3 to 9: that club (5 again: 5 wood)      0: wedges      {putter}: putter\n{walk}, {run}: walk, run      {jump}: jump      {go}: go to your ball or the next tee\nKeep {jump} down, hold {left} or {right} and turn the same way: every hop gets faster\n{ride}: get in or out of the buggy      {call}: call it over      {jump} in a turn: drift\nHold {spin} or the wheel and move the mouse: spin      Tap {spin}: normal spin      Hold {shot} and move the mouse: shot type\nRight click or {range}: rangefinder      {card}: scorecard      {map}: full map\n{restart}: restart hole      {mute}: sound on or off      {fps}: frame rate"
 var _how: Label
 var _cheat: Label
 var controls: Controls
@@ -604,7 +604,7 @@ func open_options(tab := "") -> void:
 ## The whole course, on a sheet over the screen.
 func _chart() -> void:
 	chart = _full(ColorRect.new(), self)
-	(chart as ColorRect).color = Color(INK, .72)
+	(chart as ColorRect).color = Color(INK, .85)
 	chart.visible = false
 	big_map = CourseMap.new()
 	big_map.big = true
@@ -679,8 +679,8 @@ func _process(dt: float) -> void:
 	if _msg_t <= 0: _msg.modulate.a = move_toward(_msg.modulate.a, 0, dt * 3)
 	arrow.queue_redraw()
 	map.position = Vector2(play.size.x - 212, 62)
-	var k := minf((play.size.x - 80) / Course.NX, (play.size.y - 80) / Course.NZ)
-	big_map.size = Vector2(Course.NX, Course.NZ) * k
+	var k := minf((play.size.x - 80) / Course.NX, (play.size.y - 50 - CourseMap.BAR * 2) / Course.NZ)
+	big_map.size = Vector2(Course.NX, Course.NZ) * k + Vector2(0, CourseMap.BAR * 2)
 	big_map.position = (play.size - big_map.size) / 2
 	if scope.visible: scope.queue_redraw()
 	# bottom right, lifted above the club names when the window is narrow

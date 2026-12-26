@@ -31,10 +31,10 @@ func _ready() -> void:
 	for a: String in Keys.ALL:
 		for b: String in Keys.ALL: if a < b and Keys.now[a] == Keys.now[b] and Keys.ALL[a][2] & Keys.ALL[b][2]: fail(false, a + " and " + b + " share a key")
 	await tap(KEY_ESCAPE); fail(not c.visible and g.phase == "menu", "Esc closes the screen")
-	fail("{" not in g.hud._how.text + g.hud._cheat.text and "V for the map" in g.hud._how.text, "the hints name the new keys")
+	fail("{" not in g.hud._how.text + g.hud._cheat.text and "V for the full map" in g.hud._how.text, "the hints name the new keys")
 	# in the game
 	g._menu("go"); for i in 5: g.tick(.016)
-	await tap(KEY_N); fail(not g.hud.chart.visible, "N does nothing now"); await tap(KEY_V); fail(g.hud.chart.visible, "V opens the map"); await tap(KEY_V)
+	await tap(KEY_M); fail(not g.hud.chart.visible, "M no longer opens it"); await tap(KEY_V); fail(g.hud.chart.visible, "V opens the map"); await tap(KEY_V)
 	await tap(KEY_ENTER); fail(g.held.card_up, "Enter takes out the card"); await tap(KEY_ENTER)
 	await key(KEY_CTRL); fail(g.phase == "swing", "Ctrl steps up to the ball"); await key(KEY_CTRL, false)
 	g.setup(); await tap(KEY_5); fail(g.club == 4, "the number keys still pick clubs"); await tap(KEY_C); fail(g.club == 5, "C is the next club")
@@ -43,8 +43,11 @@ func _ready() -> void:
 	fail((g.P - p).length() > 1, "I walks forward"); await key(KEY_I, false)
 	# saved
 	Keys.reset(); g._load(); fail(Keys.now.map == KEY_V and Keys.now.forward == KEY_I and Keys.now.jump == KEY_CTRL, "they are saved")
-	var f := ConfigFile.new(); f.set_value("keys", "map", "nonsense"); f.set_value("keys", "go", KEY_1); Keys.from(f); fail(Keys.now.map == KEY_N and Keys.now.go == KEY_F, "a damaged file does no harm")
-	c.open(); await choose("map", KEY_V); c.find_children("*", "Button", true, false)[-2].pressed.emit(); fail(Keys.ALL.keys().all(func(k: String) -> bool: return Keys.now[k] == Keys.ALL[k][1]) and c.keys.map.text == "N", "reset puts them all back")
+	var f := ConfigFile.new(); f.set_value("keys", "map", "nonsense"); f.set_value("keys", "go", KEY_1); Keys.from(f); fail(Keys.now.map == KEY_M and Keys.now.go == KEY_F, "a damaged file does no harm")
+	f = ConfigFile.new(); f.set_value("keys", "map", KEY_N); f.set_value("keys", "mute", KEY_M); Keys.from(f); fail(Keys.now.map == KEY_M and Keys.now.mute == KEY_N, "keys saved before build 32: the map moves to M")
+	Keys.now.map = KEY_N; Keys.now.mute = KEY_M; Keys.to(f); Keys.from(f); fail(Keys.now.map == KEY_N and Keys.now.mute == KEY_M, "and changing it back holds")
+	f = ConfigFile.new(); f.set_value("keys", "map", KEY_V); f.set_value("keys", "mute", KEY_M); Keys.from(f); fail(Keys.now.map == KEY_V and Keys.now.mute == KEY_M, "a key you chose yourself stays")
+	Keys.reset(); c.open(); await choose("map", KEY_V); c.find_children("*", "Button", true, false)[-2].pressed.emit(); fail(Keys.ALL.keys().all(func(k: String) -> bool: return Keys.now[k] == Keys.ALL[k][1]) and c.keys.map.text == "M", "reset puts them all back")
 	DirAccess.remove_absolute(ProjectSettings.globalize_path("user://settings.cfg"))
 	g.quality = 0; g._options(); fail(not g.world.sun.shadow_enabled, "low graphics draw no shadows"); g.quality = 1; g._options(); fail(g.world.sun.shadow_enabled, "medium graphics do")
 	print("problems: ", bad); get_tree().quit()
