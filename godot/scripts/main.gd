@@ -571,6 +571,7 @@ func _unhandled_input(e: InputEvent) -> void:
 				if phase == "roam" and (airborne or vel.length() > 1 or not near_ball()): hopping = true
 				else: press()
 			else: release()
+		elif Keys.is_it(e, "crouch") and _may_duck(): pass # see _low
 		elif Keys.is_it(e, "spin"): hold_pick(e.pressed)
 		elif Keys.is_it(e, "shot"): hold_wheel(e.pressed)
 		elif e.pressed:
@@ -604,7 +605,7 @@ var _aimed := false ## the marks on the ground are out of date. A quick mouse mo
 func move(dx: float, dy: float) -> void:
 	if hud.wheel.visible: hud.wheel.move(Vector2(dx, dy))
 	elif held.scope_up:
-		var k := .00035 if held.looking() else .0011
+		var k := .00045 if held.looking() else .0011
 		if phase == "aim":
 			aim += dx * k
 			pitch = clampf(pitch - dy * k, -.75, .5)
@@ -878,14 +879,14 @@ func aids() -> void:
 	dirs()
 	var lie := Course.surface(ball.x, ball.z)
 	var tee := Course.d_tee(ball.x, ball.z) < 0
-	var text := "Hole %d, par %d. Shot %d. %s" % [hole + 1, here().par, strokes + 1, "On the tee" if tee else WHERE.get(lie, "")]
+	var text := "Shot %d. %s" % [strokes + 1, "On the tee" if tee else WHERE.get(lie, "")]
 	if lie in ["rough", "deep", "sand"] and not Ball.CLUBS[club].putt and Ball.share(bat(), lie) < 1: text += ", takes about %d%% off this club" % (roundi((1 - Ball.share(bat(), lie)) * 20) * 5)
 	if not tee:
 		var s := lie_slope()
 		if absf(s.x) >= 1.5: text += ", %s %d°" % ["uphill" if s.x > 0 else "downhill", roundi(absf(s.x))]
 		if absf(s.y) >= 1.5 and not Ball.CLUBS[club].putt: text += ", ball %s your feet" % ("above" if s.y * sw.way > 0 else "below")
 	hud.sub.text = text
-	hud.pin.text = Course.dist_text(ball.to_pin()) + " to the pin"
+	hud.pin.text = "%s hole, par %d" % [nth(hole), here().par]
 	var c := Ball.CLUBS[club]
 	var length := minf(ball.to_pin(), 5) if c.putt else 2.4
 	var st := SurfaceTool.new()
@@ -962,7 +963,7 @@ func _rest() -> void:
 	var lie := Course.surface(ball.x, ball.z)
 	_lie = lie
 	_log({"green": "Green", "path": "Path"}.get(lie, WHERE.get(lie, "")))
-	hud.say(Course.dist_text(shots[-1].d), (note + ". " if note else "") + Course.dist_text(ball.to_pin()) + " left")
+	hud.say(Course.dist_text(shots[-1].d), note)
 	var near := Vector2(ball.x - eye.x, ball.z - eye.z).length() < 4
 	if near: later(func() -> void: walk(Callable()), 1.7)
 	else: _come_back(func() -> void: roam(true), 1.9)
@@ -1163,6 +1164,7 @@ func _flag_clear(o: Vector3) -> bool:
 		if Course.ground(lerpf(o.x, Course.pin.x, k), lerpf(o.z, Course.pin.y, k)) > lerpf(o.y, top, k): return false
 	return true
 
+var _beam := 0.0
 func _measure() -> void:
 	var v := -cam.global_basis.z
 	var o := cam.position
@@ -1189,17 +1191,28 @@ func _measure() -> void:
 		hit = Vector3(Course.pin.x, g, Course.pin.y)
 		what = "Pin"
 		seen = true
-	hud.scope.distance = ""
-	hud.scope.what = "No reading"
+	var s := hud.scope
+	if what == "Pin" and not s.locked: # it tells your hand that it has the flag
+		s.beat = 1
+		Sfx.play("click", .5, 1.5)
+		later(func() -> void: Sfx.play("click", .5, 1.5), .11)
+	s.locked = what == "Pin"
+	s.distance = ""
+	s.what = ""
 	if not seen: return
 	# over the ball you want the number from the ball, not from your feet
 	var from_ball := phase == "aim"
 	var f := ball.pos() if from_ball else Vector3(o.x, Course.ground(o.x, o.z), o.z)
-	var d := Course.hyp(hit.x - f.x, hit.z - f.z)
-	var up := roundi((hit.y - f.y) * Course.YD)
-	if not what: what = {"green": "Green", "water": "Water", "path": "Path"}.get(Course.surface(hit.x, hit.z), WHERE.get(Course.surface(hit.x, hit.z), ""))
-	hud.scope.distance = Course.dist_text(d)
-	hud.scope.what = what + (", %d yd %s, plays %d" % [absi(up), "up" if up > 0 else "down", roundi(d * Course.YD + up)] if what != "Tree" and up and d > 18 else "")
+	var flat := Course.hyp(hit.x - f.x, hit.z - f.z)
+	var up := hit.y - f.y
+	var straight := Vector2(flat, up).length()
+	var short := straight < 18
+	var k := 3.2808 if short else Course.YD
+	s.unit = "FT" if short else "YD"
+	s.distance = str(roundi(straight * k))
+	s.angle = rad_to_deg(atan2(up, maxf(flat, .5)))
+	s.plays = str(maxi(0, roundi((flat + up) * k))) # a ball comes down at about 45 degrees, so each yard up is a yard more
+	s.what = what if what else {"green": "Green", "water": "Water", "path": "Path"}.get(Course.surface(hit.x, hit.z), WHERE.get(Course.surface(hit.x, hit.z), ""))
 
 # ---------- walking ----------
 func _or_go() -> String:
@@ -1252,13 +1265,14 @@ func _stroll(dt: float) -> void:
 
 func _stride(dt: float, face: float) -> void:
 	var d := Vector2(Keys.pull("right", "left"), Keys.pull("forward", "back")).limit_length(1)
-	var v := 7.2 if Keys.down("run") else 3.9
+	var v := 2.0 if duck > .5 else 7.2 if Keys.down("run") else 3.9
 	v *= {"sand": .6, "deep": .85}.get(Course.surface(P.x, P.z), 1.0)
 	var s := sin(face)
 	var c := cos(face)
 	var to := Vector2(s * d.y + c * d.x, -c * d.y + s * d.x)
 	if hopping and not airborne:
 		airborne = true
+		sliding = false
 		feet = maxf(Course.ground(P.x, P.z), Course.WATER)
 		rise = HOP
 		Sfx.play("step", .12, 1.2)
@@ -1267,7 +1281,7 @@ func _stride(dt: float, face: float) -> void:
 			var short := PUSH - vel.dot(to.normalized())
 			if short > 0: vel += to.normalized() * minf(short, GRIP * dt)
 			vel = vel.limit_length(FASTEST)
-	else: vel += (to * v - vel) * (1 - exp(-dt * 7))
+	elif not _slide(dt, Vector2(s, -c)): vel += (to * v - vel) * (1 - exp(-dt * 7))
 	var x := P.x + vel.x * dt
 	var z := P.z + vel.y * dt
 	var free := Vector2(x, z)
@@ -1318,9 +1332,42 @@ func _stride(dt: float, face: float) -> void:
 				dip = clampf(-rise * .016, 0, .16)
 				_footstep(1.8, .85)
 		return
+	if sliding: return
 	var b := bob
 	bob += went.length() / (1.25 if v > 6 else .8)
 	if floorf(b) != floorf(bob): _footstep(1, 1)
+
+## Crouched at a run, or crouched on the move down a steep enough slope, you slide: the hill speeds you up and the grass slows you down.
+var sliding := false
+var _swish := 0.0
+func _slide(dt: float, face: Vector2) -> bool:
+	var speed := vel.length()
+	var down := Vector2(Course.ground(P.x - .4, P.z) - Course.ground(P.x + .4, P.z), Course.ground(P.x, P.z - .4) - Course.ground(P.x, P.z + .4)) / .8
+	if not sliding:
+		sliding = _low() and (speed > 5.5 or speed > 1.2 and vel.dot(down) > .2 * speed)
+		if not sliding: return false
+		vel *= 1.12 # the push off
+	elif not _low() or speed < 1.1: sliding = false; return false
+	var ground := Course.surface(P.x, P.z)
+	vel += down * 20 * dt
+	speed = vel.length()
+	var drag: float = {"sand": 9.0, "deep": 3.2, "rough": 2.6, "path": 4.5, "green": 1.7}.get(ground, 2.0) * (.65 if world.look.frost else 1.0) + speed * speed * .010
+	vel = vel.limit_length(maxf(0, speed - drag * dt)).limit_length(FASTEST)
+	if speed > 1 and vel.dot(face) > 0: vel = vel.slerp(face * vel.length(), 1 - exp(-dt * .9)) # you lean the way you look
+	_swish -= dt
+	if _swish <= 0 and speed > 2:
+		_swish = .11
+		Sfx.play("stepsand", clampf(speed * .008, .02, .14), .75 + speed * .02)
+		fx.burst("sand" if ground == "sand" else "grass", 5, Vector3(P.x, Course.ground(P.x, P.z), P.z) + Vector3(vel.x, 0, vel.y) * .06, atan2(vel.x, -vel.y), speed * .4, 1.3, .006)
+	return true
+
+func _low() -> bool:
+	return Keys.down("crouch") and not paused and not held.scope_up and not hud.chart.visible
+
+## Where crouching makes sense: on foot, and behind the ball with the putter.
+func _may_duck() -> bool:
+	return phase == "roam" or phase == "aim" and Ball.CLUBS[club].putt
+var duck := 0.0 ## how far down you are, 0 to 1
 
 func _footstep(vol: float, pitch: float) -> void:
 	var g := Course.surface(P.x, P.z)
@@ -1328,6 +1375,7 @@ func _footstep(vol: float, pitch: float) -> void:
 
 func _land() -> void:
 	airborne = false
+	sliding = false
 	hopping = false
 	rise = 0
 	dip = 0
@@ -1340,8 +1388,8 @@ func _where() -> void:
 		hud.pin.text = "%s tee" % nth(hole)
 		hud.sub.text = "Par %d, %d yd. " % [here().par, Course.yards(hole)] + (("Click to tee off" if party.open(hole) else "Waiting for %s" % " and ".join(party.behind(hole))) if near_ball() else "This is the %s tee. You play the %s next" % [nth(on), nth(hole)] if on >= 0 else Course.dist_text(Course.hyp(P.x - here().tx, P.z - here().tz)) + " away")
 	else:
-		hud.pin.text = Course.dist_text(Course.hyp(P.x - Course.pin.x, P.z - Course.pin.y)) + " to the pin"
-		hud.sub.text = "Hole %d. " % (hole + 1) + ("At your ball" if near_ball() else "Ball %s away" % Course.dist_text(Vector2(P.x - ball.x, P.z - ball.z).length()))
+		hud.pin.text = "%s hole, par %d" % [nth(hole), here().par]
+		hud.sub.text = ("At your ball" if near_ball() else "Ball %s away" % Course.dist_text(Vector2(P.x - ball.x, P.z - ball.z).length()))
 
 # ---------- the buggy ----------
 func ride() -> void:
@@ -1432,7 +1480,6 @@ func tick(dt: float) -> void:
 	elif phase == "drive": _drive(dt)
 	buggy.pose(dt, phase == "drive")
 	if ball.moving:
-		hud.pin.text = Course.dist_text(ball.to_pin()) + " to the pin"
 		if not ball.rolling and not Ball.CLUBS[club].putt and _path.size() < 900: _path.append(ball.pos())
 	fx.tick(dt)
 	world.water(dt, cam.position)
@@ -1442,6 +1489,8 @@ func tick(dt: float) -> void:
 
 func _view(dt: float) -> void:
 	dirs()
+	duck = move_toward(duck, 1.0 if _may_duck() and _low() and not airborne else 0.0, dt / .22)
+	var bent := smoothstep(0, 1, duck)
 	var played := ball.moving or phase in ["wait", "done"]
 	var o := from if played else Vector2(ball.x, ball.z)
 	var org := Vector3(o.x, Course.ground(o.x, o.y), o.y)
@@ -1452,15 +1501,17 @@ func _view(dt: float) -> void:
 	var putt: bool = c.putt
 	var e := smoothstep(0, 1, step)
 	var out := R * sw.way # from you to the ball: a left-hander stands on its other side
-	var behind := org - F * (3.0 if putt else 2.7) - out * .12
-	behind.y = Course.ground(behind.x, behind.z) + 1.66
+	var low := bent if putt else 0.0 # down behind the ball, to read the putt
+	var behind := org - F * (3.0 if putt else 2.7) - out * .12 * (1 - low)
+	behind.y = Course.ground(behind.x, behind.z) + lerpf(1.66, .42, low)
+	var tip := lerpf(pitch, pitch * .3 - .03, low)
 	var above := org - out * (1.0 if c.h == "wood" else .14 if putt else .82) # your eyes are nearly over the ball when you putt, so your hands hang clear of the head
 	above.y = org.y + (1.5 if putt else 1.58)
 	if over: # the body turns a touch with the club, which sells the weight
 		above -= F * clampf(sw.a, -2.5, 3.5) * .012
 		above.y -= sin(clampf(sw.a, 0, 3.2)) * .018
 	var at := behind.lerp(above, e)
-	var q := Quaternion(Basis.looking_at(Vector3(F.x * cos(pitch), sin(pitch), F.z * cos(pitch))))
+	var q := Quaternion(Basis.looking_at(Vector3(F.x * cos(tip), sin(tip), F.z * cos(tip))))
 	if step > .001:
 		q = q.slerp(Quaternion(Basis.looking_at(org + F * (.03 if putt else .05) + out * .12 - at)), e)
 	var want := 62.0
@@ -1476,7 +1527,7 @@ func _view(dt: float) -> void:
 		if airborne: P.y = feet + 1.66
 		else: P.y += (maxf(Course.ground(P.x, P.z), Course.WATER) + 1.66 - P.y) * (1 - exp(-dt * 12))
 		dip *= exp(-dt * 8)
-		at = P + Vector3(0, absf(sin(bob * PI)) * .05 * clampf(vel.length() / 7, 0, 1) - dip, 0)
+		at = P + Vector3(0, absf(sin(bob * PI)) * .05 * clampf(vel.length() / 7, 0, 1) * (1 - bent) - dip - bent * (.95 if sliding else .72), 0)
 		want += clampf((vel.length() - 7.2) / 12, 0, 1) * 12
 		q = Quaternion(Basis.looking_at(Vector3(sin(yaw) * cos(tilt), sin(tilt), -cos(yaw) * cos(tilt))))
 	elif phase == "drive":
@@ -1485,7 +1536,9 @@ func _view(dt: float) -> void:
 		q = Quaternion(Basis.looking_at(Vector3(sin(yaw) * cos(tilt), sin(tilt), -cos(yaw) * cos(tilt))))
 		q = Quaternion(Vector3.UP, buggy.lean).slerp(Quaternion.IDENTITY, .45) * q
 		want = 66 + clampf(absf(buggy.v) / 15, 0, 1) * 9 + (9 if buggy.boost else 0)
-	if held.looking(): want = 7
+	if held.looking():
+		want = 9.5
+		q *= Quaternion(Vector3.UP, sin(time * 1.3) * .0008 + sin(time * 3.1) * .0003) * Quaternion(Vector3.RIGHT, sin(time * 1.7 + 1) * .0007) # a hand is never quite still
 	if look_from != Vector3.INF:
 		look_off = look_from - at
 		look_from = Vector3.INF
@@ -1509,9 +1562,16 @@ func _view(dt: float) -> void:
 	held.follow(cam, dt, minf(vel.length(), 7.2) * (0.0 if airborne else 1.0) if phase == "roam" else absf(buggy.v) * .3 if phase == "drive" else 0.0)
 	hud.scope.visible = held.looking()
 	hud.play.visible = phase != "menu" and not held.looking()
-	if held.looking(): _measure()
+	hud.scope.beat = maxf(0, hud.scope.beat - dt * 5)
+	_beam -= dt
+	if not held.looking():
+		_beam = 0
+		hud.scope.locked = false
+	elif _beam <= 0: # it reads a few times a second, like a real one
+		_beam = .16
+		_measure()
 	if phase == "drive": me.sit(buggy, not held.card_up and not held.scope_up)
-	elif walking: me.stand(P.x, P.z, yaw, lift())
+	elif walking: me.stand(P.x, P.z, yaw, lift() - bent * .6)
 	elif me.visible: me.pose(club, sw, org, above, F, R, e)
 
 func _show(dt: float) -> void:
@@ -1554,8 +1614,7 @@ func _show(dt: float) -> void:
 		var mid := landing()
 		var on := "Out of bounds" if Course.is_out(mid.x, mid.z) else "Water" if Course.is_wet(mid.x, mid.z) else str({"green": "Green", "path": "Path"}.get(Course.surface(mid.x, mid.z), WHERE.get(Course.surface(mid.x, mid.z), "")))
 		var gone := Course.dist_text(Course.hyp(mid.x - ball.x, mid.z - ball.z))
-		var rest := Course.dist_text(Course.hyp(mid.x - Course.pin.x, mid.z - Course.pin.y))
-		hud.spot.look(dt, mid, Vector3(Course.pin.x, Course.ground(Course.pin.x, Course.pin.y), Course.pin.y), aim, "%s, %s from the pin" % [on, rest], on in ["Out of bounds", "Water", "Bunker"])
+		hud.spot.look(dt, mid, Vector3(Course.pin.x, Course.ground(Course.pin.x, Course.pin.y), Course.pin.y), aim, on, on in ["Out of bounds", "Water", "Bunker"])
 		var ahead := cam.global_transform.affine_inverse() * mid
 		if ahead.z < -.1:
 			hud.goal = cam.unproject_position(mid + Vector3(0, .5, 0))

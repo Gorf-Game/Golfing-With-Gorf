@@ -1,7 +1,8 @@
 class_name Other extends Node3D
 ## Another golfer as you see them: the body, the club, their ball, their buggy and a name tag, all posed from the news they send.
 const COL := [Color("c2903f"), Color("4f7391"), Color("8a5570"), Color("ddd5c3")]
-enum {X, LIFT, Z, YAW, PITCH, BX, BY, BZ, CX, CY, CZ, CYAW, STEER, A, HAND, STEP, AIM, OFF, OX, OZ, SIZE} ## what v holds
+enum {X, LIFT, ## how high their feet are, or below 0 how far they crouch
+	 Z, YAW, PITCH, BX, BY, BZ, CX, CY, CZ, CYAW, STEER, A, HAND, STEP, AIM, OFF, OX, OZ, SIZE} ## what v holds
 const ANGLES := [YAW, CYAW, AIM]
 const LATE := .13 ## seconds behind, so there is always a next position to move towards
 var slot := 0
@@ -225,13 +226,17 @@ func _pose(dt: float) -> void:
 		var off := clampf(v[LIFT], 0, 6) # in the air: legs tucked, not stepping
 		if off > .05: _walk = .9
 		hip = Vector3(px, g0 + off + .938 - .035 * k - run * .03 + absf(sin(_walk)) * .03 * k, pz)
-		lean = (up + f * (.04 * k + .16 * run)).normalized()
+		var low := clampf(-v[LIFT], 0, 1)
+		var sliding := low * clampf((_speed - 3) / 2, 0, 1) # on one hip, feet first
+		hip += up * (-.44 * low - .22 * sliding) - f * (.16 * low + .15 * sliding)
+		lean = (up + f * (.04 * k + .16 * run + .45 * low - .85 * sliding)).normalized()
 		var s := hip + lean * .47
 		var hang: Array[Vector3] = []
 		for i in 2:
 			var e := -1.0 if i == 0 else 1.0
 			var w := _walk + i * PI
 			var p := Vector3(px, 0, pz) + x * e * .095 + f * sin(w) * (.33 + run * .13) * k
+			p = p.lerp(Vector3(px, 0, pz) + x * e * .13 + f * (.62 - .18 * i), sliding)
 			p.y = ground.call(p.x, p.z) + off + .075 + maxf(0, cos(w)) * (.09 + run * .16) * k + minf(off, .22) * (.6 if i == 0 else 1.0)
 			feet.append(p)
 			var sw := -sin(w) * (.24 + run * .1) * k
