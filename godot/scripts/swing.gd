@@ -7,6 +7,8 @@ const PACE := [["gentle", 1300.0], ["normal", 2000.0], ["fast", 3000.0]]
 
 const MOST := 1.2 ## the fastest a swing counts as, however fast the mouse goes
 const PUTT := .0024 ## how far a pixel of mouse turns the putter; it needs a longer, calmer stroke than the other clubs
+const CURL := .19 ## how hard the worst slice or hook with a driver pulls sideways, see Ball.curl
+const CURL_START := 1.5 ## and how many degrees the other way it sets out, before it curls
 const FULL := .0098 ## and any other club
 
 signal impact
@@ -26,7 +28,7 @@ var done := false ## the ball has been struck
 var reach := 0.0 ## how far out from the ball line the mouse asks the head to be, in metres
 var off := 0.0 ## where the heavy head really is
 var ov := 0.0
-var pk := 0.0 ## fastest hand speed of the downswing
+var pk := 0.0 ## fastest hand speed of the downswing. What it is worth depends on the head, see speed()
 var drag := 1.0 ## how much of its speed the club keeps through the ground
 var rate := 0.0 ## that speed as a share of full power
 var spin := Vector2.ZERO ## what you chose, within the limits: x bends the shot (-1 left, 1 right), y runs from -1 for the most backspin to 1 for the most run
@@ -61,9 +63,12 @@ func ref_speed() -> float:
 	var k: float = PACE[pace][1]
 	return .7 * pred(top) * k / 2000 if club.putt else k * .0098 * (.4 + .6 * sqrt(clampf(top / max_back(), 0, 1)))
 
-## How fast the downswing is, as a share of full power.
+## How fast the club goes, as a share of full power. The hands say how hard you swing, for a heavy head lags behind them, but the head has to be moving that fast too:
+## if you stop short of the ball and then nudge it, only the nudge counts. A head that comes down as fast as it can go has followed the hands all the way.
 func speed() -> float:
-	return minf(pk / ref_speed(), MOST) if ref_speed() > .01 else 0.0
+	if ref_speed() < .01: return 0.0
+	var fast := smoothstep(.75, .92, -w / maxf(pred(top), .01))
+	return minf(minf(pk / ref_speed(), -w / ref_speed() * (1.08 + 1.5 * fast)), MOST)
 
 ## Seconds until the club reaches the ball if it keeps speeding up as it can, or INF if it is not on its way down.
 func due() -> float:
@@ -158,7 +163,7 @@ func strike(ball: Ball, aim: float, uphill: float, across: float, lie: String, m
 	var q := signf(off) * clampf((absf(off) - .008) / .055, 0, 1)
 	var u := q * q
 	var putt: bool = club.putt
-	var eff := pred(top) / pred(max_back()) * clampf(pow(rate, .8), .22, 1.3 if putt else 1.08)
+	var eff := pred(top) / pred(max_back()) * clampf(pow(rate, .8), .04, 1.3 if putt else 1.08)
 	var late := 0.0 if putt else clampf((rate - 1.1) * 15, 0, 1.5) # past 110% the hands begin to outrun the club and the face stays a little open
 	# grass and sand: some power goes, how much is never certain, and long grass grabs the club and turns the face shut
 	var bad: float = {"rough": 1.0, "deep": 2.0, "sand": 1.3}.get(lie, 0.0) if not putt else 0.0
@@ -171,15 +176,15 @@ func strike(ball: Ball, aim: float, uphill: float, across: float, lie: String, m
 	var lost := 1 - bad * .11 * (1 - luck)
 	if lie == "sand": lost *= clampf(.35 + .75 * eff, 0, 1) # a timid swing leaves it in the bunker
 	const D := PI / 180
-	var dir := aim + (late * .8 * way + wild + (off * 60 if putt else q * 1.5) * way) * D
+	var dir := aim + (late * .8 * way + wild + (off * 60 if putt else -q * CURL_START) * way) * D
 	var hard_tilt := late * 2.6 * way
 	var path_tilt := 0.0 if putt else way * q * (48 if club.h == "wood" else 40)
 	var slope_tilt := 0.0 if putt else -across * .9
 	var pushed := 0.0 if putt else off_slope(club, across) # and on a side slope the face looks down it, so the ball starts out that way too
 	var chosen := Vector4(1, 0, 0, 1) if putt else effect(spin)
 	var lean := clampf(hard_tilt + (path_tilt + slope_tilt) + grab + chosen.y, -55, 55)
-	var tilt := lean * D
-	var sp: float = club.v * (eff if putt else pow(eff, .82)) * (1.0 if putt else pow(Ball.share(club, lie) * lost, .6)) * (1 - (.12 if putt else .16) * u)
+	var tilt := clampf(hard_tilt + path_tilt * .45 + slope_tilt + grab + chosen.y, -55, 55) * D
+	var sp: float = club.v * (eff if putt else pow(eff, .82)) * (1.0 if putt else pow(Ball.share(club, lie) * lost, .6)) * (1 - (.12 if putt else .09) * u)
 	var to := allow(club, sp, spin) # side spin bends the shot, but not away from where you aim
 	dir += to.x + pushed * D
 	sp *= chosen.w * to.y
@@ -193,6 +198,7 @@ func strike(ball: Ball, aim: float, uphill: float, across: float, lie: String, m
 	var s: float = club.s * PI / 30 * (.65 if lie == "rough" else .4 if lie == "deep" else .8 if lie == "sand" else 1.0) * sqrt(eff) * chosen.x
 	ball.wx = cos(dir) * cos(tilt) * s
 	ball.wy = -sin(tilt) * s
+	ball.curl = 0.0 if putt else way * q * pow(absf(q), .4) * CURL * lerpf(1, .5, clampf((float(club.l) - 12.5) / 18.5, 0, 1))
 	ball.wz = sin(dir) * cos(tilt) * s
 	ball.rolling = putt
 	ball.landed = false

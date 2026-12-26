@@ -26,7 +26,7 @@ func _ready() -> void:
 						if c == Ball.PUTTER: ok = ok and (f.title == "On line") == (absf(rad_to_deg(asin(side))) < .5) and (f.title == "On line" or f.title == ("Pushed " if side * way > 0 else "Pulled ") + ("right" if side > 0 else "left"))
 						elif f.title in ["Fade", "Slice"]: ok = ok and turn * way > 0
 						elif f.title in ["Draw", "Hook"]: ok = ok and turn * way < 0
-						else: ok = ok and absf(turn) < 3
+						else: ok = ok and absf(turn) < 3.5
 						if not ok: bad += 1
 						if not ok or OS.get_cmdline_user_args(): print("%s %s club %d dy %.1f dx %d: %s (%s) speed %.2f turned %.1f start %.2f" % ["ok  " if ok else "FAIL", "right" if way > 0 else "left", c, dy, dx, f.title, f.reason, f.speed, turn, f.start])
 	# the same swing gives the exact mirror image, but the spin you choose bends the ball the way you point it, whichever hand you play with

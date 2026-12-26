@@ -41,6 +41,7 @@ var vz := 0.0
 var wx := 0.0
 var wy := 0.0
 var wz := 0.0
+var curl := 0.0 ## how much a slice (right, above nought) or a hook bends it, until it lands
 var wind := Vector2.ZERO
 var rolling := false
 var landed := false ## it came down from the air, so it still chatters over the turf as it rolls
@@ -154,6 +155,12 @@ func fly(dt: float) -> void:
 	vx += (drag * ux + lift * (wy * uz - wz * uy)) * dt
 	vy += (-9.81 + drag * uy + lift * (wz * ux - wx * uz)) * dt
 	vz += (drag * uz + lift * (wx * uy - wy * ux)) * dt
+	if curl: # across the way it goes, so it bends more and more without falling out of the air
+		var pull := curl * sp * dt
+		var flat := maxf(sqrt(vx * vx + vz * vz), 1e-6)
+		var ox := vx
+		vx -= vz / flat * pull
+		vz += ox / flat * pull
 	x += vx * dt
 	y += vy * dt
 	z += vz * dt
@@ -336,6 +343,7 @@ func _bounce(g: float, name: String) -> void:
 		rolling = true
 		gripped = false
 	landed = true
+	curl = 0
 	bounced.emit(name, down, pos(), atan2(vx, -vz))
 
 ## Returns true when the ball has finished. It skids first, until its spin matches its speed, and then rolls.
