@@ -135,6 +135,9 @@ func _ready() -> void:
 	hud.pressed.connect(_menu)
 	hud.club_picked.connect(set_club)
 	hud.shot_picked.connect(set_shot)
+	hud.options.chosen.connect(_choose)
+	hud.hosting = func() -> bool: return party.net != null and party.host
+	hud.grouped = func() -> bool: return party.net != null
 	hud.dropped.connect(take_drop)
 	hud.sensed.connect(func(to: float) -> void: sens = to)
 	hud.join_game.connect(func(code: String, host: bool) -> void:
@@ -338,12 +341,8 @@ func _save() -> void:
 	c.save("user://settings.cfg")
 
 func _options() -> void:
-	hud.set_option("pace", "Full power swipe: " + Swing.PACE[sw.pace][0])
 	hud.show_sens(sens)
-	hud.set_option("jumps", "Teleport to your ball: " + ("on" if jumps else "off"))
-	hud.set_option("chase", "Camera: " + ("follows the ball" if chasing else "stays with you"))
-	hud.set_option("quality", "Graphics: " + ["low", "medium", "high"][quality])
-	hud.set_option("fps", "Frame rate counter: " + ("on" if counting else "off") + Keys.fill(" ({fps})"))
+	hud.show_options({pace = sw.pace, jumps = int(jumps), chase = int(chasing), quality = quality, fps = int(counting), full = int(_is_full()), sound = int(not Sfx.muted)})
 	if hud.meter.visible != counting: hud.meter.watch(counting)
 	hud.show_sound()
 	for i in world.grass.size():
@@ -388,7 +387,9 @@ func _menu(what: String) -> void:
 			jumps = not jumps
 			party.let_jump(jumps)
 		"full": _fullscreen()
-		"sound": hud.open_mixer(true)
+		"options": hud.open_options()
+		"sound": hud.open_options("Sound")
+		"how": hud.open_options("How to play")
 		"check": _check_update()
 		"look": hud.wardrobe.open(outfit)
 		"keys": hud.controls.open()
@@ -414,6 +415,21 @@ func _menu(what: String) -> void:
 	if what in ["pace", "quality", "chase", "jumps", "fps", "mute", "levels"]:
 		_options()
 		_save()
+
+## Something picked on the Options screen: see Options.PICKS.
+func _choose(what: String, i: int) -> void:
+	match what:
+		"pace": sw.pace = i
+		"quality": quality = i
+		"chase": chasing = i == 1
+		"fps": counting = i == 1
+		"sound": Sfx.muted = i == 0
+		"full": if int(_is_full()) != i: _fullscreen()
+		"jumps":
+			jumps = i == 1
+			party.let_jump(jumps)
+	_options()
+	_save()
 
 ## Puts on what was chosen on the character screen.
 func dress(l: Look) -> void:
@@ -461,6 +477,10 @@ func _check_update() -> void:
 func _fullscreen() -> void:
 	var w := get_window()
 	w.mode = Window.MODE_MAXIMIZED if w.mode == Window.MODE_FULLSCREEN else Window.MODE_FULLSCREEN
+	hud.options.mark("full", int(_is_full()))
+
+func _is_full() -> bool:
+	return get_window().mode in [Window.MODE_FULLSCREEN, Window.MODE_EXCLUSIVE_FULLSCREEN]
 
 func _capture(on: bool) -> void:
 	Input.mouse_mode = Input.MOUSE_MODE_CAPTURED if on else Input.MOUSE_MODE_VISIBLE
@@ -495,8 +515,8 @@ func _unhandled_input(e: InputEvent) -> void:
 		hud.controls.close()
 		get_viewport().set_input_as_handled()
 		return
-	if e.is_action_pressed("ui_cancel") and hud.mixer.visible:
-		hud.open_mixer(false)
+	if e.is_action_pressed("ui_cancel") and hud.options.visible:
+		hud.options.close()
 		get_viewport().set_input_as_handled()
 		return
 	if phase == "menu": return

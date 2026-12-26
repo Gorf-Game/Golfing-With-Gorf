@@ -22,10 +22,8 @@ var clubs: Array[Button] = []
 var play: Control
 var start: Control
 var menu: Control
-var mixer: Control ## the sound settings
 var sliders := {} ## kind of sound: its slider
 var _percent := {}
-var _mute: Button
 var _try := "" ## the slider that moved last
 var _trying: Timer
 var map: CourseMap ## the small one, in the corner
@@ -83,38 +81,62 @@ func _label(size: int, weight := 500, color := INK) -> Label:
 	l.label_settings = s
 	return l
 
-func _button(text: String, dark := false) -> Button:
+const PLAIN := 0 ## on a dark card
+const DARK := 1 ## straight over the course
+const MAIN := 2 ## the one you most likely want
+const GOLD := Color("e8c069")
+
+func _button(text: String, kind := PLAIN) -> Button:
 	var b := Button.new()
 	b.text = text
 	b.add_theme_font_override("font", font(600))
 	b.add_theme_font_size_override("font_size", 18)
-	for s: String in ["normal", "hover", "pressed", "focus"]:
+	for s: String in ["normal", "hover", "pressed", "focus", "disabled"]:
 		var x := StyleBoxFlat.new()
-		var on := s in ["hover", "pressed"]
-		x.bg_color = (Color("39463a") if on else INK) if dark else (PALE if on else Color(INK, 0))
-		if s == "focus": x.draw_center = false; x.border_color = PALE; x.set_border_width_all(2)
-		x.content_margin_left = 18; x.content_margin_right = 18; x.content_margin_top = 11; x.content_margin_bottom = 11
+		x.set_corner_radius_all(9)
+		x.content_margin_left = 20; x.content_margin_right = 20; x.content_margin_top = 11; x.content_margin_bottom = 11
+		x.bg_color = [Color(PALE, .10), Color(INK, .88), PALE][kind]
+		if s in ["hover", "pressed"]: x.bg_color = [Color(PALE, .24), Color("414f42"), GOLD][kind]
+		if s == "pressed": x.bg_color = x.bg_color.darkened(.12)
+		if s == "disabled": x.bg_color.a *= .5
+		if s == "focus": x.draw_center = false; x.border_color = GOLD; x.set_border_width_all(2)
 		b.add_theme_stylebox_override(s, x)
-	b.add_theme_color_override("font_color", PALE)
-	b.add_theme_color_override("font_focus_color", PALE)
-	for s: String in ["font_hover_color", "font_pressed_color", "font_hover_pressed_color"]: b.add_theme_color_override(s, PALE if dark else INK)
+	for s: String in ["font_color", "font_focus_color", "font_hover_color", "font_pressed_color", "font_hover_pressed_color"]: b.add_theme_color_override(s, INK if kind == MAIN else PALE)
+	b.add_theme_color_override("font_disabled_color", Color(PALE, .5))
 	return b
+
+## A dark card with a column in it.
+func card(to: Container, wide: float) -> VBoxContainer:
+	var box := PanelContainer.new()
+	var st := StyleBoxFlat.new(); st.bg_color = Color(INK, .95); st.set_corner_radius_all(16); st.set_content_margin_all(28)
+	box.add_theme_stylebox_override("panel", st)
+	var v := VBoxContainer.new(); v.custom_minimum_size.x = wide
+	box.add_child(v); to.add_child(box)
+	return v
+
+## Buttons side by side of which one is chosen. They are put in list, for lit().
+func choice(names: Array, list: Array, then: Callable) -> HBoxContainer:
+	var r := HBoxContainer.new(); r.add_theme_constant_override("separation", 6)
+	for i in names.size():
+		var b := _button(names[i])
+		for s: String in ["normal", "hover", "pressed", "focus"]: b.get_theme_stylebox(s).content_margin_top = 7; b.get_theme_stylebox(s).content_margin_bottom = 7
+		b.custom_minimum_size.x = 92
+		b.pressed.connect(func() -> void: then.call(i))
+		r.add_child(b); list.append(b)
+	return r
+
+func lit(list: Array, i: int) -> void:
+	for k in list.size(): glow(list[k], k == i)
+
+func glow(b: Button, on: bool) -> void:
+	(b.get_theme_stylebox("normal") as StyleBoxFlat).bg_color = PALE if on else Color(PALE, .10)
+	(b.get_theme_stylebox("hover") as StyleBoxFlat).bg_color = PALE if on else Color(PALE, .24)
+	for s: String in ["font_color", "font_focus_color", "font_hover_color"]: b.add_theme_color_override(s, INK if on else PALE)
 
 func _full(c: Control, to: Node) -> Control:
 	c.set_anchors_preset(Control.PRESET_FULL_RECT)
 	to.add_child(c)
 	return c
-
-func _panel(alpha: float) -> Array: # dimmed screen with a centred column
-	var back := ColorRect.new()
-	back.color = Color(INK, alpha)
-	_full(back, self)
-	back.visible = false
-	var mid := _full(CenterContainer.new(), back)
-	var v := VBoxContainer.new()
-	v.custom_minimum_size.x = 380
-	mid.add_child(v)
-	return [back, v]
 
 func _ready() -> void:
 	play = _full(Control.new(), self)
@@ -186,12 +208,19 @@ func _ready() -> void:
 	fade = _full(ColorRect.new(), self)
 	fade.color = Color("dcd8cc"); fade.modulate.a = 0; fade.mouse_filter = Control.MOUSE_FILTER_IGNORE
 	_drop_box()
-	_start(); _menu(); _chart(); _mixer()
+	_how = _label(17, 500, PALE); _how.autowrap_mode = TextServer.AUTOWRAP_WORD_SMART; _how.custom_minimum_size.x = 780; _how.label_settings.line_spacing = 8
+	_cheat = _label(15, 500, PALE)
+	_start(); _menu(); _chart()
+	options = Options.new(self); _full(options, self)
+	options.closed.connect(func() -> void:
+		(menu.get_child(0) as Control).visible = true
+		if menu.visible: _menu_b.options.grab_focus()
+		elif start.visible: _start_b.options.grab_focus())
 	wardrobe = Wardrobe.new(self); _full(wardrobe, self)
 	controls = Controls.new(self); _full(controls, self)
 	controls.closed.connect(func() -> void:
-		if menu.visible: _menu_b.keys.grab_focus()
-		elif start.visible: _start_b.keys.grab_focus())
+		if options.visible: options.keys.grab_focus()
+		elif start.visible: _start_b.options.grab_focus())
 	show_keys()
 	meter = Meter.new(); add_child(meter)
 	_let_through(play)
@@ -202,11 +231,14 @@ func _let_through(c: Node) -> void:
 	if c is Control and not c is Button: c.mouse_filter = Control.MOUSE_FILTER_IGNORE
 	for k in c.get_children(): _let_through(k)
 
-const HOW := "Aim with the mouse and scroll to change club. Hold the left button or {jump} to step up to the ball, sweep right to take the club back, then left to swing (the other way round if you choose left-handed under Your golfer). How far back you go and how fast you swipe through set the power. Stay level to hit it straight: drift down and it draws, drift up and it fades. The panel in the bottom right shows your speed, path and shot shape. Walk with {walk}, jump with {jump}, or press {ride} by the buggy to drive. Hold {spin} and move the mouse to add spin, and press {shot} for a flop, splash, punch or bump and run. Hold right click for the rangefinder, {card} for your scorecard, and {map} for the map. Play the holes in order: the arrow leads you to the next tee."
+const HOW := "Aim with the mouse and scroll to change club. Hold the left button or {jump} to step up to the ball, sweep right to take the club back, then left to swing (the other way round if you choose left-handed under Your golfer).\nHow far back you go and how fast you swipe through set the power.\nStay level to hit it straight: drift down and it draws, drift up and it fades.\nThe panel in the bottom right shows your speed, path and shot shape.\nWalk with {walk}, jump with {jump}, or press {ride} by the buggy to drive.\nHold {spin} and move the mouse to add spin, and press {shot} for a flop, splash, punch or bump and run.\nHold right click for the rangefinder, {card} for your scorecard, and {map} for the map.\nPlay the holes in order: the arrow leads you to the next tee."
 const CHEAT := "\nHold click: step up and swing      Scroll, {prev}, {next}: change club\n1, 3 to 9: that club (5 again: 5 wood)      0: wedges      {putter}: putter\n{walk}, {run}: walk, run      {jump}: jump      {go}: go to your ball or the next tee\nKeep {jump} down, hold {left} or {right} and turn the same way: every hop gets faster\n{ride}: get in or out of the buggy      {call}: call it over      {jump} in a turn: drift\nHold {spin} or the wheel and move the mouse: spin      Tap {spin}: normal spin      {shot}: shot type\nRight click or {range}: rangefinder      {card}: scorecard      {map}: map\n{restart}: restart hole      {mute}: sound on or off      {fps}: frame rate"
 var _how: Label
 var _cheat: Label
 var controls: Controls
+var options: Options
+var hosting := func() -> bool: return false ## whether you host a group
+var grouped := func() -> bool: return false ## whether you are in one
 
 func _start() -> void:
 	start = _full(MarginContainer.new(), self)
@@ -215,19 +247,13 @@ func _start() -> void:
 	v.add_child(_label(60, 600)); (v.get_child(0) as Label).text = "Golfing With Gorf"
 	v.add_child(_label(18)); (v.get_child(1) as Label).text = "Eighteen holes, par 72."
 	var s := Control.new(); s.size_flags_vertical = Control.SIZE_EXPAND_FILL; v.add_child(s)
-	var box := PanelContainer.new()
-	var st := StyleBoxFlat.new(); st.bg_color = Color(INK, .78); st.set_content_margin_all(18); box.add_theme_stylebox_override("panel", st)
-	var how := _label(17, 500, PALE); how.autowrap_mode = TextServer.AUTOWRAP_WORD_SMART; how.custom_minimum_size.x = 600
-	_how = how
-	box.add_child(how); v.add_child(box)
-	var g := Control.new(); g.custom_minimum_size.y = 10; v.add_child(g)
 	var land := HBoxContainer.new(); land.add_theme_constant_override("separation", 12); v.add_child(land)
 	for i in Courses.ALL.size():
-		var b := _button("%s\n%s" % [Courses.ALL[i].name, Courses.ALL[i].time], true)
+		var b := _button("%s\n%s" % [Courses.ALL[i].name, Courses.ALL[i].time], DARK)
 		b.toggle_mode = true; b.alignment = HORIZONTAL_ALIGNMENT_LEFT; b.custom_minimum_size.x = 150
-		var lit: StyleBoxFlat = b.get_theme_stylebox("pressed"); lit.bg_color = PALE
+		var on: StyleBoxFlat = b.get_theme_stylebox("pressed"); on.bg_color = PALE
 		for c: String in ["font_pressed_color", "font_hover_pressed_color"]: b.add_theme_color_override(c, INK)
-		b.add_theme_stylebox_override("hover_pressed", lit)
+		b.add_theme_stylebox_override("hover_pressed", on)
 		b.pressed.connect(func() -> void:
 			b.set_pressed_no_signal(true)
 			course.emit(i))
@@ -235,19 +261,16 @@ func _start() -> void:
 	_course_row = land
 	var air := Control.new(); air.custom_minimum_size.y = 6; v.add_child(air)
 	var row := HBoxContainer.new(); row.add_theme_constant_override("separation", 12); v.add_child(row)
-	for q: Array in [["go", "Tee off"], ["fresh", "New round"]]:
-		var b := _button(q[1], true); b.pressed.connect(func() -> void: pressed.emit(q[0])); row.add_child(b); _start_b[q[0]] = b
+	for q: Array in [["go", "Tee off", MAIN], ["fresh", "New round", DARK], ["look", "Your golfer", DARK], ["options", "Options", DARK], ["how", "How to play", DARK], ["quit", "Quit", DARK]]:
+		var b := _button(q[1], q[2]); b.pressed.connect(func() -> void: pressed.emit(q[0])); row.add_child(b); _start_b[q[0]] = b
+	_start_b.go.custom_minimum_size.x = 170
 
 	news = _label(17, 600, PALE); news.vertical_alignment = VERTICAL_ALIGNMENT_CENTER
 	_corner = HBoxContainer.new(); _corner.add_theme_constant_override("separation", 14); _corner.size_flags_horizontal = Control.SIZE_SHRINK_END; _corner.size_flags_vertical = Control.SIZE_SHRINK_END; start.add_child(_corner)
 	_corner.add_child(news)
-	_check = _button("Check for updates", true); _check.pressed.connect(func() -> void: pressed.emit("check")); _corner.add_child(_check)
-	fetch = _button("Restart to update", true); fetch.pressed.connect(Update.restart); _corner.add_child(fetch); fetch.visible = false
+	_check = _button("Check for updates", DARK); _check.pressed.connect(func() -> void: pressed.emit("check")); _corner.add_child(_check)
+	fetch = _button("Restart to update", DARK); fetch.pressed.connect(Update.restart); _corner.add_child(fetch); fetch.visible = false
 	Update.changed.connect(_news); _news()
-
-	var sound := _button("Sound", true); sound.pressed.connect(func() -> void: pressed.emit("sound")); row.add_child(sound); _start_b.sound = sound
-	var ctl := _button("Controls", true); ctl.pressed.connect(func() -> void: pressed.emit("keys")); row.add_child(ctl); _start_b.keys = ctl
-	var you := _button("Your golfer", true); you.pressed.connect(func() -> void: pressed.emit("look")); row.add_child(you); row.move_child(you, 2); _start_b.look = you
 
 	_solo_row = row
 	_play_together(v)
@@ -262,7 +285,7 @@ func _entry(hint: String, width: float, most: int) -> LineEdit:
 	for q: String in ["normal", "focus"]:
 		var x := StyleBoxFlat.new()
 		x.bg_color = PALE
-		x.set_content_margin_all(10)
+		x.set_corner_radius_all(9); x.set_content_margin_all(10); x.content_margin_left = 14
 		if q == "focus": x.border_color = Color("c2903f"); x.set_border_width_all(2)
 		e.add_theme_stylebox_override(q, x)
 	e.add_theme_color_override("font_color", INK)
@@ -273,13 +296,15 @@ func _entry(hint: String, width: float, most: int) -> LineEdit:
 ## Host or join a game, and the list of players once you are in one.
 func _play_together(v: VBoxContainer) -> void:
 	var gap := Control.new(); gap.custom_minimum_size.y = 6; v.add_child(gap)
-	var f := HBoxContainer.new(); f.add_theme_constant_override("separation", 12); v.add_child(f)
-	_friends = f
+	_friends = PanelContainer.new(); _friends.size_flags_horizontal = Control.SIZE_SHRINK_BEGIN; v.add_child(_friends)
+	var back := StyleBoxFlat.new(); back.bg_color = Color(INK, .78); back.set_corner_radius_all(14); back.set_content_margin_all(14); back.content_margin_left = 18; _friends.add_theme_stylebox_override("panel", back)
+	var f := HBoxContainer.new(); f.add_theme_constant_override("separation", 10); _friends.add_child(f)
+	var with := _label(18, 600, PALE); with.text = "Play with friends"; f.add_child(with)
 	nick = _entry("Your name", 170, 14); f.add_child(nick)
-	var h := _button("Host a game", true); f.add_child(h)
+	var h := _button("Host a game"); f.add_child(h)
 	h.pressed.connect(func() -> void: join_game.emit("", true))
 	_code = _entry("Code", 90, 200); f.add_child(_code)
-	var j := _button("Join with code", true); f.add_child(j)
+	var j := _button("Join with code"); f.add_child(j)
 	_code.text_changed.connect(func(t: String) -> void:
 		var c := Party.tidy_code(t)
 		if c != t:
@@ -292,7 +317,7 @@ func _play_together(v: VBoxContainer) -> void:
 	_code.text_submitted.connect(go)
 	_why = _label(17, 600, PALE); v.add_child(_why); _why.visible = false
 	var box := PanelContainer.new()
-	var st := StyleBoxFlat.new(); st.bg_color = Color(INK, .78); st.set_content_margin_all(18); box.add_theme_stylebox_override("panel", st)
+	var st := StyleBoxFlat.new(); st.bg_color = Color(INK, .84); st.set_corner_radius_all(14); st.set_content_margin_all(22); box.add_theme_stylebox_override("panel", st)
 	box.size_flags_horizontal = Control.SIZE_SHRINK_BEGIN
 	box.custom_minimum_size.x = 600
 	v.add_child(box)
@@ -307,10 +332,11 @@ func _play_together(v: VBoxContainer) -> void:
 		get_tree().create_timer(1.5).timeout.connect(func() -> void: _copy.text = "Copy code"))
 	_lobby_who = VBoxContainer.new(); l.add_child(_lobby_who)
 	_lobby_text = _label(17, 500, PALE); l.add_child(_lobby_text)
-	_lobby_jump = _button(""); _lobby_jump.size_flags_horizontal = Control.SIZE_SHRINK_BEGIN; l.add_child(_lobby_jump)
-	_lobby_jump.pressed.connect(func() -> void: pressed.emit("jumps"))
+	_lobby_jump = HBoxContainer.new(); _lobby_jump.add_theme_constant_override("separation", 16); l.add_child(_lobby_jump)
+	var jump := _label(18, 600, PALE); jump.text = "Teleport to your ball"; _lobby_jump.add_child(jump)
+	_lobby_jump.add_child(choice(["Off", "On"], _jump_b, func(i: int) -> void: options.chosen.emit("jumps", i)))
 	var row := HBoxContainer.new(); row.add_theme_constant_override("separation", 12); l.add_child(row)
-	_lobby_go = _button("Start the round"); row.add_child(_lobby_go)
+	_lobby_go = _button("Start the round", MAIN); row.add_child(_lobby_go)
 	_lobby_go.pressed.connect(func() -> void: pressed.emit("start_game"))
 	var x := _button("Leave"); row.add_child(x)
 	x.pressed.connect(func() -> void: pressed.emit("leave_game"))
@@ -359,7 +385,6 @@ func lobby(p: Party) -> void:
 	_friends.visible = not inside
 	_solo_row.visible = not inside
 	_corner.visible = not inside
-	(start.get_child(0).get_child(3) as Control).visible = not inside
 	_course_row.visible = not inside or p.host
 	if not inside: return
 	why("")
@@ -376,7 +401,8 @@ func lobby(p: Party) -> void:
 	_copy.visible = ready
 	_lobby_text.text = "New players cannot reach you right now. Trying again, so keep this open." if ready and not p.net.reachable() else where + ("This can take a few seconds." if not ready else ("Give this code to your friends. They type it in and press Join with code." if p.g.pl.size() < 2 else "Start when everyone is here. People can still join later.") if p.host else "Joining the round" if p.g.st == "play" else "Waiting for the host to start")
 
-var _lobby_jump: Button
+var _lobby_jump: HBoxContainer
+var _jump_b := []
 var _check: Button
 var _corner: HBoxContainer ## bottom right on the title screen
 var checking := false
@@ -400,27 +426,22 @@ func offer(hole: int, strokes := 0) -> void:
 	_start_b.fresh.visible = hole > 0 or strokes > 0
 
 func _menu() -> void:
-	var p := _panel(.72)
-	menu = p[0]
-	var v: VBoxContainer = p[1]
-	v.add_theme_constant_override("separation", 2)
-	v.add_child(_label(36, 600, PALE)); _paused = v.get_child(0)
-	for q: Array in [["resume", "Resume"], ["restart", "Restart hole"], ["fresh", "Start a new round"], ["pace", ""], ["sens"], ["jumps", ""], ["chase", ""], ["quality", ""], ["fps", ""], ["full", "Full screen (F11)"], ["look", "Your golfer"], ["keys", "Controls"], ["sound", "Sound settings"], ["update", "Restart to update"], ["title", "Quit to main menu"], ["quit", "Quit to desktop"]]:
-		if q[0] == "sens": sens_row(v, 236); continue
-		var b := _button(q[1]); b.alignment = HORIZONTAL_ALIGNMENT_LEFT
-		for s: String in ["normal", "hover", "pressed", "focus"]: b.get_theme_stylebox(s).content_margin_top = 8; b.get_theme_stylebox(s).content_margin_bottom = 8
+	var back := ColorRect.new(); back.color = Color(INK, .5)
+	menu = _full(back, self); menu.visible = false
+	var v := card(_full(CenterContainer.new(), menu), 380)
+	v.add_theme_constant_override("separation", 10)
+	_paused = _label(34, 600, PALE); v.add_child(_paused)
+	for q: Array in [["resume", "Resume", MAIN], ["restart", "Restart hole", PLAIN], ["fresh", "Start a new round", PLAIN], ["look", "Your golfer", PLAIN], ["options", "Options", PLAIN], ["update", "Restart to update", PLAIN], ["title", "Quit to main menu", PLAIN], ["quit", "Quit to desktop", PLAIN]]:
+		if q[0] == "title": var gap := Control.new(); gap.custom_minimum_size.y = 6; v.add_child(gap)
+		var b := _button(q[1], q[2])
 		b.pressed.connect(func() -> void: pressed.emit(q[0]))
 		v.add_child(b); _menu_b[q[0]] = b
 	_news()
-	var keys := _label(15, 500, PALE)
-	_cheat = keys
-	v.add_child(keys)
 
 var _sens := [] ## every slider for the mouse, with its percentage
-## The mouse sensitivity as a slider, for the Esc menu and the Controls screen.
+## The mouse sensitivity as a slider, for Options and the list of keys.
 func sens_row(to: Container, wide: int) -> void:
-	var m := MarginContainer.new(); m.add_theme_constant_override("margin_left", 18 if to == _paused.get_parent() else 0); to.add_child(m)
-	var r := HBoxContainer.new(); r.add_theme_constant_override("separation", 16); m.add_child(r)
+	var r := HBoxContainer.new(); r.add_theme_constant_override("separation", 16); to.add_child(r)
 	var l := _label(18, 600, PALE); l.text = "Mouse sensitivity"; l.custom_minimum_size.x = 170; r.add_child(l)
 	var s := _slider(400, 1); s.min_value = 1; s.exp_edit = true # as many steps at the slow end as at the fast one
 	s.custom_minimum_size.x = wide; r.add_child(s)
@@ -440,26 +461,21 @@ func show_sens(to: float) -> void:
 		q[0].set_value_no_signal(roundf(to * 100))
 		q[1].text = "%d%%" % roundi(to * 100)
 
-func set_option(name: String, text: String) -> void:
-	_menu_b[name].text = text
-	if name == "jumps": _lobby_jump.text = text
+## What is set now: see Options.PICKS.
+func show_options(all: Dictionary) -> void:
+	for k: String in all: options.mark(k, all[k])
+	lit(_jump_b, all.jumps)
 
 func open_menu(on: bool, p: Party) -> void:
 	menu.visible = on
 	_menu_b.restart.visible = not p.on
 	_menu_b.fresh.visible = not p.on or p.host
-	_menu_b.jumps.visible = p.on and p.host
-	_menu_b.title.text = "Leave the group and quit to main menu" if p.on else "Quit to main menu"
+	_menu_b.title.text = "Leave the group" if p.on else "Quit to main menu"
 	_paused.text = "Game %s" % p.code if p.on else "Paused"
 	if on: _menu_b.resume.grab_focus()
 
-func _mixer() -> void:
-	var p := _panel(.97)
-	mixer = p[0]
-	var v: VBoxContainer = p[1]
-	v.custom_minimum_size.x = 560
-	v.add_theme_constant_override("separation", 14)
-	var head := _label(36, 600, PALE); head.text = "Sound"; v.add_child(head)
+## The sound sliders, for Options.
+func sound_rows(v: Container) -> void:
 	_trying = Timer.new(); _trying.one_shot = true; _trying.wait_time = .2; add_child(_trying)
 	_trying.timeout.connect(func() -> void:
 		pressed.emit("levels")
@@ -475,12 +491,10 @@ func _mixer() -> void:
 		s.value_changed.connect(func(to: float) -> void:
 			Sfx.set_level(q[0], to / 100)
 			Sfx.muted = false
+			options.mark("sound", 1)
 			show_sound()
 			_try = q[0]
 			_trying.start())
-	var b := HBoxContainer.new(); b.add_theme_constant_override("separation", 12); v.add_child(b)
-	_mute = _button(""); _mute.pressed.connect(func() -> void: pressed.emit("mute")); b.add_child(_mute)
-	var done := _button("Done"); done.pressed.connect(func() -> void: open_mixer(false)); b.add_child(done)
 
 func _slider(most: float, by: float) -> HSlider:
 	var s := HSlider.new()
@@ -499,7 +513,7 @@ func show_sound() -> void:
 	for k: String in sliders:
 		sliders[k].set_value_no_signal(roundf(Sfx.level[k] * 100))
 		_percent[k].text = "%d%%" % roundi(Sfx.level[k] * 100)
-	_mute.text = "Turn sound on" if Sfx.muted else "Turn sound off"
+	options.mark("sound", int(not Sfx.muted))
 
 func back_from_wardrobe() -> void:
 	if menu.visible: _menu_b.look.grab_focus()
@@ -512,12 +526,11 @@ func _drop_box() -> void:
 	_drop = _full(CenterContainer.new(), self)
 	_drop.visible = false
 	var box := PanelContainer.new(); _drop.add_child(box)
-	var st := StyleBoxFlat.new(); st.bg_color = Color(INK, .9); st.set_content_margin_all(22); box.add_theme_stylebox_override("panel", st)
+	var st := StyleBoxFlat.new(); st.bg_color = Color(INK, .95); st.set_corner_radius_all(16); st.set_content_margin_all(28); box.add_theme_stylebox_override("panel", st)
 	var v := VBoxContainer.new(); v.add_theme_constant_override("separation", 10); box.add_child(v)
 	v.add_child(_label(32, 600, PALE))
 	for i in 2:
 		var b := _button(""); b.alignment = HORIZONTAL_ALIGNMENT_LEFT; b.custom_minimum_size.x = 560
-		(b.get_theme_stylebox("normal") as StyleBoxFlat).bg_color = Color(PALE, .12)
 		b.pressed.connect(func() -> void: dropped.emit(i))
 		v.add_child(b); _drop_b.append(b)
 	var l := _label(15, 500, PALE); l.text = "Click one, or press 1 or 2."; v.add_child(l)
@@ -536,12 +549,11 @@ func hide_drop(yes: bool) -> void:
 func show_keys() -> void:
 	_how.text = Keys.fill(HOW)
 	_cheat.text = Keys.fill(CHEAT)
-	_menu_b.full.text = Keys.fill("Full screen ({full})")
 
-func open_mixer(on: bool) -> void:
-	mixer.visible = on
-	if on: sliders.Master.grab_focus()
-	elif menu.visible: _menu_b.sound.grab_focus()
+## The Options screen, at one of its groups. The Esc menu steps aside for it.
+func open_options(tab := "") -> void:
+	(menu.get_child(0) as Control).visible = false
+	options.open(tab, hosting.call(), grouped.call())
 
 ## The whole course, on a sheet over the screen.
 func _chart() -> void:
@@ -629,5 +641,5 @@ func _process(dt: float) -> void:
 	feedback.position = play.size - Feedback.SIZE - Vector2(22, 22 if play.size.x > 1300 else 100)
 	spin.position = Vector2(22, play.size.y - SpinPick.SIZE.y - (22 if play.size.x > 1300 else 100))
 	spot.position = Vector2(play.size.x - Spot.SIZE.x - 22, 62 + 190 + 10)
-	meter.position.x = 22 if menu.visible or mixer.visible or wardrobe.visible else (play.size.x - meter.size.x) / 2
+	meter.position.x = 22 if menu.visible or options.visible or wardrobe.visible else (play.size.x - meter.size.x) / 2
 	_dot.queue_redraw()

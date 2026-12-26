@@ -9,7 +9,7 @@ const WARN := Color("ffb27a")
 const HINT := "Click a key, then press the one you want instead."
 
 func _init(hud: Hud) -> void:
-	color = Color(Hud.INK, .97)
+	color = Hud.INK
 	visible = false
 	var mid := hud._full(CenterContainer.new(), self)
 	var v := VBoxContainer.new(); v.add_theme_constant_override("separation", 10); mid.add_child(v)
@@ -25,7 +25,6 @@ func _init(hud: Hud) -> void:
 		var b := hud._button(""); b.custom_minimum_size.x = 150; r.add_child(b)
 		for s: String in ["normal", "hover", "pressed", "focus"]:
 			var x: StyleBoxFlat = b.get_theme_stylebox(s); x.content_margin_top = 7; x.content_margin_bottom = 7
-			if s == "normal": x.bg_color = Color(Hud.PALE, .12)
 		b.pressed.connect(_ask.bind(k))
 		keys[k] = b
 	hud.sens_row(v, 420)
@@ -39,7 +38,7 @@ func _init(hud: Hud) -> void:
 		Keys.reset()
 		_show("All keys are back to how they started.")
 		changed.emit())
-	var done := hud._button("Done"); end.add_child(done)
+	var done := hud._button("Done", Hud.MAIN); end.add_child(done)
 	done.pressed.connect(close)
 
 func open() -> void:

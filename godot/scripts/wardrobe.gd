@@ -73,10 +73,10 @@ func _ready() -> void:
 	var low := HBoxContainer.new()
 	low.add_theme_constant_override("separation", 12)
 	v.add_child(low)
-	var ok := _hud._button("Done", true)
+	var ok := _hud._button("Done", Hud.MAIN)
 	ok.pressed.connect(close)
 	low.add_child(ok)
-	var any := _hud._button("Surprise me", true)
+	var any := _hud._button("Surprise me")
 	any.pressed.connect(func() -> void:
 		look.shuffle()
 		_changed())

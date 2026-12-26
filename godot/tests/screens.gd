@@ -28,7 +28,7 @@ func _ready() -> void:
 	t(5); await snap("blast")
 	at(-32, -150); await snap("deep")
 	at(45, -322); await snap("putt")
-	g.pause(true); await snap("menu"); g.hud.open_mixer(true); await snap("sound"); g.hud.open_mixer(false); g.pause(false)
+	g.pause(true); await snap("menu"); g._menu("sound"); await snap("sound"); g.hud.options.close(); g.pause(false)
 	g.scores.assign([4, 3, 5, 6, 2, 4, 5]); at(515, 140, 7); g.hole = 7; g.new_hole(); g.strokes = 0; g.P = Vector3(330, 14, 366); g.roam(false); g.P = Vector3(322, 14, 385); g.yaw = -1.2; g.tilt = -.05; g.buggy.park(326, 382, -1.2); t(30); await snap("next")
 	g.P = Vector3(g.buggy.x - 1.3, 14, g.buggy.z); g.ride(); t(20); await snap("drive")
 	g.toggle_card(); t(40); await snap("card"); g.toggle_card(); t(30)

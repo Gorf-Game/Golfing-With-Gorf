@@ -43,8 +43,18 @@ func _ready() -> void:
 	await get_tree().create_timer(.4).timeout
 	var c := ConfigFile.new(); c.load("user://settings.cfg"); check("levels are saved", is_equal_approx(c.get_value("sound", "Shots"), Sfx.level.Shots) and Sfx.level.Shots < .5)
 	Sfx.set_level("Shots", 1); g._load(); g._options(); check("and come back", s.value < 50)
-	await key(KEY_ESCAPE); check("Esc leaves the sound screen, not the menu", not g.hud.mixer.visible and g.paused); await key(KEY_ESCAPE, false); await key(KEY_ESCAPE); check("then the menu", not g.paused); await key(KEY_ESCAPE, false)
+	await key(KEY_ESCAPE); check("Esc leaves the sound screen, not the menu", not g.hud.options.visible and g.paused); await key(KEY_ESCAPE, false); await key(KEY_ESCAPE); check("then the menu", not g.paused); await key(KEY_ESCAPE, false)
 	Sfx.set_level("Shots", 1); g._save()
+	# the Options screen, all through real clicks
+	var press := func(o: Button) -> void: await get_tree().process_frame; await get_tree().process_frame; var c0 := (o.global_position + o.size / 2) * k; await click(c0, true); await click(c0, false)
+	var op: Options = g.hud.options
+	await key(KEY_ESCAPE); await key(KEY_ESCAPE, false); await press.call(g.hud._menu_b.options); check("the Options button opens it", op.visible)
+	await press.call(op._tabs.Graphics); check("its Graphics group", op._pages.Graphics.is_visible_in_tree() and not op._pages.Game.visible)
+	var was: int = g.quality; await press.call(op.picks.quality[2]); check("High is chosen", g.quality == 2 and op.now.quality == 2); await press.call(op.picks.quality[was]); check("and back", g.quality == was)
+	await press.call(op.picks.fps[1]); check("the counter goes on", g.counting and g.hud.meter.visible); await press.call(op.picks.fps[0]); check("and off", not g.counting)
+	await press.call(op._tabs.Game); await press.call(op.picks.chase[0]); check("the camera stays", not g.chasing); await press.call(op.picks.chase[1]); check("the camera follows", g.chasing); check("no teleport choice when alone", not op._rows.jumps.visible)
+	await press.call(op._tabs.Controls); await press.call(op.keys); check("the list of keys opens over it", g.hud.controls.visible); await key(KEY_ESCAPE); await key(KEY_ESCAPE, false); check("Esc goes back to Options", op.visible and not g.hud.controls.visible)
+	await key(KEY_ESCAPE); await key(KEY_ESCAPE, false); check("Esc goes back to the menu", not op.visible and g.paused and (g.hud.menu.get_child(0) as Control).visible); await press.call(g.hud._menu_b.resume); check("Resume", not g.paused)
 	await key(KEY_M); check("M mutes", Sfx.muted); await key(KEY_M, false); await key(KEY_M); check("M unmutes", not Sfx.muted); await key(KEY_M, false)
 	await key(KEY_W); for i in 20: g.tick(.016)
 	check("W walks", g.phase == "roam" and Vector2(g.vel).length() > 1); await key(KEY_W, false)
