@@ -1392,8 +1392,24 @@ func _where() -> void:
 		hud.sub.text = ("At your ball" if near_ball() else "Ball %s away" % Course.dist_text(Vector2(P.x - ball.x, P.z - ball.z).length()))
 
 # ---------- the buggy ----------
+var aboard := "" ## whose buggy you are a passenger in
+
+## The buggy you sit in, your own or a friend's.
+func cart() -> Buggy:
+	return party.players[aboard].buggy if aboard and party.players.has(aboard) else buggy
+
 func ride() -> void:
 	if phase == "roam":
+		var lift_with := party.lift_near(P, minf(4.5, buggy.gap(P.x, P.z))) if party.on else ""
+		if lift_with:
+			held.card_up = false
+			_land()
+			aboard = lift_with
+			phase = "drive"
+			_cart_yaw = cart().yaw
+			_cart_at = Vector2(cart().x, cart().z)
+			hud.say("", Keys.fill("Riding with %s. Press {ride} to get out" % party.named(aboard)), 2.4)
+			return
 		if buggy.gap(P.x, P.z) > 4:
 			hud.say("", Keys.fill("Press {call} to call the buggy over"), 1.6)
 			return
@@ -1401,9 +1417,52 @@ func ride() -> void:
 		_land()
 		phase = "drive"
 		buggy.halt()
+	elif aboard:
+		if _cart_v > 4: hud.say("", "Wait until the buggy slows down", 1.6)
+		else: _get_off()
 	elif phase == "drive":
 		if absf(buggy.v) > 1.5 or buggy.air: buggy.stopping = true # brakes first
 		else: _step_out()
+
+var _cart_yaw := 0.0
+var _cart_at := Vector2.ZERO
+var _cart_v := 0.0
+
+## Sits beside whoever drives. The view turns with the buggy, and you look round as you like.
+func _passenger(dt: float) -> void:
+	if not party.seat_kept(aboard): # they left, or two of you sat down at once
+		_get_off()
+		return
+	var c := cart()
+	var at := Vector2(c.x, c.z)
+	if at.distance_to(_cart_at) > 12: # it was called away, or taken to the next tee
+		_get_off(_cart_at)
+		return
+	_cart_v = lerpf(_cart_v, at.distance_to(_cart_at) / maxf(dt, .001), 1 - exp(-dt * 6))
+	yaw += Buggy.turned(c.yaw - _cart_yaw)
+	_cart_yaw = c.yaw
+	_cart_at = at
+	P.x = at.x
+	P.z = at.y
+
+var _lift := "" ## who you could ride with from where you stand
+
+func _get_off(at := Vector2.INF) -> void:
+	var c := cart()
+	if at == Vector2.INF: at = Vector2(c.x, c.z) if party.players.has(aboard) else _cart_at
+	var side := Vector2(cos(_cart_yaw), sin(_cart_yaw)) * 1.35
+	for s: float in [1, -1]: # on your own side, unless there is water or a wall
+		var to := at + side * s
+		P = Vector3(to.x, eye.y, to.y)
+		if not Course.is_wet(to.x, to.y) and Course.d_house(to.x, to.y) > .4 and (not Course.decks or Course.railed(at, to, .3).is_equal_approx(to)): break
+	if Course.decks:
+		var on := Course.railed(at, Vector2(P.x, P.z), .3)
+		P.x = on.x; P.z = on.y
+	aboard = ""
+	_cart_v = 0
+	vel = Vector2.ZERO
+	_land()
+	phase = "roam"
 
 func _step_out() -> void:
 	if phase != "drive": return
@@ -1477,8 +1536,11 @@ func tick(dt: float) -> void:
 		_aimed = false
 		if phase in ["aim", "swing"]: aids()
 	if phase == "roam": _stroll(dt)
+	elif phase == "drive" and aboard: _passenger(dt)
 	elif phase == "drive": _drive(dt)
-	buggy.pose(dt, phase == "drive")
+	if phase != "drive": aboard = ""
+	_lift = party.lift_near(P, minf(4.5, buggy.gap(P.x, P.z))) if phase == "roam" and party.on else ""
+	buggy.pose(dt, phase == "drive" and not aboard)
 	if ball.moving:
 		if not ball.rolling and not Ball.CLUBS[club].putt and _path.size() < 900: _path.append(ball.pos())
 	fx.tick(dt)
@@ -1531,11 +1593,12 @@ func _view(dt: float) -> void:
 		want += clampf((vel.length() - 7.2) / 12, 0, 1) * 12
 		q = Quaternion(Basis.looking_at(Vector3(sin(yaw) * cos(tilt), sin(tilt), -cos(yaw) * cos(tilt))))
 	elif phase == "drive":
-		at = buggy.transform * Vector3(-.27, 1.5, .36)
+		var car := cart()
+		at = car.transform * Vector3(.27 if aboard else -.27, 1.5, .36)
 		P.y = at.y
 		q = Quaternion(Basis.looking_at(Vector3(sin(yaw) * cos(tilt), sin(tilt), -cos(yaw) * cos(tilt))))
-		q = Quaternion(Vector3.UP, buggy.lean).slerp(Quaternion.IDENTITY, .45) * q
-		want = 66 + clampf(absf(buggy.v) / 15, 0, 1) * 9 + (9 if buggy.boost else 0)
+		q = Quaternion(Vector3.UP, car.lean).slerp(Quaternion.IDENTITY, .45) * q
+		want = 66 + clampf((_cart_v if aboard else absf(buggy.v)) / 15, 0, 1) * 9 + (9 if buggy.boost and not aboard else 0)
 	if held.looking():
 		want = 9.5
 		q *= Quaternion(Vector3.UP, sin(time * 1.3) * .0008 + sin(time * 3.1) * .0003) * Quaternion(Vector3.RIGHT, sin(time * 1.7 + 1) * .0007) # a hand is never quite still
@@ -1559,7 +1622,7 @@ func _view(dt: float) -> void:
 		shake *= exp(-dt * 9)
 	cam.fov = fov
 	me.visible = walking or over and step > .03 and not (chase.on and chase.at.distance_to(at) > 1.5)
-	held.follow(cam, dt, minf(vel.length(), 7.2) * (0.0 if airborne else 1.0) if phase == "roam" else absf(buggy.v) * .3 if phase == "drive" else 0.0)
+	held.follow(cam, dt, minf(vel.length(), 7.2) * (0.0 if airborne else 1.0) if phase == "roam" else (_cart_v if aboard else absf(buggy.v)) * .3 if phase == "drive" else 0.0)
 	hud.scope.visible = held.looking()
 	hud.play.visible = phase != "menu" and not held.looking()
 	hud.scope.beat = maxf(0, hud.scope.beat - dt * 5)
@@ -1570,7 +1633,7 @@ func _view(dt: float) -> void:
 	elif _beam <= 0: # it reads a few times a second, like a real one
 		_beam = .16
 		_measure()
-	if phase == "drive": me.sit(buggy, not held.card_up and not held.scope_up)
+	if phase == "drive": me.sit(cart(), not aboard and not held.card_up and not held.scope_up)
 	elif walking: me.stand(P.x, P.z, yaw, lift() - bent * .6)
 	elif me.visible: me.pose(club, sw, org, above, F, R, e)
 
@@ -1622,7 +1685,7 @@ func _show(dt: float) -> void:
 	for m: CourseMap in [hud.map, hud.big_map]:
 		m.me = Vector2(eye.x, eye.z)
 		m.facing = yaw if walking else aim
-		m.buggy = Vector2(buggy.x, buggy.z) if phase != "drive" else Vector2.INF
+		m.buggy = Vector2(buggy.x, buggy.z) if phase != "drive" or aboard else Vector2.INF
 		m.ball = Vector2(ball.x, ball.z) if not in_hand else Vector2.INF
 		m.target = Vector2(here().tx, here().tz) if in_hand and walking else Course.pin
 	hud.map.visible = walking or phase in ["aim", "wait"] and club != Ball.PUTTER
@@ -1631,7 +1694,8 @@ func _show(dt: float) -> void:
 	contour += ((1.0 if read else 0.0) - contour) * (1 - exp(-dt * (5 if read else 8)))
 	world.follow(cam, at, contour)
 	if phase in ["swing", "back"] or phase == "wait" and sw.done: hud.feedback.follow(sw)
-	Sfx.motor(absf(buggy.v) if phase == "drive" and not paused else 0.0, buggy.boost > 0, buggy.air, buggy.drift != 0)
+	if aboard: Sfx.motor(_cart_v if not paused else 0.0, false, false, false)
+	else: Sfx.motor(absf(buggy.v) if phase == "drive" and not paused else 0.0, buggy.boost > 0, buggy.air, buggy.drift != 0)
 	Sfx.woods(clampf(Course.trees_near(eye.x, eye.z).size() / 6.0, 0, 1))
 	Sfx.swing(sw if phase == "swing" else null)
 	if phase != "aim":
@@ -1653,13 +1717,14 @@ func _show(dt: float) -> void:
 	var top := sw.top if sw.w < -1 else sw.a
 	hud.set_fill(sw.rate / Swing.MOST if flying else top / sw.max_back() if swinging else 0.0)
 	if flying: hud.gauge.text = "Swing speed %d%%" % roundi(sw.rate * 100)
+	elif aboard: hud.gauge.text = Keys.fill("{ride} to get out") if _cart_v < 1.5 else "%d mph" % roundi(_cart_v * 2.237)
 	elif phase == "drive":
 		var b := buggy
 		hud.track.modulate.a = 1.0 if b.drift else 0.0
 		hud.set_fill(b.charge / Buggy.BOOST[1])
 		hud.gauge.text = ("Let go for a big boost" if b.charge > Buggy.BOOST[1] else "Let go to boost" if b.charge > Buggy.BOOST[0] else "Drifting") if b.drift else Keys.fill("{walk} to drive, {ride} to get out") if absf(b.v) < .5 else "%d mph" % roundi(absf(b.v) * 2.237)
 	elif walking and (airborne or vel.length() > 7.6): hud.gauge.text = "%d mph" % roundi(vel.length() * 2.237)
-	elif walking: hud.gauge.text = (("Click to tee off" if party.open(hole) else "Waiting for the others") if in_hand else "Click to line up") if near_ball() else "E to drive" if buggy.gap(P.x, P.z) < 4 else (Keys.fill("{go} to go to %s, {call} for the buggy") % ("the tee" if in_hand else "your ball") if party.may_jump() else Keys.fill("Go to %s, {call} for the buggy") % ("the tee" if in_hand else "your ball"))
+	elif walking: hud.gauge.text = (("Click to tee off" if party.open(hole) else "Waiting for the others") if in_hand else "Click to line up") if near_ball() else Keys.fill("{ride} to ride with ") + party.named(_lift) if _lift else Keys.fill("{ride} to drive") if buggy.gap(P.x, P.z) < 4 else (Keys.fill("{go} to go to %s, {call} for the buggy") % ("the tee" if in_hand else "your ball") if party.may_jump() else Keys.fill("Go to %s, {call} for the buggy") % ("the tee" if in_hand else "your ball"))
 	elif swinging: hud.gauge.text = "About " + Course.dist_text(metres(top)) if top > .03 else "Take the club back"
 	elif phase == "aim": hud.gauge.text = ("Full stroke rolls about %s here" % Course.dist_text(bat().d) if bat().has("shot") else "Lines run downhill, red is steep") if putt else "Full swing lands about %s away" % Course.dist_text(Course.hyp(landing().x - ball.x, landing().z - ball.z))
 	if held.card_up and party.on and fmod(time, 1) < dt: # the others play on while you read it

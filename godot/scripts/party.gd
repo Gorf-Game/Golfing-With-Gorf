@@ -243,6 +243,29 @@ func finished_hole() -> void:
 func all_in() -> bool:
 	return players.values().all(func(o: Other) -> bool: return not o.news or o.news.r != _round or o.news.d)
 
+## Whose buggy you could get into from here, within this far: the nearest with nobody in the other seat. Empty if there is none.
+func lift_near(p: Vector3, reach: float) -> String:
+	var best := ""
+	for id: String in players:
+		var o: Other = players[id]
+		if not o.visible or not o.v or not o.news or o.news.r != _round or o.news.q or _riding(id) or o.pace > 4: continue
+		var d := o.buggy.gap(p.x, p.z)
+		if d < reach: reach = d; best = id
+	return best
+
+## Who sits beside this player, other than you.
+func _riding(driver: String) -> String:
+	for id: String in players:
+		var o: Other = players[id]
+		if o.visible and o.news and o.news.r == _round and o.news.h == 3 and o.news.q == driver: return id
+	return ""
+
+## Whether the seat beside this player is still yours. If two sat down at once, one of them has to get out again.
+func seat_kept(driver: String) -> bool:
+	if not on or not players.has(driver) or not players[driver].visible: return false
+	var too := _riding(driver)
+	return not too or net.me < too
+
 func struck(x: float, z: float, aim: float, club: int, eff: float) -> void:
 	hits += 1
 	hit = [hits, x, z, aim, club, eff]
@@ -262,7 +285,7 @@ func _tell() -> void:
 	var o: Vector2 = m.from if b.moving or m.phase in ["wait", "done"] else Vector2(b.x, b.z)
 	var at: Vector3 = m.P if walking else m.eye
 	var v := [at.x, -m.duck if m.duck > 0 else m.lift(), at.z, m.yaw if walking else m.aim, m.tilt if walking else m.pitch, b.x, -50.0 if m.drop > 0 else b.y, b.z, m.buggy.x, m.buggy.y, m.buggy.z, m.buggy.yaw, m.buggy.steer, m.sw.a, m.sw.hand, m.step, m.aim, m.sw.off, o.x, o.y]
-	net.tell({"p": {"r": _round, "h": how, "c": m.club, "s": m.strokes, "d": 1 if m.phase == "done" else 0, "hl": m.hole, "t": 1 if m.in_hand and how >= 2 else 0, "k": hit.map(_short), "o": m.scores, "v": v.map(_short)}})
+	net.tell({"p": {"r": _round, "h": how, "c": m.club, "s": m.strokes, "q": m.aboard, "d": 1 if m.phase == "done" else 0, "hl": m.hole, "t": 1 if m.in_hand and how >= 2 else 0, "k": hit.map(_short), "o": m.scores, "v": v.map(_short)}})
 
 static func _short(x: float) -> float:
 	return snappedf(x, .001)
@@ -302,6 +325,9 @@ func _process(dt: float) -> void:
 			o.raw = raw
 			_note(o, p)
 			o.hear(p)
+		o.cart = (main.buggy if p.q == net.me else players[p.q].buggy if players.has(p.q) else null) if p.q else null
+		if p.h == 3 and p.q == net.me and not o.rode: main.hud.say("", "%s got in" % o.title, 1.8)
+		o.rode = p.h == 3 and p.q == net.me
 		o.tick(dt, main.cam, not main.held.looking() and not main.held.card_up)
 		if not o.v: continue
 		var under: bool = o.ball.visible and o.ball.position.y < Course.WATER and Course.is_wet(o.ball.position.x, o.ball.position.z)

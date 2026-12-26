@@ -13,6 +13,9 @@ var hits := -1
 var sunk := false ## their ball is in the water
 var v: Array = []
 var buggy := Buggy.new()
+var cart: Buggy ## the one they are a passenger in, if they are
+var rode := false ## beside you
+var pace := 0.0 ## how fast their buggy goes
 var ball: MeshInstance3D
 var _buf: Array = [] ## [time, v]
 var _t := 0.0
@@ -93,7 +96,7 @@ static func check(p: Variant) -> Dictionary:
 		for x: Variant in p.o.slice(0, 18): o.append(int(num.call(x, 0, 99)))
 	var hit: Array = []
 	if p.get("k") is Array and p.k.size() == 6: hit = p.k.map(func(x: Variant) -> float: return num.call(x, -1e6, 1e6))
-	return {r = int(num.call(p.get("r"), 0, 1e6)), h = int(num.call(p.get("h"), 0, 3)), c = clampi(int(num.call(p.get("c"), 0, 99)), 0, Ball.PUTTER), s = int(num.call(p.get("s"), 0, 99)),
+	return {q = p.get("q") if Net.ok_id(p.get("q")) else "", r = int(num.call(p.get("r"), 0, 1e6)), h = int(num.call(p.get("h"), 0, 3)), c = clampi(int(num.call(p.get("c"), 0, 99)), 0, Ball.PUTTER), s = int(num.call(p.get("s"), 0, 99)),
 		d = p.get("d") == 1.0, hl = int(num.call(p.get("hl"), 0, 17)), hand = p.get("t") == 1.0, k = hit, o = o, v = p.v.slice(0, SIZE).map(func(x: Variant) -> float: return num.call(x, -2000, 2000))}
 
 func hear(p: Dictionary) -> void:
@@ -133,6 +136,7 @@ func tick(dt: float, cam: Camera3D, plain_view: bool) -> void:
 func _drive(dt: float) -> void:
 	var b := buggy
 	var d: float = (v[CX] - b.x) * sin(v[CYAW]) - (v[CZ] - b.z) * cos(v[CYAW])
+	pace = lerpf(pace, minf(absf(d) / maxf(dt, .001), 20), 1 - exp(-dt * 6))
 	if absf(d) < 4: b.roll += d / .235
 	else: b.snap = true
 	b.x = v[CX]; b.z = v[CZ]; b.yaw = v[CYAW]; b.steer = v[STEER]
@@ -173,15 +177,20 @@ func _pose(dt: float) -> void:
 	var m := Transform3D.IDENTITY
 	var tip := Vector3.ZERO
 	if how == 3: # sitting in the buggy
-		m = buggy.transform
-		hip = m * Vector3(-.27, .88, .42)
-		lean = (m * Vector3(-.27, 1.38, .50) - hip).normalized()
+		var beside: bool = news.q != "" # with somebody else at the wheel
+		m = (cart if beside and cart else buggy).transform
+		var e := .27 if beside else -.27
+		hip = m * Vector3(e, .88, .42)
+		lean = (m * Vector3(e, 1.38, .50) - hip).normalized()
 		x = m.basis.x.normalized()
 		f = lean.cross(x)
-		feet = [m * Vector3(-.38, .47, -.36), m * Vector3(-.16, .47, -.36)]
+		feet = [m * Vector3(e - .11, .47, -.36), m * Vector3(e + .11, .47, -.36)]
 		var w := m * _within(buggy.wheel)
 		var turn := Basis(-w.basis.x, -w.basis.y, w.basis.z).orthonormalized()
 		hands = [Transform3D(turn, w * Vector3(-.165, .02, .01)), Transform3D(turn, w * Vector3(.165, .02, .01))]
+		if beside: # hands on the knees
+			var over := (-m.basis.z * .9 + m.basis.y * .1).normalized()
+			hands = [Figure.grip(over, m.basis.y, m * Vector3(e - .13, 1.00, .02)), Figure.grip(over, m.basis.y, m * Vector3(e + .13, 1.00, .02))]
 	elif how == 1: # over the ball, with the same club arc the player sees
 		var am: float = v[AIM]
 		var a: float = v[A]
