@@ -238,7 +238,7 @@ func _let_through(c: Node) -> void:
 	if c is Control and not c is Button: c.mouse_filter = Control.MOUSE_FILTER_IGNORE
 	for k in c.get_children(): _let_through(k)
 
-const HOW := "Aim with the mouse and scroll to change club. Hold the left button or {jump} to step up to the ball, sweep right to take the club back, then left to swing (the other way round if you choose left-handed under Your golfer).\nHow far back you go and how fast you swipe through set the power.\nStay level to hit it straight: drift down and it draws, drift up and it fades.\nThe panel in the bottom right shows your speed, path and shot shape.\nWalk with {walk}, jump with {jump}, or press {ride} by the buggy to drive.\nHold {spin} and move the mouse to add spin, and press {shot} for a flop, splash, punch or bump and run.\nHold right click for the rangefinder, {card} for your scorecard, and {map} for the map.\nPlay the holes in order: the arrow leads you to the next tee."
+const HOW := "Aim with the mouse and scroll to change club. Hold the left button or {jump} to step up to the ball, sweep right to take the club back, then left to swing (the other way round if you choose left-handed under Your golfer).\nHow far back you go and how fast you swipe through set the power.\nStay level to hit it straight: drift down and it draws, drift up and it fades.\nThe panel in the bottom right shows your speed, path and shot shape.\nWalk with {walk}, jump with {jump}, or press {ride} by the buggy to drive.\nHold {spin} and move the mouse to add spin, and hold {shot} for a flop, splash, punch or bump and run.\nHold right click for the rangefinder, {card} for your scorecard, and {map} for the map.\nPlay the holes in order: the arrow leads you to the next tee."
 const CHEAT := "\nHold click: step up and swing      Scroll, {prev}, {next}: change club\n1, 3 to 9: that club (5 again: 5 wood)      0: wedges      {putter}: putter\n{walk}, {run}: walk, run      {jump}: jump      {go}: go to your ball or the next tee\nKeep {jump} down, hold {left} or {right} and turn the same way: every hop gets faster\n{ride}: get in or out of the buggy      {call}: call it over      {jump} in a turn: drift\nHold {spin} or the wheel and move the mouse: spin      Tap {spin}: normal spin      Hold {shot} and move the mouse: shot type\nRight click or {range}: rangefinder      {card}: scorecard      {map}: map\n{restart}: restart hole      {mute}: sound on or off      {fps}: frame rate"
 var _how: Label
 var _cheat: Label
@@ -567,12 +567,13 @@ func _picker() -> void:
 	var v := card(_full(CenterContainer.new(), picker), 0)
 	v.add_theme_constant_override("separation", 18)
 	var head := _label(34, 600, PALE); head.text = "Choose a course"; v.add_child(head)
-	var row := HBoxContainer.new(); row.add_theme_constant_override("separation", 20); v.add_child(row)
+	var all := _label(17, 500, PALE); all.text = "All of them are 18 holes, par 72."; all.modulate.a = .8; v.add_child(all)
+	var row := HBoxContainer.new(); row.add_theme_constant_override("separation", 16); v.add_child(row)
 	for i in Courses.ALL.size():
-		var c := VBoxContainer.new(); c.custom_minimum_size.x = 300; c.add_theme_constant_override("separation", 8); row.add_child(c)
-		var pic := TextureRect.new(); pic.texture = load("res://assets/textures/course_%d.png" % i); pic.expand_mode = TextureRect.EXPAND_IGNORE_SIZE; pic.custom_minimum_size = Vector2(300, 150); c.add_child(pic)
+		var c := VBoxContainer.new(); c.custom_minimum_size.x = 212; c.add_theme_constant_override("separation", 8); row.add_child(c)
+		var pic := TextureRect.new(); pic.texture = load("res://assets/textures/course_%d.png" % i); pic.expand_mode = TextureRect.EXPAND_IGNORE_SIZE; pic.custom_minimum_size = Vector2(212, 106); c.add_child(pic)
 		var name := _label(24, 600, PALE); name.text = Courses.ALL[i].name; c.add_child(name)
-		var when := _label(16, 500, PALE); when.text = "%s, 18 holes, par 72" % Courses.ALL[i].time; when.modulate.a = .8; c.add_child(when)
+		var when := _label(16, 500, PALE); when.text = Courses.ALL[i].time; when.modulate.a = .8; c.add_child(when)
 		var fresh := _button("New round", MAIN); fresh.pressed.connect(func() -> void: play_course.emit(i, true)); c.add_child(fresh)
 		var on := _button(""); on.pressed.connect(func() -> void: play_course.emit(i, false)); c.add_child(on)
 		picks.append({fresh = fresh, on = on})

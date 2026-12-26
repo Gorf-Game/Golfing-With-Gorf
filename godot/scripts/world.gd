@@ -74,7 +74,7 @@ func _ready() -> void:
 	var f := Image.create_from_data(Course.NX + 1, Course.NZ + 1, false, Image.FORMAT_RGBAF, Course.field.to_byte_array())
 	f.convert(Image.FORMAT_RGBAH) # every graphics card can blend between these
 	_field = ImageTexture.create_from_image(f)
-	if look.autumn > 0: _woods = _under_trees()
+	if look.autumn > 0 or look.get("straw", 0): _woods = _under_trees()
 	_light()
 	_ground()
 	_ridges()
@@ -83,10 +83,15 @@ func _ready() -> void:
 	_grass()
 	_flags()
 	_house()
+	_bridges()
 	_leaves()
 	for m: ShaderMaterial in [ground_mat, _lake] + _cups + grass.map(func(g: Dictionary) -> ShaderMaterial: return g.mat):
 		m.set_shader_parameter("autumn", look.autumn)
 		m.set_shader_parameter("frost", look.frost)
+		m.set_shader_parameter("straw", look.get("straw", 0.0))
+		m.set_shader_parameter("lush", look.get("lush", 0.0))
+		m.set_shader_parameter("first", float(Course.about.get("rough", 13)))
+		if look.has("sand"): m.set_shader_parameter("sand_c", look.sand)
 		if _woods: m.set_shader_parameter("woods", _woods)
 
 ## Where leaves would fall: 1 under a tree, fading out a few metres beyond it. One dot is 3 m.
@@ -98,7 +103,7 @@ func _under_trees() -> ImageTexture:
 	a.resize(w * h)
 	for t: Dictionary in Course.trees:
 		var r: float = Course.SPECIES[t.k].cr * t.s
-		var much: float = .2 if t.k < 2 else 1.0 # evergreens drop little
+		var much: float = (1.0 if t.k == 0 else .35) if look.get("straw", 0) else .2 if t.k < 2 or t.k > 3 else 1.0 # evergreens drop little
 		var x: float = (t.x - Course.X0) / D - .5
 		var z: float = (t.z - Course.Z0) / D - .5
 		var far := (r + 5) / D
@@ -433,9 +438,10 @@ func _plants() -> void:
 			var mat := shader_mat("bark", {tex = tex("bark_" + kind)})
 			if part == "leaf":
 				if bare: mat = shader_mat("twigs", {tex = tex("twigs"), frost = look.frost})
-				else: mat = shader_mat("leaves", {tex = tex("leaf_" + kind), sun_dir = sun_dir, turned = 1.0 if changes and look.autumn > 0 else 0.0, frost = look.frost})
+				else: mat = shader_mat("leaves", {tex = tex("leaf_" + kind), sun_dir = sun_dir, turned = 1.0 if changes and look.autumn > 0 else 0.0, bloom = 1.0 if kind in look.get("blooms", []) else 0.0, frost = look.frost})
 			var mesh: ArrayMesh = load("res://assets/meshes/%s_%s.res" % ["bare_" + name if bare and kind != "gorse" else name, part])
-			mesh = _sparse(mesh, 2.4 if kind == "spruce" else 1.0) if part == "leaf" else _plain_far(mesh)
+			if part == "wood": mesh = _plain_far(mesh)
+			elif kind != "palm": mesh = _sparse(mesh, 2.4 if kind == "spruce" else 1.0)
 			for sq: Vector2i in squares:
 				var mm := MultiMesh.new()
 				mm.transform_format = MultiMesh.TRANSFORM_3D
@@ -572,7 +578,7 @@ func _flags() -> void:
 	var board := BoxMesh.new()
 	board.size = Vector3(.86, .56, .05)
 	var white := plain(Color("f1ede2"))
-	var red := shader_mat("flag")
+	var red := shader_mat("flag", {cloth = look.flag} if look.has("flag") else {})
 	var knob := plain(Color("eee9dc"))
 	var wood := plain(Color("5a4432"))
 	var green := plain(Color("26382c"), .7)
@@ -627,7 +633,7 @@ func _house() -> void:
 	root.position = Vector3(h[0], floor_y + .1, h[1])
 	root.rotation.y = h[4]
 	add_child(root)
-	var wall := plain(Color("d9cfb8"))
+	var wall := plain(look.get("wall", Color("d9cfb8")))
 	var stone := plain(Color("8d8577"))
 	var dark := plain(Color("1c2427"), .12, .3)
 	var trim := plain(Color("f1ece0"))
@@ -657,11 +663,74 @@ func _house() -> void:
 	st.generate_normals()
 	var roof := MeshInstance3D.new()
 	roof.mesh = st.commit()
-	var tiles := plain(Color("5d3b31"))
+	var tiles := plain(look.get("roof", Color("5d3b31")))
 	tiles.cull_mode = BaseMaterial3D.CULL_DISABLED
 	roof.material_override = tiles
 	root.add_child(roof)
 	_box(Vector3(1, 2.4, .9), Vector3(4, 6.1, 1.2), stone, root)
+
+## What holds up the islands and the ways over the water.
+func _bridges() -> void:
+	var stone := plain(Color("9a9384"))
+	var timber := plain(Color("6b543c"))
+	var dark := plain(Color("14130f"))
+	for q: Dictionary in Course.links:
+		var a := Vector3(q.a.x, q.ya, q.a.y)
+		var b := Vector3(q.b.x, q.yb, q.b.y)
+		var root := Node3D.new()
+		add_child(root)
+		root.look_at_from_position((a + b) / 2, b, Vector3.UP)
+		var long := a.distance_to(b)
+		# the deck lies a little above the ground under it, and its walls hide where that falls away
+		if q.stone: _box(Vector3(q.half * 2 + 2.2, .3, long), Vector3(0, -.10, 0), plain(Color("b3a88f")), root)
+		else:
+			for i in int(long / .3): _box(Vector3(q.half * 2 + 2.2, .08, .27), Vector3(0, .05, (i + .5) * .3 - long / 2), timber if i % 3 else plain(Color("7b6349")), root)
+		for side: float in [-1, 1]:
+			var high := .55 if q.stone else .12
+			_box(Vector3(.42 if q.stone else .16, 7 + high, long), Vector3(side * (q.half + (1.2 if q.stone else 1.1)), high - (7 + high) / 2, 0), stone if q.stone else timber, root)
+			if q.stone: _box(Vector3(.56, .12, long + .2), Vector3(side * (q.half + 1.2), high + .05, 0), plain(Color("b1aa9a")), root)
+		if q.stone: # the arch, where the water is
+			var at: Vector2 = q.a
+			for i in 41:
+				var p: Vector2 = q.a.lerp(q.b, i / 40.0)
+				if Course.d_lake(p.x, p.y) < Course.d_lake(at.x, at.y): at = p
+			var arch := CylinderMesh.new()
+			arch.top_radius = 2.7
+			arch.bottom_radius = 2.7
+			arch.height = q.half * 2 + 2.9
+			arch.radial_segments = 40
+			var o := MeshInstance3D.new()
+			o.mesh = arch
+			o.material_override = dark
+			add_child(o)
+			o.global_transform = Transform3D(Basis(Vector3(0, 0, 1).rotated(Vector3.UP, root.rotation.y), root.global_basis.x, Vector3.DOWN), Vector3(at.x, Course.WATER - .5, at.y))
+	for h: Dictionary in Course.holes:
+		if not h.has("island"): continue
+		# a wall of planks round the island
+		var st := SurfaceTool.new()
+		st.begin(Mesh.PRIMITIVE_TRIANGLES)
+		var r: float = h.island + 1.55
+		const N := 420
+		for i in N:
+			var tone := Color("5a4a38").lerp(Color("74624a"), fposmod(sin(i * 12.98) * 437.5, 1))
+			for w: Array in [[0.0, .13], [.13, 1.0]]: # a dark joint, then the plank
+				var c: Array[Vector3] = []
+				for t: float in [w[0], w[1]]:
+					var e: float = (i + t) * TAU / N
+					c.append(Vector3(cos(e) * r, 0, sin(e) * r))
+				st.set_color(tone if w[1] == 1 else tone * .35)
+				var up := Vector3(0, Course.ISLE + .10 + .05 * sin(i * 7.7), 0)
+				var low := Vector3(0, -3.0, 0)
+				st.set_normal((c[0] + c[1]).normalized())
+				for p: Vector3 in [c[0] + low, c[1] + low, c[1] + up, c[0] + low, c[1] + up, c[0] + up]: st.add_vertex(p)
+				st.set_normal(Vector3.UP) # its top, broad enough to cover where the ground falls away
+				var inner: Array = c.map(func(p: Vector3) -> Vector3: return p * ((r - 1.2) / r))
+				for p: Vector3 in [c[0] + up, c[1] + up, inner[1] + up, c[0] + up, inner[1] + up, inner[0] + up]: st.add_vertex(p)
+		var m := plain(Color.WHITE)
+		m.vertex_color_use_as_albedo = true
+		m.vertex_color_is_srgb = true
+		m.cull_mode = BaseMaterial3D.CULL_DISABLED
+		put(st.commit(), m, Vector3(h.gx, 0, h.gz))
 
 ## The flagstick shivers when a ball hits it. going: the way the ball went.
 func shake(hole: int, going: Vector2, speed: float) -> void:

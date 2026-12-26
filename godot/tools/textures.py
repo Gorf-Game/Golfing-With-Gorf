@@ -128,7 +128,41 @@ def twigs(n=256, fine=4):
     return small / 255
 
 
+def frond(n=512, fine=3):
+    """A palm frond: a stem with leaflets down both sides. The foot is at the bottom."""
+    rng = np.random.default_rng(9)
+    pic = Image.new("RGBA", (n // 2 * fine, n * fine), (74, 96, 38, 0))
+    pen = ImageDraw.Draw(pic)
+    w, h = n / 2 * fine, n * fine
+    for i in range(74):
+        y = h * (0.90 - 0.88 * i / 73)
+        k = 1 - i / 73
+        far = w * 0.49 * min(1, 0.35 + 3.2 * (1 - k)) * (0.30 + 0.70 * k ** 0.55)
+        for side in (-1, 1):
+            long, rise = far * rng.uniform(0.86, 1.0), far * rng.uniform(0.50, 0.72)
+            t = 0.030 * w * (0.6 + 0.4 * k) * rng.uniform(0.8, 1.2)
+            tone = rng.uniform(0.72, 1.18)
+            c = tuple(int(v * tone) for v in ((92, 116, 44) if rng.random() < 0.9 else (128, 122, 62))) + (255,)
+            x0, tip = w / 2, (w / 2 + side * long, y - rise)
+            midp = (w / 2 + side * long * 0.5, y - rise * 0.62)
+            pen.polygon([(x0, y - t * 0.5), (midp[0], midp[1] - t), tip, (midp[0], midp[1] + t), (x0, y + t * 0.5)], fill=c)
+            pen.line([(x0, y), midp, tip], fill=tuple(int(v * 0.72) for v in c[:3]) + (255,), width=fine)
+    pen.polygon([(w / 2 - 7 * fine, h), (w / 2 + 7 * fine, h), (w / 2 + fine, h * 0.03), (w / 2 - fine, h * 0.03)], fill=(138, 134, 74, 255))
+    a = np.asarray(pic.resize((n // 2, n), Image.BOX), float)
+    a[..., :3] = np.where(a[..., 3:] < 20, [84, 106, 42], a[..., :3])
+    return a / 255
+
+
+def palm_bark(n=256):
+    """Rings where old fronds came away, on grey-brown wood."""
+    y, x = np.mgrid[0:n, 0:n] / n
+    grain = level(noise(n, 1.4, 4))
+    ring = (y * 9 + 0.10 * np.sin(x * 2 * math.pi * 2) + 0.06 * level(noise(n, 2.0, 2))) % 1
+    v = 0.34 + 0.16 * ring - 0.20 * np.exp(-((ring - 0.03) / 0.05) ** 2) + 0.16 * (grain - 0.5)
+    return np.dstack([v * 1.10, v * 1.0, v * 0.88]).clip(0, 1)
+
+
 only = sys.argv[2:]
-for name, make in (("gravel", gravel), ("sand", sand), ("clouds", clouds), ("lumps", lumps), ("twigs", twigs)):
+for name, make in (("gravel", gravel), ("sand", sand), ("clouds", clouds), ("lumps", lumps), ("twigs", twigs), ("leaf_palm", frond), ("bark_palm", palm_bark)):
     if only and name not in only: continue
     Image.fromarray((make() * 255 + 0.5).astype(np.uint8)).save(f"{sys.argv[1]}/{name}.png")

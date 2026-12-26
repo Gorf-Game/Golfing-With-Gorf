@@ -30,7 +30,7 @@ func _draw() -> void:
 	var turn := 0.0 if big else -facing
 	var centre := Vector2(1, -48) if big else me
 	var to := func(p: Vector2) -> Vector2: return mid + ((p - centre) * zoom).rotated(turn)
-	draw_rect(Rect2(Vector2.ZERO, size), {"summer": Color("59613f"), "autumn": Color("7a6438"), "winter": Color("8d9896")}[Course.about.season])
+	draw_rect(Rect2(Vector2.ZERO, size), {"summer": Color("59613f"), "autumn": Color("7a6438"), "winter": Color("8d9896"), "spring": Color("4f6638"), "south": Color("5a6b3c")}[Course.about.season])
 	draw_set_transform(mid, turn, Vector2.ONE * zoom * Course.CELL)
 	draw_texture(_pic, (Vector2(Course.X0, Course.Z0) - centre) / Course.CELL)
 	draw_set_transform(Vector2.ZERO)

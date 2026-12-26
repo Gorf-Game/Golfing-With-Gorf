@@ -8,6 +8,7 @@ uniform vec3 m_mown = vec3(1.944, 1.764, 2.284);
 uniform vec3 m_long = vec3(1.443, 1.341, 1.669);
 uniform float contour = 0.0;
 uniform vec3 sun_dir;
+uniform vec3 sand_c = vec3(0.62, 0.53, 0.375);
 const float HALF_PATH = 1.35;
 #ifdef CUP
 uniform vec2 pin;
@@ -62,10 +63,10 @@ void fragment() {
 	float shorty = first_cut(F + tuft * 1.3 * near), isG = 1.0 - smoothstep(-0.10, max(fwidth(G), 0.14), G), sand = edge(B + tuft * 0.07 * near);
 	float way = (1.0 - smoothstep(-0.45, 0.30, P + (0.35 - st.a) * 0.5 * near + tuft * 0.18 * near)) * (1.0 - max(shorty, sand));
 	vec3 deep = mix(vec3(0.235, 0.225, 0.105), vec3(0.17, 0.20, 0.10), ns(q * 0.05));
-	vec3 c = mix(vec3(0.135, 0.200, 0.098), deep, smoothstep(9.0, 17.0, min(F, G)));
+	vec3 c = mix(vec3(0.135, 0.200, 0.098), deep, smoothstep(first - 4.0, first + 4.0, min(F, G)));
 	c = mix(c, mix(vec3(0.205, 0.290, 0.135), vec3(0.225, 0.312, 0.150), stripe(q.y / 11.0)), shorty);
 	c = mix(c, mix(vec3(0.275, 0.385, 0.195), vec3(0.292, 0.402, 0.208), stripe((q.x * 0.7 + q.y * 0.7) / 2.6)), isG);
-	c = mix(c, vec3(0.62, 0.53, 0.375), sand);
+	c = mix(c, sand_c, sand);
 	// gravel: pressed flat and dusty where the wheels run, loose between them, thinning into the grass at the sides
 	vec2 qs = mat2(vec2(0.8, 0.6), vec2(-0.6, 0.8)) * q;
 	float rut = exp(-pow((fd.a + HALF_PATH - 0.62 + (ns(q * 0.5) - 0.5) * 0.22) / 0.24, 2.0)) * (0.65 + 0.5 * ns(q * 0.7 + 4.0));
@@ -110,6 +111,17 @@ void fragment() {
 		bump += sand * exp(-ds * 0.12) * vec2(0.0, 0.13 * cos(q.y * 34.0 + ns(q * 1.7) * 7.0));
 	}
 	if (way > 0.004) bump += way * exp(-ds * 0.10) * (1.0 - 0.7 * clamp(rut, 0.0, 1.0)) * 0.9 * (vec2(texture(stones, q / 1.2 + vec2(px, 0.0)).a, texture(stones, q / 1.2 + vec2(0.0, px)).a) - st.a);
+	if (lush > 0.0) c = mix(c, greener(c, lng), turfy);
+	if (straw > 0.0) { // needles, lying every way
+		float lots = straw * smoothstep(0.12, 0.60, under(q) + (ns(q * 0.6) - 0.5) * 0.35 + (ns(q * 3.0) - 0.5) * 0.2) * lng * turfy;
+		if (lots > 0.0) {
+			vec2 r1 = mat2(vec2(0.8, 0.6), vec2(-0.6, 0.8)) * q, r2 = mat2(vec2(0.28, 0.96), vec2(-0.96, 0.28)) * q;
+			float n = max(max(ns(q * vec2(9.0, 130.0)), ns(r1 * vec2(130.0, 9.0))), ns(r2 * vec2(9.0, 130.0)));
+			n = mix(0.72, n, exp(-ds * 0.10));
+			c = mix(c, mix(vec3(0.070, 0.036, 0.020), vec3(0.270, 0.150, 0.080), n) * (0.78 + 0.44 * ns(q * 0.9)), lots * 0.93);
+			bump *= 1.0 - 0.6 * lots;
+		}
+	}
 	if (autumn > 0.0) {
 		c *= mix(vec3(1.0), vec3(1.16, 0.97, 0.66), autumn * turfy * mix(0.75, 0.25, max(shorty, isG)));
 		float lots = clamp(0.03 + 0.95 * under(q) * (0.6 + 0.8 * ns(q * 0.7)), 0.0, 0.92) * mix(1.0, 0.30, shorty) * mix(1.0, 0.25, isG);

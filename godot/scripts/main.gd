@@ -991,7 +991,15 @@ func _splash() -> void:
 			var d := Vector2(Course.d_lake(x + .5, z) - Course.d_lake(x - .5, z), Course.d_lake(x, z + .5) - Course.d_lake(x, z - .5)).normalized()
 			x += d.x * .6
 			z += d.y * .6
-		_offer("In the water", [_again_here(), _spot_to_drop("Drop by the water, where it went in", x, z, 0)]), 1.7)
+		var isle := here().has("island")
+		if isle: # nowhere to drop on the island, so there is a place for it on the near bank
+			var s: float = here().length
+			while s > 20 and Course.d_lake(x, z) < 8 or s == here().length:
+				s -= 1
+				var q := Course.along(here(), s)
+				x = q[0]
+				z = q[1]
+		_offer("In the water", [_again_here(), _spot_to_drop("Drop on the bank in front of the island" if isle else "Drop by the water, where it went in", x, z, 0)]), 1.7)
 
 ## how: from a ball that rolls in, .2, to a full shot, 1.
 func splash_at(at: Vector2, going: Vector2, how: float) -> void:
@@ -1563,7 +1571,7 @@ func _show(dt: float) -> void:
 	if phase in ["swing", "back"] or phase == "wait" and sw.done: hud.feedback.follow(sw)
 	Sfx.motor(absf(buggy.v) if phase == "drive" and not paused else 0.0, buggy.boost > 0, buggy.air, buggy.drift != 0)
 	Sfx.woods(clampf(Course.trees_near(eye.x, eye.z).size() / 6.0, 0, 1))
-	Sfx.swing(sw.w if phase == "swing" else 0.0)
+	Sfx.swing(sw if phase == "swing" else null)
 	if phase != "aim":
 		picking = false
 		hud.wheel.visible = false

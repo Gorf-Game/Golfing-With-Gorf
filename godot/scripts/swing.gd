@@ -65,6 +65,11 @@ func ref_speed() -> float:
 func speed() -> float:
 	return minf(pk / ref_speed(), MOST) if ref_speed() > .01 else 0.0
 
+## Seconds until the club reaches the ball if it keeps speeding up as it can, or INF if it is not on its way down.
+func due() -> float:
+	if done or w > -1.5 or a <= 0: return INF
+	return (w + sqrt(w * w + 2 * pull() * a)) / pull()
+
 ## Sideways swings the club (away from the target takes it back), up and down moves the head out or in.
 func move(dx: float, dy: float) -> void:
 	dx *= way

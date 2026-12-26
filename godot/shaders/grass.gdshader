@@ -39,7 +39,7 @@ void vertex() {
 		vec2 root = b + mat2(vec2(ca, sa), vec2(-sa, ca)) * bl.xy;
 		vec4 m = course(root, sl);
 		float sht = m.y + (ns(root * 2.6) - 0.5) * 0.2;
-		float dp = smoothstep(9.0, 17.0, m.y + (ns(root * 0.4) - 0.5) * 7.0), cl = ns(root * 0.9);
+		float dp = smoothstep(first - 4.0, first + 4.0, m.y + (ns(root * 0.4) - 0.5) * 7.0), cl = ns(root * 0.9);
 		float ed = 1.0 - smoothstep(0.36, 0.5, max(abs(b.x - mid.x), abs(b.y - mid.y)) / size);
 		float hgt = sht < -0.2 ? 0.020 : mix(mix(0.055, 0.10, cl) * smoothstep(-0.2, 1.3, sht) + 0.020, mix(0.20, 0.52, cl * cl + 0.25 * ins.w), dp);
 		if (m.w < 0.45 && sht > -9.0) hgt = max(hgt, 0.085); // ragged bunker lip
@@ -48,6 +48,7 @@ void vertex() {
 		if (m.z < 0.0 || m.w < 0.0 || m.x < -1.25) hgt = 0.0;
 		hgt *= ed * (0.6 + 0.8 * ins.w);
 		if (autumn > 0.0) hgt *= 1.0 - 0.82 * under(root); // pressed down by the fallen leaves
+		if (straw > 0.0) hgt *= 1.0 - 0.97 * smoothstep(0.10, 0.45, under(root) + (ns(root * 0.6) - 0.5) * 0.35);
 		float dz;
 		if (hgt > 0.0 && divot(root, 0.0, dz) > 0.25) hgt = 0.0;
 		hgt *= mix(0.22, 1.0, smoothstep(0.08, 0.42, distance(root, ball.xz))); // the ball presses the grass down
@@ -71,6 +72,7 @@ void vertex() {
 		gc = c * mix(1.0 - 0.52 * sh, 1.0 + 0.42 * sh, h) + vec3(0.20, 0.19, 0.05) * h * sh * pow(max(dot(view, sun_dir), 0.0), 3.0);
 		gc = mix(gc, mix(gc, vec3(0.42, 0.35, 0.19), 0.6), dp * smoothstep(0.6, 1.0, h));
 		gc *= mix(vec3(1.0), vec3(1.22, 1.10, 0.72), smoothstep(0.5, 0.85, ns(root * 0.23 + 3.0)) * 0.6) * mix(vec3(1.0), vec3(0.80, 0.96, 0.84), smoothstep(0.5, 0.8, ns(root * 0.07 + 11.0)) * 0.6);
+		if (lush > 0.0) gc = greener(gc, 1.0 - cut);
 		if (autumn > 0.0) gc *= mix(vec3(1.0), vec3(1.25, 0.98, 0.62), autumn * mix(0.8, 0.25, cut));
 		if (frost > 0.0) {
 			gc = mix(gc, vec3(dot(gc, vec3(0.3, 0.6, 0.1))) * vec3(1.15, 1.05, 0.80), frost * 0.5);

@@ -29,7 +29,7 @@ func _ready() -> void:
 	fail(Course.id == 0 and g.scores == [4, 3, 5, 6] and g.strokes == 2 and g.totals == [80, 91], "and the first course's round is as it was")
 	for i in range(1, Courses.ALL.size()): g.hud.courses[i].pressed.emit(); await wait(2); fail(g.scores == [3 + i], "so is the one on " + Course.about.name)
 	g.hud.courses[1].pressed.emit(); g.hud.courses[0].pressed.emit(); await wait(3); fail(Course.id == 1 and g.hud.courses[1].button_pressed, "a second press while one is being put up changes nothing")
-	g._menu("courses"); fail(g.hud.picker.visible and g.hud.picks.map(func(q: Dictionary) -> String: return q.on.text) == ["Carry on at hole 5", "Carry on at hole 2", "Carry on at hole 2"], "the course screen offers all three rounds")
+	g._menu("courses"); fail(g.hud.picker.visible and g.hud.picks.map(func(q: Dictionary) -> String: return q.on.text) == ["Carry on at hole 5"] + range(1, Courses.ALL.size()).map(func(_i: int) -> String: return "Carry on at hole 2"), "the course screen offers every round")
 	g.hud.picks[2].on.pressed.emit(); await wait(3); fail(Course.id == 2 and g.phase == "aim" and g.hole == 1 and g.scores == [5], "carries on with the third")
 	DirAccess.remove_absolute(ProjectSettings.globalize_path("user://settings.cfg"))
 	print("problems: ", bad); get_tree().quit()

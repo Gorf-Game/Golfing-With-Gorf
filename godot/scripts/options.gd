@@ -45,6 +45,9 @@ func _init(hud: Hud) -> void:
 	keys = hud._button("See and change the keys"); keys.pressed.connect(hud.pressed.emit.bind("keys")); r.add_child(keys)
 	_pages.Controls.add_child(hud._cheat)
 	_pages["How to play"].add_child(hud._how)
+	var thanks := hud._label(15, 500, Hud.PALE); thanks.modulate.a = .75; thanks.autowrap_mode = TextServer.AUTOWRAP_WORD_SMART
+	thanks.text = "Club sounds from Freesound: driver, woods and irons by zolopher (CC0). \"Golf Putt.wav\" by Gareth_H, background noise removed (CC BY-NC 3.0, creativecommons.org/licenses/by-nc/3.0)."
+	_pages["How to play"].add_child(thanks)
 	var done := hud._button("Done", Hud.MAIN); done.size_flags_horizontal = Control.SIZE_SHRINK_END; done.custom_minimum_size.x = 150
 	done.pressed.connect(close); v.add_child(done)
 

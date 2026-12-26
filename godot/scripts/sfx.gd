@@ -1,12 +1,15 @@
 extends Node
-## Plays the sounds in assets/sounds, which tools/sounds.py makes. Most have a few versions, and no two plays are at quite the same pitch.
-const LONG := ["wind", "trees", "whoosh", "motor", "tyres"]
+## Plays the sounds in assets/sounds, which tools/sounds.py makes or, for the clubs, cuts from recordings. Most have a few versions, and no two plays are at quite the same pitch.
+const LONG := ["wind", "trees", "motor", "tyres"]
 ## Each kind of sound has a volume of its own. Anything not named here counts as a shot.
 const KINDS := ["Master", "Nature", "Shots", "Buggy", "Steps"]
 const KIND := {"wind": "Nature", "trees": "Nature", "bird": "Nature", "motor": "Buggy", "tyres": "Buggy", "bump": "Buggy", "step": "Steps", "stepsand": "Steps", "paper": "Steps", "click": "Steps", "chime": "Steps"}
 const FIRST := {"Master": .4, "Nature": 1.0, "Shots": 1.0, "Buggy": 1.0, "Steps": 1.0} ## where the sliders start, 0 to 1. A new player gets it soft.
 var level := FIRST.duplicate()
-const LOUD := 1.2 ## how far a full strike may go over the level it was made at
+## The clubs bring the sound of their own swing: how many seconds of it come before the hit.
+const LEAD := {"driver": .098, "wood": .121, "iron": .079}
+const QUIET := .53 ## the sounds of grass, sand and a mishit are fuller than the recordings, so they are held back to match
+const LOUD := 1.8 ## how far a full strike may go over the level it was made at: a real crack is so short that it needs it to carry
 var _all := {} ## name: the versions of it
 var _last := {}
 var _run := {} ## the ones that run all the time
@@ -67,7 +70,7 @@ func sample(kind: String) -> void:
 		"Steps":
 			play("step", .15)
 			get_tree().create_timer(.45).timeout.connect(play.bind("step", .15))
-		_: play("iron", .8)
+		_: play("hitiron", .8)
 
 ## Plays one of the versions of a sound, never the same one twice running.
 func play(name: String, vol := 1.0, pitch := 1.0) -> void:
@@ -85,15 +88,22 @@ func play(name: String, vol := 1.0, pitch := 1.0) -> void:
 	add_child(p)
 	p.play()
 
+## Which recording a shot takes. A flop or a bump and run is a soft touch, like a putt, and any other wedge sounds like an iron.
+func kind_of(club: Dictionary) -> String:
+	return "putt" if club.putt or club.get("shot") in ["flop", "bump"] else "driver" if club.l < 13 else "wood" if club.h == "wood" else "iron"
+
+func _hard(power: float) -> float: return pow(clampf(.12 + .88 * power, 0, 1), .9) * LOUD
+
 ## Club on ball. power runs from 0 to about 1, miss from 0 for the middle of the face to 1 for its edge.
 func strike(club: Dictionary, power: float, lie: String, miss: float, vol := 1.0) -> void:
 	if club.putt:
-		play("putt", (.22 + .75 * power) * vol, .97 + power * .06)
+		play("hitputt", (.35 + 1.2 * power) * vol, .97 + power * .06)
 		return
-	var hard := pow(clampf(.12 + .88 * power, 0, 1), .9) * LOUD * vol
+	var hard := _hard(power) * vol
 	var deadened: float = {"rough": .75, "deep": .45, "sand": .25}.get(lie, 1.0) # grass or sand gets between the club and the ball
-	var kind := "driver" if club.l < 13 else "wood" if club.h == "wood" else "wedge" if club.l > 26 else "iron"
-	play(kind, hard * deadened * (1 - miss * .55), (.93 + .09 * power) * (1 - miss * .05))
+	var kind := kind_of(club)
+	play("hit" + kind, hard * deadened * (1 - miss * .55), (.93 + .09 * power) * (1 - miss * .05))
+	hard *= QUIET
 	if miss > .3: play("thin", hard * deadened * miss * .7)
 	if lie == "sand": play("sand", hard)
 	elif lie in ["rough", "deep"]: play("rough", hard * (.6 if lie == "rough" else 1.0), 1.0 if lie == "rough" else .85)
@@ -108,9 +118,14 @@ func _tune(n: String, vol: float, pitch := 1.0) -> void:
 	if absf(p.volume_linear - vol) > .002 or vol == 0 and p.volume_linear > 0: p.volume_linear = vol
 	if absf(p.pitch_scale - pitch) > .004: p.pitch_scale = pitch
 
-func swing(speed: float) -> void:
-	var s := clampf(speed / 17, 0, 1)
-	_tune("whoosh", s * s * .5, .6 + s * 1.5)
+var _led := false ## the recorded swing has been started for this downswing
+
+## Call every frame with the swing under way, or null. Starts the sound of the club coming down so that it ends as the club reaches the ball.
+func swing(sw: Swing) -> void:
+	if not sw or sw.w > 0 or sw.a > sw.top - .05: _led = false
+	elif not sw.done and not _led and sw.due() < LEAD.get(kind_of(sw.club), 0.0):
+		_led = true
+		play("to" + kind_of(sw.club), _hard(sw.speed()))
 
 ## The buggy's motor and tyres.
 func motor(v: float, boost: bool, air: bool, drift: bool) -> void:
