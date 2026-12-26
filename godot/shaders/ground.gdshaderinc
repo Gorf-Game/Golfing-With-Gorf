@@ -55,8 +55,8 @@ float level(vec2 q) {
 	ivec2 k = ivec2(i);
 	return mix(mix(texelFetch(heights, k, 0).r, texelFetch(heights, k + ivec2(1, 0), 0).r, f.x), mix(texelFetch(heights, k + ivec2(0, 1), 0).r, texelFetch(heights, k + ivec2(1, 1), 0).r, f.x), f.y);
 }
-// A square net over a green. Each stretch of line, from knot to knot, is green where the ground is gentle, amber where it slopes and red where it is steep,
-// and streaks run along it the way a ball would roll, faster where that is steeper. Returns the colour, and how much of it.
+// A faint square net over a green. Streaks run along it the way a ball would roll, faster where that is steeper, and they alone carry the colour:
+// green where the ground is gentle, amber where it slopes and red where it is steep. Returns the colour, and how much of it.
 vec4 net(vec2 q) {
 	const float GAP = 0.9;
 	vec2 d = lines.zw, n = vec2(-d.y, d.x), p = vec2(dot(q - lines.xy, d), dot(q - lines.xy, n)) / GAP;
@@ -64,8 +64,8 @@ vec4 net(vec2 q) {
 	vec4 best = vec4(0.0);
 	for (int k = 0; k < 2; k++) {
 		vec2 u = k == 0 ? p : p.yx; // along the line, and across it
-		float w = k == 0 ? wide.y : wide.x, off = abs(u.y - round(u.y)), half_ = max(0.010, w * 0.6);
-		float on = 1.0 - smoothstep(half_, half_ * 1.5 + w * 0.5, off), glow = 1.0 - smoothstep(half_, half_ * 2.6 + w, off);
+		float w = k == 0 ? wide.y : wide.x, off = abs(u.y - round(u.y)), half_ = max(0.005, w * 0.5);
+		float on = 1.0 - smoothstep(half_, half_ * 1.5 + w * 0.5, off), glow = 1.0 - smoothstep(half_ * 1.3, half_ * 2.0 + w * 0.6, off);
 		if (glow <= 0.0) continue;
 		vec2 m = vec2(floor(u.x) + 0.5, round(u.y)) * GAP, along = k == 0 ? d : n, side = k == 0 ? n : d;
 		vec2 at = lines.xy + along * m.x + side * m.y;
@@ -77,8 +77,8 @@ vec4 net(vec2 q) {
 		float pace = 0.35 * clamp(ceil(run / 0.02), 1.0, 5.0); // in steps, so that a streak goes on from one stretch to the next
 		float behind = fract(TIME * pace - x);
 		float streak = (1.0 - smoothstep(0.0, 0.42, behind)) * smoothstep(0.0, 0.05, 1.0 - behind) * smoothstep(0.003, 0.010, run);
-		float a = max(on * 0.55, glow * streak);
-		if (a > best.a) best = vec4(mix(c * 0.8, c * 1.5 + 0.03, streak), a);
+		float a = max(on * 0.13, glow * streak * 0.9);
+		if (a > best.a) best = vec4(mix(vec3(0.85, 0.88, 0.80), c * 1.3, smoothstep(0.0, 0.25, streak)), a);
 	}
 	best.a *= 1.0 - smoothstep(0.12, 0.35, max(wide.x, wide.y)) * 0.75; // far off they would run together
 	return best;
