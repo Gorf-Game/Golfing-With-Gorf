@@ -55,6 +55,7 @@ var house: Array ## the clubhouse: centre, half width, half depth, turn, height
 var grid := PackedFloat32Array() ## height of every corner of the ground
 var field := PackedFloat32Array() ## distance to short grass, green, sand and path; four for every corner
 var paths: Array[PackedVector2Array] = []
+var decks: Array[Dictionary] = [] ## the same once they can be stood on
 var links: Array[Dictionary] = [] ## narrow ways over water: from a to b, half as wide as half, at the heights ya and yb. stone: a bridge
 var holes: Array[Dictionary] = []
 var bunkers: Array[Array] = []
@@ -78,6 +79,7 @@ func use(which: int) -> void:
 	bare = Courses.LOOKS[about.season].bare
 	for a: Array in [paths, links, holes, bunkers, trees, _near]: a.clear()
 	_wood.clear()
+	decks = []
 	_plan()
 	if FileAccess.file_exists(file("course", "bin")): _load()
 
@@ -267,6 +269,7 @@ func _load() -> void:
 				var z := Z0 + j * CELL
 				if blob(x, z, q.gx, q.gz, q.r) < 6: grid[j * (NX + 1) + i] = height(x, z)
 	for i in f.get_32(): paths.append(f.get_var())
+	_decks()
 	var d: Dictionary = JSON.parse_string(FileAccess.get_file_as_string(file("plants", "json")))
 	plants = d.inst
 	for t: Array in d.trees: add_tree({x = float(t[0]), z = float(t[1]), y = float(t[2]), s = float(t[3]), k = int(t[4]), tr = float(t[5]), quiet = 0.0})
@@ -482,7 +485,56 @@ func height(x: float, z: float) -> float:
 		if e < 16: h = lerpf(q.ty, h, ss(0, 16, e))
 	return h - .95 * (1 - ss(-2.6, .4, d_bunker(x, z)))
 
+const RAMP := 2.2
+
+## Makes the bridges something to stand on. The stored ground has a point every 1.5 m, too few for something this narrow.
+## top: how high the deck is over the line from ya to yb. wide: from its middle to the inside of its walls. ramps: how long a slope each end needs to reach the ground.
+func _decks() -> void:
+	for q in links:
+		q.dir = (q.b - q.a).normalized()
+		q.long = q.a.distance_to(q.b)
+		q.top = .05 if q.stone else .09
+		q.wide = q.half + (.99 if q.stone else 1.02)
+		q.wall = .55 if q.stone else .12
+		q.ramps = [0.0, 0.0]
+	for q in links:
+		for e in 2:
+			var at: Vector2 = [q.a - q.dir * .2, q.b + q.dir * .2][e]
+			if [q.ya, q.yb][e] + q.top - _mesh(at.x, at.y) > .06: q.ramps[e] = RAMP
+	decks = links
+
+## The bridge at a place, if there is one: how high you stand on it. Otherwise far below everything.
+func deck(x: float, z: float) -> float:
+	for q in decks:
+		if absf(x - q.a.x) > q.long + 5 or absf(z - q.a.y) > q.long + 5: continue
+		var p := Vector2(x, z) - q.a as Vector2
+		var t: float = p.dot(q.dir)
+		if t < -q.ramps[0] or t > q.long + q.ramps[1] or absf(p.cross(q.dir)) > q.wide + .2: continue
+		if t < 0:
+			var end: Vector2 = q.a - q.dir * RAMP
+			return lerpf(q.ya + q.top, _mesh(end.x, end.y), -t / RAMP)
+		if t > q.long:
+			var end: Vector2 = q.b + q.dir * RAMP
+			return lerpf(q.yb + q.top, _mesh(end.x, end.y), (t - q.long) / RAMP)
+		return lerpf(q.ya, q.yb, t / q.long) + q.top
+	return -1e3
+
+## Keeps whatever goes from one place to another on its own side of a bridge's walls. room: how far its middle stays from them.
+func railed(from: Vector2, to: Vector2, room: float) -> Vector2:
+	for q in decks:
+		var p: Vector2 = to - q.a
+		var t: float = p.dot(q.dir)
+		if t <= 0 or t >= q.long or absf(p.cross(q.dir)) > q.wide + 2: continue
+		var n: Vector2 = q.dir.orthogonal()
+		var s := p.dot(n)
+		var was: float = (from - q.a).dot(n)
+		if absf(was) < q.wide + .2: s = clampf(s, room - q.wide, q.wide - room)
+		else: s = signf(was) * maxf(signf(was) * s, q.wide + .45 + room)
+		to = q.a + q.dir * t + n * s
+	return to
+
 func surface(x: float, z: float) -> String:
+	if decks and deck(x, z) > -1e2: return "path"
 	if d_lake(x, z) < 11 and height(x, z) < WATER:
 		return "water"
 	if d_bunker(x, z) < 0:
@@ -498,8 +550,11 @@ func surface(x: float, z: float) -> String:
 	var cut: float = about.get("rough", 13)
 	return "rough" if f < cut or g < cut else "deep"
 
-## Height of the ground mesh, triangle by triangle.
+## Height of what you stand on: a bridge, or the ground mesh, triangle by triangle.
 func ground(x: float, z: float) -> float:
+	return maxf(_mesh(x, z), deck(x, z)) if decks else _mesh(x, z)
+
+func _mesh(x: float, z: float) -> float:
 	var u := clampf((x - X0) / CELL, 0, NX - .001)
 	var v := clampf((z - Z0) / CELL, 0, NZ - .001)
 	var i := int(u)
@@ -514,10 +569,11 @@ func ground(x: float, z: float) -> float:
 	return p + (q - p) * a + (r - p) * b if a + b < 1 else s + (r - s) * (1 - a) + (q - s) * (1 - b)
 
 func slope(x: float, z: float) -> Vector2:
+	if decks and deck(x, z) > -1e2: return Vector2(ground(x + .15, z) - ground(x - .15, z), ground(x, z + .15) - ground(x, z - .15)) / .3
 	return Vector2((height(x + .3, z) - height(x - .3, z)) / .6, (height(x, z + .3) - height(x, z - .3)) / .6)
 
 func is_wet(x: float, z: float) -> bool:
-	return d_lake(x, z) < 11 and height(x, z) < WATER - .15
+	return d_lake(x, z) < 11 and height(x, z) < WATER - .15 and (not decks or deck(x, z) < -1e2)
 
 static func is_out(x: float, z: float) -> bool:
 	return x < X0 + EDGE or x > X1 - EDGE or z < Z0 + EDGE or z > Z1 - EDGE

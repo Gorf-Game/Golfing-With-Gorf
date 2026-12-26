@@ -38,7 +38,7 @@ func _ready() -> void:
 	if want("side"): # the swing from the side, to see what the face does
 		var pics := []
 		at(5, -150); g.set_club(6); g.press(); t(90); g.hud.visible = false
-		var c := Camera3D.new(); add_child(c); c.fov = 42
+		var c := Camera3D.new(); c.cull_mask &= ~World.MIRRORED; add_child(c); c.fov = 42
 		for n in 6:
 			var stop: float = [0.0, .8, 1.6, 3.2, -.02, -1.5][n]
 			if n < 4:

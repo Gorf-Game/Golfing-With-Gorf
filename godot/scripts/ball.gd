@@ -187,6 +187,7 @@ func step(dt: float) -> void:
 			_end(holed)
 			return
 	_pole(was)
+	if Course.decks: _rails(was)
 	_walls()
 	if Course.is_out(x, z) or time > 45:
 		_end(went_out)
@@ -233,6 +234,21 @@ func _pole(was: Vector3) -> void:
 	wx *= .5; wy *= .5; wz *= .5
 	gripped = false # it skids until its spin has caught up
 	hit_pole.emit(into, v.normalized())
+
+## Bounces off the walls of a bridge, from inside or outside.
+func _rails(was: Vector3) -> void:
+	var to := Course.railed(Vector2(was.x, was.z), Vector2(x, z), RADIUS)
+	var off := Vector2(x, z) - to
+	if off.length_squared() < 1e-10 or off.length_squared() > .25: return
+	for q in Course.decks:
+		var p: Vector2 = to - q.a
+		if absf(p.cross(q.dir)) < q.wide + 1 and p.dot(q.dir) > 0 and p.dot(q.dir) < q.long and y > lerpf(q.ya, q.yb, p.dot(q.dir) / q.long) + q.wall: return # over the top
+	var n := -off.normalized()
+	var into := vx * n.x + vz * n.y
+	x = to.x; z = to.y
+	if into >= 0: return
+	vx -= 1.5 * into * n.x; vz -= 1.5 * into * n.y
+	if into < -1: hit_tree.emit(false)
 
 ## Bounces off the clubhouse.
 func _walls() -> void:

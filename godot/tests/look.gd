@@ -12,7 +12,7 @@ func _ready() -> void:
 	get_window().mode = Window.MODE_WINDOWED; get_window().size = Vector2i(800, 480)
 	print("built in ", Time.get_ticks_msec() - t0, " ms")
 	w.set_wind(Vector2(2, 1))
-	var cam := Camera3D.new(); cam.fov = 62; cam.near = .06; cam.far = 2500; add_child(cam)
+	var cam := Camera3D.new(); cam.fov = 62; cam.near = .06; cam.far = 2500; cam.cull_mask &= ~World.MIRRORED; add_child(cam)
 	for v: String in VIEWS:
 		if a.size() > 1 and not v in a: continue
 		var p: Vector3 = VIEWS[v][0]

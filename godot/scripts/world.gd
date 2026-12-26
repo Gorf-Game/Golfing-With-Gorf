@@ -17,6 +17,7 @@ var divots := PackedVector4Array()
 var next_divot := 0
 var mirror: SubViewport ## what the lakes reflect
 var _mirror_cam: Camera3D
+var _mirror_sun: DirectionalLight3D
 var _lake: ShaderMaterial
 const RINGS := 16
 var _rings: PackedVector4Array = [] ## x, z, age, size
@@ -27,6 +28,7 @@ var leaves: GPUParticles3D
 var _breeze := Vector2(2, 1)
 const CUP := .078
 const GRASS := 8 ## the layer of the blades, which only your own eyes need to see
+const MIRRORED := 32 ## the layer of what only the lakes see: no other camera may look at it
 const DEEP := .15 ## how deep the cup is
 
 static func shader_mat(name: String, params := {}) -> ShaderMaterial:
@@ -130,6 +132,7 @@ func _light() -> void:
 	sun.light_color = look.colour
 	sun.light_energy = look.energy
 	sun.light_angular_distance = .5
+	sun.layers = 2 # not in the lakes
 	sun.shadow_enabled = true
 	sun.directional_shadow_mode = DirectionalLight3D.SHADOW_PARALLEL_4_SPLITS
 	sun.directional_shadow_max_distance = 260
@@ -140,6 +143,14 @@ func _light() -> void:
 	sun.shadow_bias = .03
 	sun.shadow_normal_bias = 1.2
 	add_child(sun)
+	# the lakes have a sun of their own, with one plain set of shadows instead of four fine ones: the ripples hide the difference
+	_mirror_sun = sun.duplicate()
+	_mirror_sun.layers = MIRRORED
+	_mirror_sun.light_angular_distance = 0
+	_mirror_sun.directional_shadow_mode = DirectionalLight3D.SHADOW_ORTHOGONAL
+	_mirror_sun.directional_shadow_blend_splits = false
+	_mirror_sun.directional_shadow_max_distance = 150
+	add_child(_mirror_sun)
 	env = Environment.new()
 	var sky := Sky.new()
 	sky.sky_material = shader_mat("sky", {sun_dir = dir, heaps = tex("clouds"), lumps = lumps()})
@@ -269,7 +280,7 @@ func _lakes() -> void:
 	mirror.positional_shadow_atlas_size = 0
 	add_child(mirror)
 	_mirror_cam = Camera3D.new()
-	_mirror_cam.cull_mask = 1
+	_mirror_cam.cull_mask = 1 | MIRRORED
 	var e: Environment = env.duplicate()
 	e.tonemap_mode = Environment.TONE_MAPPER_LINEAR
 	e.tonemap_exposure = 1
@@ -311,20 +322,45 @@ func water(dt: float, eye: Vector3) -> void:
 		if _rings[i].z > 3 + 5 * _rings[i].w: _rings[i] = Vector4.ZERO
 	_lake.set_shader_parameter("rings", _rings)
 
+var _look := 0
+var _wet := false
+var _from := Vector3.INF
+## Whether some of a lake is in the picture and not behind a hill. Tried at points all over it.
+func _lake_seen(l: Array, cam: Camera3D) -> bool:
+	var mid := Vector3(l[0], Course.WATER, l[1])
+	var r: float = maxf(l[2], l[3]) * 1.5
+	var eye := cam.position
+	if eye.distance_to(mid) > r + 420 or not cam.get_frustum().all(func(p: Plane) -> bool: return p.distance_to(mid) < r): return false
+	if eye.distance_to(mid) < r + 15: return true
+	var along := Vector2(cos(l[4]), sin(l[4]))
+	for ring: float in [0.0, .6, 1.15]:
+		for i in (1 if ring == 0 else 10):
+			var a := i * TAU / 10
+			var p: Vector2 = Vector2(l[0], l[1]) + (along * cos(a) * l[2] + along.orthogonal() * sin(a) * l[3]) * ring
+			if Course.ground(p.x, p.y) > Course.WATER + .2: continue
+			var far := Vector2(eye.x, eye.z).distance_to(p)
+			var steps := clampi(int(far / 5), 4, 60)
+			var clear := true
+			for k in range(1, steps):
+				var t := float(k) / steps
+				if Course.ground(lerpf(eye.x, p.x, t), lerpf(eye.z, p.y, t)) > lerpf(eye.y, Course.WATER, t) + .4:
+					clear = false
+					break
+			if clear: return true
+	return false
+
 ## Takes the picture the lakes show: the same view, flipped to under the water. Only while a lake is in sight.
 func _reflect(cam: Camera3D) -> void:
-	var seen := false
-	if mirrors and cam.position.y > Course.WATER:
-		for l: Array in Course.lakes:
-			var c := Vector3(l[0], Course.WATER, l[1])
-			var r: float = maxf(l[2], l[3]) * 1.5
-			if cam.position.distance_to(c) < r + 420 and cam.get_frustum().all(func(p: Plane) -> bool: return p.distance_to(c) < r):
-				seen = true
-				break
+	_look -= 1
+	if _look <= 0 or cam.position.distance_to(_from) > 3:
+		_look = 8
+		_from = cam.position
+		_wet = mirrors > 0 and cam.position.y > Course.WATER and Course.lakes.any(_lake_seen.bind(cam))
+	var seen := _wet and mirrors > 0
 	mirror.render_target_update_mode = SubViewport.UPDATE_ALWAYS if seen else SubViewport.UPDATE_DISABLED
 	_lake.set_shader_parameter("mirrored", 1.0 if mirrors else 0.0)
 	if not seen: return
-	var size := Vector2i(Vector2(get_window().size) * (.75 if mirrors > 1 else .5))
+	var size := Vector2i(Vector2(get_window().size) * (.6 if mirrors > 1 else .45))
 	if mirror.size != size: mirror.size = size
 	var b := cam.global_basis
 	var flip := func(v: Vector3) -> Vector3: return Vector3(v.x, -v.y, v.z)
@@ -564,6 +600,12 @@ func _grass() -> void:
 		o.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
 		o.layers = GRASS
 		var mat := shader_mat("grass", {heights = _heights, field = _field, size = q[0], wide = q[4], kind = grass.size(), sun_dir = sun_dir, dvt = divots})
+		var over := PackedVector4Array([Vector4.ZERO, Vector4.ZERO])
+		for i in mini(2, Course.links.size()):
+			var l: Dictionary = Course.links[i]
+			over[i] = Vector4(l.a.x, l.a.y, l.b.x, l.b.y)
+			mat.set_shader_parameter("deck_half", l.half + 1.2)
+		mat.set_shader_parameter("decks", over)
 		o.material_override = mat
 		add_child(o)
 		grass.append({mat = mat, size = q[0], node = o})
@@ -702,6 +744,15 @@ func _bridges() -> void:
 				for step: Array in [[1.15, 1.5], [.62, 2.4]]:
 					_box(Vector3(step[0], 5, long), Vector3(side * (q.half + 1.2 + step[0] / 2), step[1] - foot - 2.5, 0), stone, root)
 					_box(Vector3(step[0] + .08, .14, long), Vector3(side * (q.half + 1.2 + step[0] / 2), step[1] - foot, 0), plain(Color("b1aa9a")), root)
+		for e in 2: # a short slope up to each end that stands clear of the ground
+			if not q.ramps[e]: continue
+			var end := [a, b][e] as Vector3 + Vector3(0, q.top, 0)
+			var out: Vector2 = ([q.a, q.b][e] as Vector2) + q.dir * (q.ramps[e] if e else -q.ramps[e])
+			var foot := Vector3(out.x, Course.ground(out.x, out.y), out.y)
+			var slab := Node3D.new()
+			add_child(slab)
+			slab.look_at_from_position((end + foot) / 2, foot, Vector3.UP)
+			_box(Vector3(q.half * 2 + 2.2, .5, end.distance_to(foot) + .04), Vector3(0, -.25, 0), plain(Color("b3a88f")) if q.stone else timber, slab)
 		if q.stone: # the arch, where the water is
 			var at: Vector2 = q.a
 			for i in 41:
@@ -785,6 +836,13 @@ func follow(cam: Camera3D, ball: Vector3, contour: float) -> void:
 	# they start upwind, so they blow past you
 	leaves.position = Vector3(cam.position.x, Course.ground(cam.position.x, cam.position.z) + 6.5, cam.position.z) - Vector3(_breeze.x, 0, _breeze.y) * 3 + Vector3(d.x, 0, d.z) * 11
 	_reflect(cam)
+
+## 0: none, 1: evenly soft, 2: softer the further they fall, which takes three times the work.
+func shadows(how: int) -> void:
+	sun.shadow_enabled = how > 0
+	_mirror_sun.shadow_enabled = how > 0
+	sun.light_angular_distance = .5 if how > 1 else 0.0
+	sun.shadow_blur = 1.0 if how > 1 else 1.6
 
 ## Where the net over a green goes: a point it passes through, and which way. Tells whether it lies there; it only moves when it may.
 func lay_net(at: Vector2, way: Vector2, may: bool) -> bool:

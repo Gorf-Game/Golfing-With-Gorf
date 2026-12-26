@@ -8,7 +8,7 @@ func _ready() -> void:
 	for c in Courses.ALL.size():
 		Course.use(c)
 		var w := World.new(); add_child(w)
-		var cam := Camera3D.new(); cam.far = 2500; add_child(cam)
+		var cam := Camera3D.new(); cam.far = 2500; cam.cull_mask &= ~World.MIRRORED; add_child(cam)
 		var fx := Fx.new(); add_child(fx)
 		var wrong := {}; var most := 0; var took := 0; var worst := 0; var ticks := 0; var ran := 0; var flew := 0; var climbed := 0; var near := INF
 		for hole in 18:

@@ -32,7 +32,7 @@ func _init() -> void:
 	add_child(_view)
 	_cam.fov = 46
 	_cam.near = 1
-	_cam.cull_mask &= ~(1 << 19 | 4 | World.GRASS) # without the first, the lakes are plain blue; the second is the ring on the ground, drawn here instead
+	_cam.cull_mask &= ~(1 << 19 | 4 | World.GRASS | World.MIRRORED) # without the first, the lakes are plain blue; the second is the ring on the ground, drawn here instead
 	_view.add_child(_cam)
 	_pic.texture = _view.get_texture()
 	_pic.expand_mode = TextureRect.EXPAND_IGNORE_SIZE

@@ -1,4 +1,5 @@
 shader_type sky;
+render_mode use_half_res_pass; // the heaped clouds, which are soft anyway, are worked out for one dot in four
 uniform vec3 sun_dir;
 // the colours: low down, half way and overhead, the glow round the sun, and the clouds in shade and in sun
 uniform vec3 low = vec3(0.74, 0.70, 0.60);
@@ -27,9 +28,35 @@ float thick(vec2 q, float h, float lod) {
 	return clamp(d * 7.0, 0.0, 1.0) * smoothstep(0.0, 0.10, h);
 }
 
+// The heaped clouds, walked through from below: their light, and how much of the sky behind still shows.
+vec4 heaped(vec3 v, float y, float s, bool cube, vec2 dot_) {
+	int many = cube ? 5 : steps;
+	float up = y + 0.035, len = TALL / up / float(many), clear = 1.0; // the ground curves away, so none are endlessly far
+	float at = cube ? 0.5 : 0.25 + 0.5 * fract(52.9829189 * fract(dot(dot_, vec2(0.06711056, 0.00583715))));
+	float lod = clamp(log2(LOW / up / 5200.0 / (y + 0.25)), 0.0, 5.0);
+	vec3 lit = vec3(0.0);
+	for (int i = 0; i < many && clear > 0.03; i++) {
+		float h = (float(i) + at) / float(many);
+		vec2 q = v.xz * (LOW + TALL * h) / up;
+		float d = thick(q, h, lod);
+		if (d <= 0.0) continue;
+		float shade = thick(q + sun_dir.xz * 170.0, h + 0.10, lod + 0.5) + 0.7 * thick(q + sun_dir.xz * 420.0, h + 0.24, lod + 1.0);
+		float sunny = exp(-shade * 1.8) * (0.55 + 0.45 * h);
+		vec3 col = mix(shaded, shaded + vec3(0.20, 0.20, 0.19), h) + sunlit * sunny * (1.0 + 1.3 * pow(s, 8.0));
+		float gone = exp(-d * min(len, 120.0) * 0.022);
+		lit += clear * (1.0 - gone) * col;
+		clear *= gone;
+	}
+	return vec4(lit, clear);
+}
+
 void sky() {
 	vec3 v = EYEDIR;
 	float y = max(v.y, 0.0), s = max(dot(v, sun_dir), 0.0);
+	if (AT_HALF_RES_PASS) {
+		vec4 h = y > 0.010 ? heaped(v, y, s, AT_CUBEMAP_PASS, FRAGCOORD.xy) : vec4(0.0, 0.0, 0.0, 1.0);
+		COLOR = h.rgb; ALPHA = h.a;
+	} else {
 	vec3 c = mix(mix(low, mid, smoothstep(0.0, 0.26, y)), top, smoothstep(0.18, 0.95, y));
 	vec3 haze = c;
 	c += glow * pow(s, 6.0) * 0.75 + vec3(1.0, 0.85, 0.6) * pow(s, 90.0) * 0.35;
@@ -39,28 +66,13 @@ void sky() {
 		vec2 p = v.xz / (y + 0.10) * 0.11 + passed * 0.00015;
 		float w = textureLod(heaps, p, 1.0 + 0.12 / (y + 0.05)).b * 0.75 + textureLod(heaps, p * 3.1, 1.0 + 0.12 / (y + 0.05)).b * 0.25;
 		c = mix(c, vec3(0.95, 0.90, 0.82) + vec3(0.25, 0.14, 0.03) * pow(s, 5.0), smoothstep(0.50, 0.95, w) * 0.5 * smoothstep(0.02, 0.25, y));
-		// heaped clouds, walked through from below
-		int many = AT_CUBEMAP_PASS ? 5 : steps;
-		float up = y + 0.035, len = TALL / up / float(many), clear = 1.0; // the ground curves away, so none are endlessly far
-		float at = AT_CUBEMAP_PASS ? 0.5 : 0.25 + 0.5 * fract(52.9829189 * fract(dot(FRAGCOORD.xy, vec2(0.06711056, 0.00583715))));
-		float lod = clamp(log2(LOW / up / 5200.0 / (y + 0.25)), 0.0, 5.0);
-		vec3 lit = vec3(0.0);
-		for (int i = 0; i < many && clear > 0.03; i++) {
-			float h = (float(i) + at) / float(many);
-			vec2 q = v.xz * (LOW + TALL * h) / up;
-			float d = thick(q, h, lod);
-			if (d <= 0.0) continue;
-			float shade = thick(q + sun_dir.xz * 170.0, h + 0.10, lod + 0.5) + 0.7 * thick(q + sun_dir.xz * 420.0, h + 0.24, lod + 1.0);
-			float sunny = exp(-shade * 1.8) * (0.55 + 0.45 * h);
-			vec3 col = mix(shaded, shaded + vec3(0.20, 0.20, 0.19), h) + sunlit * sunny * (1.0 + 1.3 * pow(s, 8.0));
-			float gone = exp(-d * min(len, 120.0) * 0.022);
-			lit += clear * (1.0 - gone) * col;
-			clear *= gone;
-		}
+		vec3 lit = HALF_RES_COLOR.rgb;
+		float clear = HALF_RES_COLOR.a;
 		float far = smoothstep(0.02, 0.20, y);
 		vec3 cl = lit + c * clear;
 		c = mix(c, mix(mix(haze, vec3(0.72, 0.70, 0.66), 0.3) * (1.0 - clear) + c * clear, cl, far), smoothstep(0.015, 0.07, y));
 	}
 	if (v.y < 0.0) c = mix(c, earth, smoothstep(0.0, -0.08, v.y));
 	COLOR = c;
+	}
 }

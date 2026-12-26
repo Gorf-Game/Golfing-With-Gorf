@@ -118,6 +118,9 @@ func drive(dt: float, th: float, st: float, space: bool) -> void:
 	var going := to if v < 0 else mv + turned(to - mv) * (1 - exp(-dt * (.5 if air else 2.3 if drift else 11.0)))
 	var nx := x + sin(going) * v * dt
 	var nz := z - cos(going) * v * dt
+	if Course.decks: # a bridge's walls turn it along
+		var on := Course.railed(Vector2(x, z), Vector2(nx, nz), .62)
+		nx = on.x; nz = on.y
 	var stop := Course.is_out(nx, nz)
 	for e: float in [-.85, .85]:
 		var X := nx + sin(to) * e

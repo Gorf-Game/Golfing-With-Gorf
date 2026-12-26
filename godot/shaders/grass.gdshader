@@ -9,6 +9,8 @@ uniform vec3 sun_dir;
 uniform float size = 15.0;
 uniform float wide = 0.0042;
 uniform int kind = 0;
+uniform vec4 decks[2]; // bridges, from end to end: no grass comes up through them
+uniform float deck_half = 3.0;
 varying vec3 gc;
 varying float sd;
 varying vec3 vn;
@@ -50,6 +52,10 @@ void vertex() {
 		hgt *= ed * (0.6 + 0.8 * ins.w);
 		if (autumn > 0.0) hgt *= 1.0 - 0.82 * under(root); // pressed down by the fallen leaves
 		if (straw > 0.0) hgt *= 1.0 - 0.97 * smoothstep(0.10, 0.45, under(root) + (ns(root * 0.6) - 0.5) * 0.35);
+		if (decks[0] != decks[1]) for (int i = 0; i < 2; i++) {
+			vec2 way = decks[i].zw - decks[i].xy, to = root - decks[i].xy;
+			if (distance(to, way * clamp(dot(to, way) / max(dot(way, way), 0.01), 0.0, 1.0)) < deck_half) hgt = 0.0;
+		}
 		float dz;
 		if (hgt > 0.0 && divot(root, 0.0, dz) > 0.25) hgt = 0.0;
 		hgt *= mix(0.22, 1.0, smoothstep(0.08, 0.42, distance(root, ball.xz))); // the ball presses the grass down

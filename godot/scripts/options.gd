@@ -8,6 +8,7 @@ const PICKS := {
 	pace = ["Swipe for full power", ["Gentle", "Normal", "Fast"]],
 	jumps = ["Teleport to your ball", ["Off", "On"]],
 	quality = ["Quality", ["Low", "Medium", "High"]],
+	fine = ["Resolution", ["67%", "80%", "Full"]],
 	full = ["Full screen", ["Off", "On"]],
 	fps = ["Frame rate counter", ["Off", "On"]],
 	sound = ["Sound", ["Off", "On"]]}
@@ -36,8 +37,8 @@ func _init(hud: Hud) -> void:
 		var p := VBoxContainer.new(); p.add_theme_constant_override("separation", 12); body.add_child(p); _pages[n] = p
 	for k: String in ["chase", "pace", "jumps"]: _pick(k, _pages.Game)
 	_note = hud._label(15, 500, Hud.PALE); _note.modulate.a = .8; _pages.Game.add_child(_note)
-	for k: String in ["quality", "full", "fps"]: _pick(k, _pages.Graphics)
-	var said := hud._label(15, 500, Hud.PALE); said.modulate.a = .8; said.text = "Low has no shadows and no reflections in the lakes, and is the fastest."; _pages.Graphics.add_child(said)
+	for k: String in ["quality", "fine", "full", "fps"]: _pick(k, _pages.Graphics)
+	var said := hud._label(15, 500, Hud.PALE); said.modulate.a = .8; said.text = "Low has no shadows and no reflections in the lakes, and is the fastest. A lower resolution is sharpened again, and helps most on a 4K screen."; _pages.Graphics.add_child(said)
 	_pick("sound", _pages.Sound)
 	hud.sound_rows(_pages.Sound)
 	hud.sens_row(_pages.Controls, 330)

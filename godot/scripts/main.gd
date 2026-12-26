@@ -78,6 +78,7 @@ var _yaw_was := 0.0
 var sens := 1.0
 var jumps := true ## when you host: players may go straight to their ball or the next tee
 var quality := 1
+var fine := 2 ## how much of the screen's resolution the course is drawn in, see _options
 var outfit := Look.new() ## what you wear
 var counting := false ## the frame rate counter is on
 var _lie := "" ## what the ball is resting on
@@ -103,7 +104,7 @@ func _ready() -> void:
 	fx = Fx.new(); add_child(fx)
 	hud = Hud.new(); add_child(hud)
 	buggy = Buggy.new(); add_child(buggy)
-	cam = Camera3D.new(); cam.near = .06; cam.far = 2500; add_child(cam)
+	cam = Camera3D.new(); cam.near = .06; cam.far = 2500; cam.cull_mask &= ~World.MIRRORED; add_child(cam)
 	held = Held.new(); add_child(held)
 	party = Party.new(); party.main = self; add_child(party)
 	party.changed.connect(func() -> void: hud.lobby(party))
@@ -304,6 +305,7 @@ func _load() -> void:
 	sens = clampf(float(c.get_value("game", "sensitivity", 1.0)), .01, 4)
 	sw.pace = clampi(int(c.get_value("game", "pace", 1)), 0, 2)
 	quality = clampi(int(c.get_value("game", "quality", 1)), 0, 2)
+	fine = clampi(int(c.get_value("game", "fine", 2)), 0, 2)
 	jumps = bool(c.get_value("game", "jumps", true))
 	chasing = bool(c.get_value("game", "chase", true))
 	outfit = Look.from(c.get_value("game", "look", []))
@@ -344,7 +346,7 @@ func _save() -> void:
 		for k: String in rounds[i]: c.set_value(_part(i), k, rounds[i][k])
 		c.set_value(_part(i), "layout", Courses.ALL[i].get("layout", 1))
 	c.set_value("game", "course", home)
-	c.set_value("game", "sensitivity", sens); c.set_value("game", "pace", sw.pace); c.set_value("game", "quality", quality); c.set_value("game", "chase", chasing); c.set_value("game", "jumps", jumps); c.set_value("game", "fps", counting); c.set_value("game", "look", outfit.pack())
+	c.set_value("game", "sensitivity", sens); c.set_value("game", "pace", sw.pace); c.set_value("game", "quality", quality); c.set_value("game", "fine", fine); c.set_value("game", "chase", chasing); c.set_value("game", "jumps", jumps); c.set_value("game", "fps", counting); c.set_value("game", "look", outfit.pack())
 	c.set_value("game", "muted", Sfx.muted); c.set_value("game", "name", hud.nick.text)
 	for k: String in Sfx.KINDS: c.set_value("sound", k, Sfx.level[k])
 	Keys.to(c)
@@ -352,19 +354,20 @@ func _save() -> void:
 
 func _options() -> void:
 	hud.show_sens(sens)
-	hud.show_options({pace = sw.pace, jumps = int(jumps), chase = int(chasing), quality = quality, fps = int(counting), full = int(_is_full()), sound = int(not Sfx.muted)})
+	hud.show_options({pace = sw.pace, jumps = int(jumps), chase = int(chasing), quality = quality, fine = fine, fps = int(counting), full = int(_is_full()), sound = int(not Sfx.muted)})
 	if hud.meter.visible != counting: hud.meter.watch(counting)
 	hud.show_sound()
 	for i in world.grass.size():
 		var o: MultiMeshInstance3D = world.grass[i].node
 		o.multimesh.visible_instance_count = int(o.multimesh.instance_count * [.4, .75, 1.0][quality])
-	get_viewport().scaling_3d_scale = [.75, 1.0, 1.0][quality]
+	get_viewport().scaling_3d_mode = Viewport.SCALING_3D_MODE_FSR if fine < 2 else Viewport.SCALING_3D_MODE_BILINEAR
+	get_viewport().scaling_3d_scale = minf([.75, 1.0, 1.0][quality], [.67, .8, 1.0][fine])
 	get_viewport().msaa_3d = [Viewport.MSAA_DISABLED, Viewport.MSAA_2X, Viewport.MSAA_4X][quality]
 	world.env.ssao_enabled = quality > 0
 	(world.env.sky.sky_material as ShaderMaterial).set_shader_parameter("steps", [12, 24, 40][quality])
 	world.mirrors = quality
 	world.wild.few = quality == 0
-	world.sun.shadow_enabled = quality > 0
+	world.shadows(quality)
 	RenderingServer.directional_shadow_atlas_set_size([2048, 4096, 8192][quality], true)
 
 func _menu(what: String) -> void:
@@ -433,6 +436,7 @@ func _choose(what: String, i: int) -> void:
 	match what:
 		"pace": sw.pace = i
 		"quality": quality = i
+		"fine": fine = i
 		"chase": chasing = i == 1
 		"fps": counting = i == 1
 		"sound": Sfx.muted = i == 0
@@ -1290,6 +1294,9 @@ func _stride(dt: float, face: float) -> void:
 			o = o.normalized() * q
 			x = t.x + o.x
 			z = t.z + o.y
+	if Course.decks:
+		var on := Course.railed(Vector2(P.x, P.z), Vector2(x, z), .3)
+		x = on.x; z = on.y
 	if Course.is_wet(x, z):
 		if not Course.is_wet(x, P.z): z = P.z
 		elif not Course.is_wet(P.x, z): x = P.x

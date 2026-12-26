@@ -69,8 +69,8 @@ func _ready() -> void:
 			var read := read_putt() if g.sw.club.putt else Vector2.ZERO
 			g.aim += read.x
 			g.dirs(); var full: float = g.metres(g.sw.max_back())
-			if read.y: shot(clampf(pow(read.y / g.sw.club.v, 2), .02, 1)); continue
-			shot(clampf(d * 1.12 / full if g.sw.club.putt else pow(clampf(d * .95 / full, 0, 1), 1 / .78), .1, 1))
+			if read.y: shot(clampf(pow(read.y / g.sw.club.v, 2) * (1 + maxf(0, n - 8) * .06), .02, 1)); continue # harder if it keeps rolling back
+			shot(clampf(d * 1.12 / full if g.sw.club.putt else pow(clampf(d * .95 / full, 0, 1), 1 / .78) * (1 + maxf(0, n - 8) * .06), .1, 1))
 		if g.scores.size() <= hole and not g.phase == "done": print("gave up on hole ", hole + 1, " at ", g.ball.pos()); bad += 1; break
 	print(Course.about.name, " scores ", g.scores, " total ", g.total(), "; shots from ", lies, "; wrong tees refused ", wrong, "; drops chosen ", drops)
 	if most == 18:
