@@ -51,4 +51,10 @@ func _ready() -> void:
 		away.append(Vector2(b.x, b.z).distance_to(at))
 	away.sort(); print("slow balls on real slopes: usually stop within %.1f m, 9 in 10 within %.1f m, worst %.1f m" % [away[away.size() / 2], away[away.size() * 9 / 10], away[-1]])
 	if away[away.size() * 9 / 10] > 8: bad += 1; print("FAIL balls run away downhill")
+	# but one on a steep bank must: this one drops 15 degrees to the first green of the second course
+	Course.use(1); var h1: Dictionary = Course.holes[0]; Course.pin = h1.pin; var q1 := Course.along(h1, h1.length - 23); var top := Vector2(q1[0], q1[1])
+	var r := Ball.new(); r.x = top.x; r.z = top.y; r.y = Course.ground(r.x, r.z) + .03; r.vx = q1[2] * .5; r.vz = q1[3] * .5; r.rolling = true; r.landed = true; r.moving = true
+	while r.moving: r.step(1.0 / 240)
+	var far := top.distance_to(Vector2(r.x, r.z)); print("a slow ball on a 15 degree bank rolls %.1f m, to a slope of %.1f degrees" % [far, rad_to_deg(atan(Course.slope(r.x, r.z).length()))])
+	if far < 4: bad += 1; print("FAIL it stopped on the bank")
 	print("problems: ", bad); get_tree().quit()
