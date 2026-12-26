@@ -60,10 +60,14 @@ func _ready() -> void:
 	fail(off < .45, "the marker follows the shot you choose (hills change the high ones by up to %d%%)" % roundi(off * 100))
 	# the key
 	g.ball.x = spots.fairway.x; g.ball.z = spots.fairway.y; g.lined = {}; g.setup(); g.set_club(10); g.set_shot("normal"); var got := []
-	for i in 4:
-		got.append(g.shot_now())
-		var e := InputEventKey.new(); e.physical_keycode = KEY_X; e.keycode = KEY_X; e.pressed = true; g._unhandled_input(e)
-	fail(got == ["normal", "flop", "bump", "normal"], "X goes round them: %s" % [got])
+	var was: float = g.aim
+	var x := func(down: bool) -> void: var e := InputEventKey.new(); e.physical_keycode = KEY_X; e.keycode = KEY_X; e.pressed = down; g._unhandled_input(e)
+	for way: Vector2 in [Vector2(60, 5), Vector2(-8, -70), Vector2(-70, 10), Vector2(3, 4), Vector2(0, -40)]:
+		x.call(true); fail(g.hud.wheel.visible, "X opens the wheel"); g.move(way.x, way.y); g.set_club(0); x.call(false); got.append(g.shot_now())
+	fail(got == ["flop", "normal", "bump", "bump", "normal"] and g.aim == was and g.club == 10, "the wheel picks the shot you push towards, a small nudge changes nothing: %s" % [got])
+	x.call(true); g.move(80, 0); var tap := InputEventMouseButton.new(); tap.button_index = MOUSE_BUTTON_LEFT; tap.pressed = true; g._unhandled_input(tap)
+	fail(g.shot_now() == "flop" and g.phase == "aim" and not g.hud.wheel.visible, "a click picks too, and does not swing"); x.call(false)
+	g.set_club(0); x.call(true); fail(not g.hud.wheel.visible, "no wheel for a driver"); x.call(false); g.set_club(10)
 	g.set_shot("bump"); g.set_club(0); fail(g.shot_now() == "normal", "a driver plays no bump and run"); g.set_club(8); fail(g.shot_now() == "bump", "but a 9 iron has it again")
 	g.tick(1.0 / 60); fail(g.hud._shot_b.bump.visible and not g.hud._shot_b.flop.visible and g.hud._shots.modulate.a == 1, "the names on screen")
 	g.press(); for i in 80: g.tick(1.0 / 60)

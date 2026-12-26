@@ -508,6 +508,7 @@ func pause(on: bool) -> void:
 	hud.chart.visible = false
 	scope(false)
 	picking = false
+	hud.wheel.visible = false
 	if on: release()
 	paused = on
 	hud.open_menu(on, party)
@@ -554,7 +555,8 @@ func _unhandled_input(e: InputEvent) -> void:
 	elif e is InputEventMouseButton:
 		if relief: return # the pointer is free, to choose with
 		if e.button_index == MOUSE_BUTTON_LEFT:
-			if e.pressed:
+			if e.pressed and hud.wheel.visible: hold_wheel(false) # a click chooses as well
+			elif e.pressed:
 				_capture(true)
 				press()
 			else: release()
@@ -571,14 +573,12 @@ func _unhandled_input(e: InputEvent) -> void:
 				else: press()
 			else: release()
 		elif Keys.is_it(e, "spin"): hold_pick(e.pressed)
+		elif Keys.is_it(e, "shot"): hold_wheel(e.pressed)
 		elif e.pressed:
 			var k: int = e.physical_keycode
 			if Keys.is_it(e, "ride") and phase in ["roam", "drive"]: ride()
 			elif Keys.is_it(e, "prev"): set_club(posmod(club - 1, Ball.CLUBS.size()))
 			elif Keys.is_it(e, "next"): set_club((club + 1) % Ball.CLUBS.size())
-			elif Keys.is_it(e, "shot"):
-				var all := shots_here()
-				set_shot(all[(all.find(shot_now()) + 1) % all.size()])
 			elif Keys.is_it(e, "call"): call_buggy()
 			elif Keys.is_it(e, "range"): scope(not held.scope_up)
 			elif Keys.is_it(e, "map"): hud.chart.visible = not hud.chart.visible and phase != "swing"
@@ -603,7 +603,8 @@ func _unhandled_input(e: InputEvent) -> void:
 
 var _aimed := false ## the marks on the ground are out of date. A quick mouse moves many times in a frame, and they need drawing only once
 func move(dx: float, dy: float) -> void:
-	if held.scope_up:
+	if hud.wheel.visible: hud.wheel.move(Vector2(dx, dy))
+	elif held.scope_up:
 		var k := .00035 if held.looking() else .0011
 		if phase == "aim":
 			aim += dx * k
@@ -775,7 +776,7 @@ func auto_club() -> int:
 	return maxi(b, Ball.IRON_7) if lie in ["sand", "deep"] else b
 
 func set_club(i: int) -> void:
-	if phase != "aim": return
+	if phase != "aim" or hud.wheel.visible: return
 	club = i
 	sw.club = bat()
 	hud.set_club(i)
@@ -848,8 +849,19 @@ func landing() -> Vector3:
 	_spot = Vector3(b.x, maxf(Course.ground(b.x, b.z), Course.WATER), b.z)
 	return _spot
 
+## The wheel of shots, open while the key is held. Letting go takes the one you point at.
+func hold_wheel(on: bool) -> void:
+	if on == hud.wheel.visible: return
+	if not on:
+		hud.wheel.visible = false
+		if hud.wheel.on in shots_here(): set_shot(hud.wheel.on)
+		return
+	if phase != "aim" or picking or held.scope_up or held.card_up or hud.chart.visible: return
+	if shots_here().size() < 2: hud.say("", "Only one kind of shot with this club from here", 1.5)
+	else: hud.wheel.open(shots_here(), shot_now())
+
 func hold_pick(on: bool) -> void:
-	if on == picking or on and (phase != "aim" or Ball.CLUBS[club].putt or held.scope_up or held.card_up): return
+	if on == picking or on and (hud.wheel.visible or phase != "aim" or Ball.CLUBS[club].putt or held.scope_up or held.card_up): return
 	picking = on
 	if on:
 		_picked = 0
@@ -1552,7 +1564,9 @@ func _show(dt: float) -> void:
 	Sfx.motor(absf(buggy.v) if phase == "drive" and not paused else 0.0, buggy.boost > 0, buggy.air, buggy.drift != 0)
 	Sfx.woods(clampf(Course.trees_near(eye.x, eye.z).size() / 6.0, 0, 1))
 	Sfx.swing(sw.w if phase == "swing" else 0.0)
-	if phase != "aim": picking = false
+	if phase != "aim":
+		picking = false
+		hud.wheel.visible = false
 	hud.spin.visible = not putt and not held.card_up and not held.scope_up and (phase == "aim" or phase in ["swing", "back"] and not sw.done)
 	if hud.spin.visible: hud.spin.show_spin(spin(), Swing.limits(bat(), Course.surface(ball.x, ball.z)), reach().x * Ball.share(bat(), Course.surface(ball.x, ball.z)) * Course.YD, picking)
 	hud.show_shots(shots_here() if phase == "aim" and not held.card_up and not held.scope_up else [], shot_now())

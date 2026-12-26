@@ -39,6 +39,7 @@ var arrow_angle := 0.0
 var mark := Vector2(-1, -1)
 var feedback: Feedback
 var spin: SpinPick
+var wheel: ShotWheel ## the kinds of shot, while its key is held
 var wardrobe: Wardrobe ## the character screen
 var meter: Meter ## frames a second
 var spot: Spot ## where you would land, from above
@@ -199,6 +200,7 @@ func _ready() -> void:
 		row.add_child(b); clubs.append(b)
 	feedback = Feedback.new(); play.add_child(feedback)
 	spin = SpinPick.new(); play.add_child(spin)
+	wheel = _full(ShotWheel.new(), play)
 	spot = Spot.new(); play.add_child(spot)
 	_dot = _full(Control.new(), play)
 	_dot.mouse_filter = Control.MOUSE_FILTER_IGNORE
@@ -237,7 +239,7 @@ func _let_through(c: Node) -> void:
 	for k in c.get_children(): _let_through(k)
 
 const HOW := "Aim with the mouse and scroll to change club. Hold the left button or {jump} to step up to the ball, sweep right to take the club back, then left to swing (the other way round if you choose left-handed under Your golfer).\nHow far back you go and how fast you swipe through set the power.\nStay level to hit it straight: drift down and it draws, drift up and it fades.\nThe panel in the bottom right shows your speed, path and shot shape.\nWalk with {walk}, jump with {jump}, or press {ride} by the buggy to drive.\nHold {spin} and move the mouse to add spin, and press {shot} for a flop, splash, punch or bump and run.\nHold right click for the rangefinder, {card} for your scorecard, and {map} for the map.\nPlay the holes in order: the arrow leads you to the next tee."
-const CHEAT := "\nHold click: step up and swing      Scroll, {prev}, {next}: change club\n1, 3 to 9: that club (5 again: 5 wood)      0: wedges      {putter}: putter\n{walk}, {run}: walk, run      {jump}: jump      {go}: go to your ball or the next tee\nKeep {jump} down, hold {left} or {right} and turn the same way: every hop gets faster\n{ride}: get in or out of the buggy      {call}: call it over      {jump} in a turn: drift\nHold {spin} or the wheel and move the mouse: spin      Tap {spin}: normal spin      {shot}: shot type\nRight click or {range}: rangefinder      {card}: scorecard      {map}: map\n{restart}: restart hole      {mute}: sound on or off      {fps}: frame rate"
+const CHEAT := "\nHold click: step up and swing      Scroll, {prev}, {next}: change club\n1, 3 to 9: that club (5 again: 5 wood)      0: wedges      {putter}: putter\n{walk}, {run}: walk, run      {jump}: jump      {go}: go to your ball or the next tee\nKeep {jump} down, hold {left} or {right} and turn the same way: every hop gets faster\n{ride}: get in or out of the buggy      {call}: call it over      {jump} in a turn: drift\nHold {spin} or the wheel and move the mouse: spin      Tap {spin}: normal spin      Hold {shot} and move the mouse: shot type\nRight click or {range}: rangefinder      {card}: scorecard      {map}: map\n{restart}: restart hole      {mute}: sound on or off      {fps}: frame rate"
 var _how: Label
 var _cheat: Label
 var controls: Controls
@@ -660,7 +662,7 @@ func show_shots(all: Array, now: String) -> void:
 		b.add_theme_font_override("font", font(700 if k == now else 500))
 		b.text = ("[ %s ]" if k == now and all.size() > 1 else "%s") % Ball.SHOTS[k].n
 	_shot_key.visible = all.size() > 1
-	_shot_key.text = Keys.fill("{shot} to change")
+	_shot_key.text = Keys.fill("Hold {shot} to change")
 
 func set_club(i: int) -> void:
 	for k in clubs.size():
