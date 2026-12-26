@@ -132,6 +132,7 @@ func _plan() -> void:
 		# how the green lies: higher at the back, a shoulder one way and a swale the other
 		var a1 := rng.randf() * TAU
 		h.green = [rng.randf_range(.012, .022), rng.randf_range(-.012, .012), rng.randf_range(.12, .34), cos(a1), sin(a1), rng.randf_range(.08, .2), rng.randf() * TAU, rng.randf() * TAU]
+		h.humps = _shape(h)
 		holes.append(h)
 		if first:
 			for b: Array in Courses.BUNKERS_1: bunkers.append(b)
@@ -208,17 +209,48 @@ func _raised(x: float, z: float, h: float) -> float:
 		if d < 3: h = maxf(h, lerpf(ISLE, -3.6, ss(.3, 1.4, d)))
 	return h
 
+## What gives each green its own shape: a lean, a step across it, and humps and hollows.
+## All of it is added when a course is loaded, on top of the ground that is stored (see _load).
+func _shape(h: Dictionary) -> Dictionary:
+	var rng := RandomNumberGenerator.new()
+	rng.seed = 7100 + h.n * 13 + id * 1000 + ANOTHER.get(id * 100 + h.n, 0) * 331
+	var way := rng.randf() * TAU
+	var bumps := []
+	var turn := rng.randf() * TAU
+	for i in 4: # spread round the green, up and down by turns
+		var a := turn + i * TAU / 4 + rng.randf_range(-.45, .45)
+		var out: float = h.r * rng.randf_range(.35, .85)
+		bumps.append([cos(a) * out, sin(a) * out, rng.randf_range(.20, .36) * (1 if i % 2 else -1), 1 / (2 * pow(rng.randf_range(3.6, 5.0), 2))])
+	return {back = rng.randf_range(.006, .014), side = rng.randf_range(-.014, .014), step = rng.randf_range(.20, .38), x = cos(way), z = sin(way), at = rng.randf_range(-3.0, 1.0), bumps = bumps}
+
+## Greens (course times 100 and hole) whose first shape came out too steep or too flat, and which one they have instead.
+const ANOTHER := {1: 1, 2: 2, 3: 4, 5: 6, 12: 6, 104: 6, 105: 6, 109: 3, 113: 7, 204: 1, 206: 5, 208: 6, 211: 8, 302: 6, 303: 2, 309: 5, 310: 4, 312: 8, 314: 4, 406: 5, 417: 4}
+
+func humps(q: Dictionary, x: float, z: float, e: float) -> float:
+	var k := 1 - ss(-1.5, 3.0 if q.has("island") else 6.0, e)
+	if k <= 0: return 0
+	var s: Dictionary = q.humps
+	var u: float = x - q.gx
+	var v: float = z - q.gz
+	var h: float = s.back * (u * q.ex + v * q.ez) + s.side * (v * q.ex - u * q.ez) + s.step * (ss(-4.2, 4.2, u * s.x + v * s.z - s.at) - .5)
+	for b: Array in s.bumps: h += b[2] * exp(-((u - b[0]) * (u - b[0]) + (v - b[1]) * (v - b[1])) * b[3])
+	return h * k
+
 func _pin(h: Dictionary) -> Vector2: # a fairly level spot on the green
 	var rng := RandomNumberGenerator.new()
 	rng.seed = 900 + h.n + id * 1000
 	var best := Vector2(h.gx, h.gz)
 	var least := 1e9
-	for i in 40:
+	for i in 60:
 		var a := rng.randf() * TAU
 		var q := sqrt(rng.randf()) * (float(h.r) - 5)
 		var p := Vector2(h.gx + cos(a) * q, h.gz + sin(a) * q)
-		var s := slope(p.x, p.y).length()
-		if s < .03 and q > 3: return p
+		if q < 3: continue
+		var s := slope(p.x, p.y).length() # a putt that just misses has to come to rest near by
+		for k in 12:
+			var out := 1.8 if k % 2 else 3.6
+			s = maxf(s, slope(p.x + out * cos(k * TAU / 12), p.y + out * sin(k * TAU / 12)).length() * (.75 if k % 2 else .6))
+		if s < .042: return p
 		if s < least: least = s; best = p
 	return best
 
@@ -227,6 +259,13 @@ func _load() -> void:
 	var n := (NX + 1) * (NZ + 1)
 	grid = f.get_buffer(n * 4).to_float32_array()
 	field = f.get_buffer(n * 16).to_float32_array()
+	for q in holes: # the shape of the greens is worked out here, so it can change without storing the ground again
+		var far: float = q.r * 1.2 + 9
+		for j in range(maxi(0, floori((q.gz - far - Z0) / CELL)), mini(NZ, ceili((q.gz + far - Z0) / CELL)) + 1):
+			for i in range(maxi(0, floori((q.gx - far - X0) / CELL)), mini(NX, ceili((q.gx + far - X0) / CELL)) + 1):
+				var x := X0 + i * CELL
+				var z := Z0 + j * CELL
+				if blob(x, z, q.gx, q.gz, q.r) < 6: grid[j * (NX + 1) + i] = height(x, z)
 	for i in f.get_32(): paths.append(f.get_var())
 	var d: Dictionary = JSON.parse_string(FileAccess.get_file_as_string(file("plants", "json")))
 	plants = d.inst
@@ -428,15 +467,17 @@ func height(x: float, z: float) -> float:
 				open = maxf(open, ss(creek - 9, creek, at[1]))
 			h = lerpf(minf(h, cap), h, open)
 	for q: Dictionary in n.h:
-		if q.old: continue
 		var e := blob(x, z, q.gx, q.gz, q.r)
+		if q.old:
+			if e < 6: h += humps(q, x, z, e)
+			continue
 		if e < 13:
 			var f: float = (x - q.gx) * q.ex + (z - q.gz) * q.ez # towards the back
 			var r: float = (z - q.gz) * q.ex - (x - q.gx) * q.ez
 			var a: Array = q.green
 			var w: float = f * a[3] + r * a[4]
 			var g: float = q.gy + a[0] * f + a[1] * r + a[2] * ss(1.4, 9.8, w) + .075 * sin(.24 * f - .19 * r + a[6]) - a[5] * ss(4, 14, f * sin(a[7]) + r * cos(a[7]))
-			h = lerpf(g, h, ss(-.5, 13, e))
+			h = lerpf(g, h, ss(-.5, 13, e)) + humps(q, x, z, e)
 		e = d_tee_of(q, x, z)
 		if e < 16: h = lerpf(q.ty, h, ss(0, 16, e))
 	return h - .95 * (1 - ss(-2.6, .4, d_bunker(x, z)))

@@ -66,7 +66,8 @@ func result(sw: Swing, r: Dictionary) -> void:
 		for q: Array in [[r.path_tilt, "Club too far out" if r.path_tilt * way > 0 else "Club pulled in"], [r.hard_tilt, "Swung too hard, face open"], [r.slope_tilt, "Curved by the slope"], [r.lie_tilt, "The grass turned the club"], [r.spin_tilt, "Bent by the spin you chose"]]:
 			var push: float = q[0] * signf(curve)
 			if absf(curve) >= .12 and push > most: most = push; reason = q[1]
-		if absf(curve) < .12 and absf(r.hard_tilt) > 2.6: reason = "Swung too hard, so it starts " + ("right" if way > 0 else "left")
+		if absf(curve) < .12 and absf(r.pushed) >= 1 and absf(hit_off) <= LANE: reason = "The slope sent it " + ("right" if r.pushed > 0 else "left")
+		elif absf(curve) < .12 and absf(r.hard_tilt) > 2.6: reason = "Swung too hard, so it starts " + ("right" if way > 0 else "left")
 		elif absf(curve) < .12 and absf(hit_off) > LANE: reason = "Off line, but your spin evened it out" if absf(r.spin_tilt) > absf(r.slope_tilt) else "Off line, but the slope evened it out"
 	queue_redraw()
 

@@ -14,6 +14,7 @@ const float HALF_PATH = 1.35;
 uniform vec2 pin;
 #endif
 varying vec3 wp;
+varying float hollow; // how far the ground here lies below what is round it
 
 void vertex() { // a flat square of the course, lifted to its height
 	vec2 w = (MODEL_MATRIX * vec4(VERTEX, 1.0)).xz;
@@ -23,6 +24,8 @@ void vertex() { // a flat square of the course, lifted to its height
 	VERTEX.y = texelFetch(heights, i, 0).r;
 	NORMAL = normalize(vec3(l - r, 2.0 * CELL, u - d));
 	wp = vec3(w.x, VERTEX.y, w.y);
+	hollow = (texelFetch(heights, max(i - ivec2(2, 0), ivec2(0)), 0).r + texelFetch(heights, min(i + ivec2(2, 0), e), 0).r
+		+ texelFetch(heights, max(i - ivec2(0, 2), ivec2(0)), 0).r + texelFetch(heights, min(i + ivec2(0, 2), e), 0).r) * 0.25 - VERTEX.y;
 }
 vec4 smooth_field(vec2 q) { // rounds the corners between the stored points
 	vec2 u = (q - CORNER) / CELL, i = floor(u), f = u - i, size = CELLS + 1.0;
@@ -176,5 +179,12 @@ void fragment() {
 	ALBEDO = c;
 	ROUGHNESS = mix(1.0, 0.45, wet);
 	SPECULAR = mix(0.2 * turfy, 0.4, wet);
+	float shape = (1.0 - smoothstep(0.0, 9.0, G)) * (1.0 - max(sand, way)); // greens are close-cut, so light shows every rise and fall of them: more than it would really, to read a putt by. Less where the sun is low, which shows them by itself
+	if (shape > 0.0) {
+		vec3 up = (INV_VIEW_MATRIX * vec4(normalize(NORMAL), 0.0)).xyz;
+		NORMAL = (VIEW_MATRIX * vec4(normalize(vec3(up.xz * (1.0 + clamp((sun_dir.y - 0.19) * 18.0, 0.8, 4.0) * shape), up.y).xzy), 0.0)).xyz;
+		float low = clamp(hollow * 9.0, -0.45, 0.55) * shape;
+		ALBEDO *= mix(1.0, 0.82 - 0.14 * smoothstep(0.35, 0.6, sun_dir.y), shape) * mix(vec3(1.0), low > 0.0 ? vec3(0.52, 0.66, 0.60) : vec3(1.34, 1.30, 1.12), abs(low) * 1.6); // damp and dark in the hollows, dry and pale on the crowns
+	}
 	NORMAL = normalize(NORMAL - (VIEW_MATRIX * vec4(bump.x, 0.0, bump.y, 0.0)).xyz);
 }

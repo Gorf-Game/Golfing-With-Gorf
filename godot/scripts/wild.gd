@@ -4,15 +4,15 @@ class_name Wild extends Node3D
 
 ## many: how many there may be. from, to: how far from you they turn up. keep: they are gone beyond this. shy: how near you can come. small: too far off to see one appear, even in front of you
 const KINDS := {
-	"rabbit": {many = 4, from = 14.0, to = 75.0, keep = 100.0, shy = 11.0, small = 55.0, each = [1, 2]},
-	"squirrel": {many = 3, from = 12.0, to = 60.0, keep = 85.0, shy = 8.0, small = 45.0, each = [1, 1]},
-	"robin": {many = 4, from = 14.0, to = 70.0, keep = 100.0, shy = 10.0, small = 45.0, each = [2, 4]},
-	"crow": {many = 3, from = 25.0, to = 110.0, keep = 140.0, shy = 15.0, small = 80.0, each = [1, 3]},
-	"duck": {many = 5, from = 10.0, to = 130.0, keep = 170.0, shy = 7.0, small = 90.0, each = [2, 5]},
+	"rabbit": {many = 7, from = 14.0, to = 65.0, keep = 90.0, shy = 11.0, small = 55.0, each = [1, 3]},
+	"squirrel": {many = 5, from = 12.0, to = 55.0, keep = 80.0, shy = 8.0, small = 45.0, each = [1, 2]},
+	"robin": {many = 8, from = 14.0, to = 60.0, keep = 85.0, shy = 10.0, small = 45.0, each = [2, 4]},
+	"crow": {many = 5, from = 25.0, to = 110.0, keep = 140.0, shy = 15.0, small = 80.0, each = [1, 3]},
+	"duck": {many = 8, from = 10.0, to = 130.0, keep = 170.0, shy = 7.0, small = 90.0, each = [2, 5]},
 	"deer": {many = 3, from = 70.0, to = 170.0, keep = 300.0, shy = 38.0, small = 150.0, each = [1, 3]}}
-const DEER := .15 ## the chance of deer on a hole
+const DEER := .20 ## the chance of deer on a hole
 const FISH := 6 ## how many swim where you can see them, near the bank
-const SOON := .35 ## seconds between looks at who is missing
+const SOON := .25 ## seconds between looks at who is missing
 
 class Beast:
 	var kind := ""
@@ -281,11 +281,11 @@ func _missing(dt: float, cam: Camera3D, me: Vector2, hole: int) -> void:
 	if _look < 0:
 		_look = SOON
 		var k: String = ["rabbit", "squirrel", "robin", "crow", "duck"][randi() % 5]
-		if count(k) == 0 or k in ["rabbit", "squirrel"] and count(k) < KINDS[k].many * (.5 if few else 1.0):
+		if count(k) < KINDS[k].many * (.5 if few else 1.0) * (1.0 if k in ["rabbit", "squirrel"] else .5): # the birds come a few at a time
 			if randf() < {"rabbit": .5, "squirrel": .5, "robin": .25, "crow": .15, "duck": .6}[k] * (.6 if Course.bare else 1.0): bring(k, cam, me)
 	_over -= dt
 	if _over < 0:
-		_over = randf_range(35, 80)
+		_over = randf_range(25, 55)
 		if randf() < .35: _hawk(me)
 		else: _flock(me)
 
@@ -377,7 +377,7 @@ func _move(b: Beast, dt: float) -> void:
 		n.y = Course.WATER
 	else:
 		var look := ahead(b.yaw) * (1.0 if b.v < 3 else 2.5)
-		stuck = Course.is_out(n.x + look.x, n.z + look.z) or Course.d_lake(n.x + look.x, n.z + look.z) < 4 or Course.d_house(n.x + look.x, n.z + look.z) < 1
+		stuck = Course.is_out(n.x + look.x, n.z + look.z) or Course.d_lake(n.x + look.x, n.z + look.z) < 4 or Course.is_wet(n.x + look.x, n.z + look.z) or Course.d_house(n.x + look.x, n.z + look.z) < 1
 		if not stuck and b.state != "tree":
 			for t: Dictionary in Course.trees_near(n.x + look.x * .5, n.z + look.z * .5):
 				if Vector2(t.x - n.x - look.x * .5, t.z - n.z - look.z * .5).length() < t.tr + (.55 if b.kind == "deer" else .25): stuck = true
@@ -579,10 +579,10 @@ func _fish_leap(dt: float, cam: Camera3D, me: Vector2, fx: Fx) -> void:
 	if _leap == null:
 		_jump -= dt
 		if _jump > 0: return
-		_jump = randf_range(5, 16)
+		_jump = randf_range(3, 9)
 		var p := Vector2.INF
-		for i in 4: if p == Vector2.INF or not cam.is_position_in_frustum(Vector3(p.x, Course.WATER, p.y)): p = _water_by(me, 5, 38)
-		if p == Vector2.INF or not cam.is_position_in_frustum(Vector3(p.x, Course.WATER, p.y)): _jump = 1.5; return
+		for i in 6: if p == Vector2.INF or not cam.is_position_in_frustum(Vector3(p.x, Course.WATER, p.y)): p = _water_by(me, 5, 55)
+		if p == Vector2.INF or not cam.is_position_in_frustum(Vector3(p.x, Course.WATER, p.y)): _jump = .7; return
 		var way := Vector2.from_angle(randf() * TAU)
 		if not fits("duck", p.x + way.x * 1.6, p.y + way.y * 1.6): return
 		_leap = _take("fish")

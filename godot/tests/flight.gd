@@ -10,6 +10,7 @@ func _ready() -> void:
 	var kept := 0
 	for h: Array in ref.h:
 		if Course.first_share(h[0], h[1]) < 1 or Course.d_path(h[0], h[1]) < 1.5 and h[4] != "sand": continue # now part of the rest of the course
+		if Course.d_green(h[0], h[1]) < 6: continue # the greens have been given more shape since
 		kept += 1
 		worst = maxf(worst, maxf(absf(c.height(h[0], h[1]) - h[2]), absf(c.ground(h[0], h[1]) - h[3])))
 		if c.surface(h[0], h[1]) != h[4]: wrong += 1

@@ -148,6 +148,10 @@ static func allow(c: Dictionary, sp: float, s: Vector2) -> Vector2:
 	_bends[key] = Vector2(-atan2(at.x, at.y), k)
 	return _bends[key]
 
+## How many degrees to the right a side slope sends the ball off. A lofted face turns much further off line on a slope than a straight one.
+static func off_slope(c: Dictionary, across: float) -> float:
+	return -clampf(across, -14, 14) * .6 * tan(deg_to_rad(minf(c.l * 1.65, 58)))
+
 ## Sends the ball off. Returns what happened: power, a note, and in degrees where it starts and what tilts its spin (positive curves right). mess is the random part of a bad lie, -0.5 to 0.5.
 func strike(ball: Ball, aim: float, uphill: float, across: float, lie: String, mess: float) -> Dictionary:
 	# low (pulled in) draws then hooks, high (pushed out) fades then slices. A draw curves left for a right-hander and right for a left-hander
@@ -171,12 +175,13 @@ func strike(ball: Ball, aim: float, uphill: float, across: float, lie: String, m
 	var hard_tilt := late * 2.6 * way
 	var path_tilt := 0.0 if putt else way * q * (48 if club.h == "wood" else 40)
 	var slope_tilt := 0.0 if putt else -across * .9
+	var pushed := 0.0 if putt else off_slope(club, across) # and on a side slope the face looks down it, so the ball starts out that way too
 	var chosen := Vector4(1, 0, 0, 1) if putt else effect(spin)
 	var lean := clampf(hard_tilt + (path_tilt + slope_tilt) + grab + chosen.y, -55, 55)
 	var tilt := lean * D
 	var sp: float = club.v * (eff if putt else pow(eff, .82)) * (1.0 if putt else pow(Ball.share(club, lie) * lost, .6)) * (1 - (.12 if putt else .16) * u)
 	var to := allow(club, sp, spin) # side spin bends the shot, but not away from where you aim
-	dir += to.x
+	dir += to.x + pushed * D
 	sp *= chosen.w * to.y
 	var loft: float = club.l * (1 - .14 * u)
 	if lie == "deep": loft *= .88 # it comes out low and hot
@@ -211,4 +216,4 @@ func strike(ball: Ball, aim: float, uphill: float, across: float, lie: String, m
 			var gone := roundi((1 - Ball.share(club, lie) * lost) * 100)
 			note = {"rough": "The rough took %d%%", "deep": "The long grass grabbed the club and took %d%%", "sand": "The sand took %d%%"}[lie] % gone + ("" if note == "Square face" else ". " + note)
 		note = "Swing speed %d%%. %s" % [roundi(rate * 100), note]
-	return {eff = eff, u = u, note = note, start = rad_to_deg(dir - to.x - aim), tilt = lean, path_tilt = path_tilt, hard_tilt = hard_tilt, slope_tilt = slope_tilt, lie_tilt = grab, spin_tilt = chosen.y}
+	return {eff = eff, u = u, note = note, start = rad_to_deg(dir - to.x - aim), tilt = lean, path_tilt = path_tilt, hard_tilt = hard_tilt, slope_tilt = slope_tilt, pushed = pushed, lie_tilt = grab, spin_tilt = chosen.y}

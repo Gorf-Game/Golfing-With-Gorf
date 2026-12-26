@@ -39,6 +39,7 @@ var arrow_angle := 0.0
 var mark := Vector2(-1, -1)
 var feedback: Feedback
 var spin: SpinPick
+var lie: LiePick
 var wheel: ShotWheel ## the kinds of shot, while its key is held
 var wardrobe: Wardrobe ## the character screen
 var meter: Meter ## frames a second
@@ -200,6 +201,7 @@ func _ready() -> void:
 		row.add_child(b); clubs.append(b)
 	feedback = Feedback.new(); play.add_child(feedback)
 	spin = SpinPick.new(); play.add_child(spin)
+	lie = LiePick.new(); play.add_child(lie)
 	wheel = _full(ShotWheel.new(), play)
 	spot = Spot.new(); play.add_child(spot)
 	_dot = _full(Control.new(), play)
@@ -686,6 +688,7 @@ func _process(dt: float) -> void:
 	# bottom right, lifted above the club names when the window is narrow
 	feedback.position = play.size - Feedback.SIZE - Vector2(22, 22 if play.size.x > 1300 else 100)
 	spin.position = Vector2(22, play.size.y - SpinPick.SIZE.y - (22 if play.size.x > 1300 else 100))
+	lie.position = spin.position - Vector2(0, LiePick.SIZE.y + 8)
 	spot.position = Vector2(play.size.x - Spot.SIZE.x - 22, 62 + 190 + 10)
 	meter.position.x = 22 if menu.visible or options.visible or wardrobe.visible else (play.size.x - meter.size.x) / 2
 	_dot.queue_redraw()

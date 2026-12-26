@@ -887,7 +887,7 @@ func aids() -> void:
 	if not tee:
 		var s := lie_slope()
 		if absf(s.x) >= 1.5: text += ", %s %d°" % ["uphill" if s.x > 0 else "downhill", roundi(absf(s.x))]
-		if absf(s.y) >= 1.5 and not Ball.CLUBS[club].putt: text += ", ball %s your feet" % ("above" if s.y > 0 else "below")
+		if absf(s.y) >= 1.5 and not Ball.CLUBS[club].putt: text += ", ball %s your feet" % ("above" if s.y * sw.way > 0 else "below")
 	hud.sub.text = text
 	hud.pin.text = Course.dist_text(ball.to_pin()) + " to the pin"
 	var c := Ball.CLUBS[club]
@@ -1580,6 +1580,10 @@ func _show(dt: float) -> void:
 		picking = false
 		hud.wheel.visible = false
 	hud.spin.visible = not putt and not held.card_up and not held.scope_up and (phase == "aim" or phase in ["swing", "back"] and not sw.done)
+	hud.lie.visible = hud.spin.visible and not picking and Course.d_tee(ball.x, ball.z) >= 0
+	if hud.lie.visible and phase == "aim":
+		var to := landing() - Vector3(ball.x, 0, ball.z)
+		hud.lie.show_lie(lie_slope(), (to.x * R.x + to.z * R.z) * Course.YD, sw.way)
 	if hud.spin.visible: hud.spin.show_spin(spin(), Swing.limits(bat(), Course.surface(ball.x, ball.z)), reach().x * Ball.share(bat(), Course.surface(ball.x, ball.z)) * Course.YD, picking)
 	hud.show_shots(shots_here() if phase == "aim" and not held.card_up and not held.scope_up else [], shot_now())
 	# words and the power line

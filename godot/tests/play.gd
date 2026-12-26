@@ -27,6 +27,23 @@ var drops := 0
 func fail(ok: bool, what: String) -> void:
 	if not ok: bad += 1; print("FAIL ", what)
 
+## Reads a putt as you would: how far to turn from the hole, and how hard, for the ball to drop. Zero if nothing does.
+func read_putt() -> Vector2:
+	var from := Vector2(g.ball.x, g.ball.z); var to: Vector2 = (Course.pin - from).normalized(); var d: float = from.distance_to(Course.pin)
+	for pace: float in [.85, .92, 1.0, 1.1, 1.25]:
+		var speed := sqrt(1.2 * d) * 1.1 * pace; var turn := 0.0
+		for again in 8:
+			var b := Ball.new(); var got := [false]; var off := 0.0; var go := to.rotated(turn)
+			b.x = from.x; b.z = from.y; b.y = Course.ground(b.x, b.z) + Ball.RADIUS; b.vx = go.x * speed; b.vz = go.y * speed; b.rolling = true; b.gripped = true; b.moving = true
+			b.holed.connect(func() -> void: got[0] = true)
+			for n in 2000:
+				b.step(1.0 / 60); var at := Vector2(b.x, b.z) - from
+				if at.dot(to) < d: off = at.cross(to)
+				if not b.moving: break
+			if got[0]: return Vector2(turn, speed)
+			turn += off / d * .8
+	return Vector2.ZERO
+
 func _ready() -> void:
 	seed(5); g = load("res://main.tscn").instantiate(); add_child(g); g.set_process(false); g.scores.clear(); g.hole = 0; g.new_hole(); g._menu("go")
 	var a := OS.get_cmdline_user_args(); var c := int(a[1]) if a.size() > 1 else 0
@@ -48,7 +65,11 @@ func _ready() -> void:
 			if g.phase == "roam": t(10); key(KEY_F); t(60); continue
 			var d: float = g.ball.to_pin(); var lie := Course.surface(g.ball.x, g.ball.z); lies[lie] = lies.get(lie, 0) + 1
 			if d < 215: g.aim = atan2(Course.pin.x - g.ball.x, -(Course.pin.y - g.ball.z))
+			if d < 9 and lie == "fairway": g.set_club(Ball.PUTTER)
+			var read := read_putt() if g.sw.club.putt else Vector2.ZERO
+			g.aim += read.x
 			g.dirs(); var full: float = g.metres(g.sw.max_back())
+			if read.y: shot(clampf(pow(read.y / g.sw.club.v, 2), .02, 1)); continue
 			shot(clampf(d * 1.12 / full if g.sw.club.putt else pow(clampf(d * .95 / full, 0, 1), 1 / .78), .1, 1))
 		if g.scores.size() <= hole and not g.phase == "done": print("gave up on hole ", hole + 1, " at ", g.ball.pos()); bad += 1; break
 	print(Course.about.name, " scores ", g.scores, " total ", g.total(), "; shots from ", lies, "; wrong tees refused ", wrong, "; drops chosen ", drops)
