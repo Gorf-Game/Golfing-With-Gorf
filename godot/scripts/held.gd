@@ -84,9 +84,9 @@ func _tube(r: float, l: float, at: Vector3, mat: Material) -> void:
 func wear(l: Look) -> void:
 	for h in _hands: h.queue_free()
 	_hands.clear()
-	_hand(_paper, "pinch", l, true, Vector3(-.200, -.062, .0085), Vector3(.092, -.140, .045))
-	_hand(_paper, "pinch", l, false, Vector3(.200, -.062, .0085), Vector3(.092, -.140, .045))
-	_hand(_finder, "hold", l, false, Vector3(-.012, -.010, .004), Vector3(.078, -.105, .105))
+	_hand(_paper, "pinch", l, true, Vector3(-.200, -.062, .0085), Vector3(.118, -.142, .110))
+	_hand(_paper, "pinch", l, false, Vector3(.200, -.062, .0085), Vector3(.118, -.142, .110))
+	_hand(_finder, "hold", l, false, Vector3(-.012, -.010, .004), Vector3(.112, -.140, .030))
 
 func _hand(to: Node3D, pose: String, l: Look, left: bool, at: Vector3, stub: Vector3) -> void:
 	var h := Node3D.new()
@@ -96,12 +96,13 @@ func _hand(to: Node3D, pose: String, l: Look, left: bool, at: Vector3, stub: Vec
 	_hands.append(h)
 	Figure.make_hand(h, pose, l, left)
 	var arm := Node3D.new()
-	var wrist := Vector3(.064, -.088, .010) if pose == "pinch" else Vector3(.054, -.052, .062)
+	var wrist := Vector3(.0849, -.0814, .0572) if pose == "pinch" else Vector3(.0849, -.0716, -.0164) # printed by tools/hands.py
 	wrist *= l.hand()
 	var flip := Vector3(-1 if left else 1, 1, 1)
 	arm.transform = Transform3D(Figure._along((wrist - stub) * flip, Vector3.DOWN), wrist * flip)
 	h.add_child(arm)
 	Figure.make_arm(arm, l)
+	if l.gloved(0 if left else 1): Figure.make_cuff(arm, l)
 	for m: GeometryInstance3D in h.find_children("*", "GeometryInstance3D", true, false):
 		m.layers = 2
 		m.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF

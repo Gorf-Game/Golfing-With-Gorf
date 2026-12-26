@@ -251,9 +251,10 @@ func _pose(dt: float) -> void:
 			var sw := -sin(w) * (.24 + run * .1) * k
 			hang.append(s + x * e * .27 + up * (-.50 + run * .2 + absf(sw) * .12) + f * (.07 + sw + run * .1))
 		held = hang[c]
-		_dir = (f * .42 - up).normalized()
+		_dir = (f * .62 - up).normalized()
 		_right = x
-		hands = [Figure.grip((up * .84 + f * (.54 + run * .3)).normalized(), up, hang[1 - c]), Figure.grip(-_dir, up, held)]
+		var loose := -1.0 if c == 1 else 1.0
+		hands = [Figure.hang(up - f * (.25 + run * .8), x * loose + f * .25, loose, hang[1 - c]), Figure.grip(-_dir, up, held)]
 		if lefty: hands.reverse()
 	if how == 1 and lefty:
 		hip = m * hip
@@ -268,6 +269,7 @@ func _pose(dt: float) -> void:
 	for e: float in [-1, 1]: elbows.append(-up + x * e * .5 if how == 1 else -up * .5 - f + x * e * .4)
 	body.put(hip, lean, x, gaze, feet, x.cross(up) * -1 if how != 1 else f_flat, hands, up if how == 3 else f, elbows, Figure.SEAT if how == 3 else Figure.HOLD if how == 1 else Figure.FREE)
 	var on := held != Vector3.INF
+	body.holding(how == 1 or how == 3 and news.q == "" or on and lefty, how == 1 or how == 3 and news.q == "" or on and not lefty)
 	if on and how != 1: # the club goes where the hand is
 		held = hands[c].origin
 		tip = held + _dir * minf(.92, (held.y - g0 - clampf(v[LIFT], 0, 6) - .03) / -_dir.y)

@@ -7,9 +7,14 @@ const ARM := Vector3(.4226, -.9063, 0)
 const UPPER := .29
 const FORE := .215 ## elbow to wrist
 const LEG := .418
-const WRIST := Vector3(-.012, .070, .044) ## in a right hand that grips
+const WRIST := Vector3(-.0231, .0648, .0603) ## in a right hand that grips, or hangs loose; printed by tools/hands.py
+const UP_ARM := Vector3(.191, .623, .759) ## the way its forearm comes from
+const BACK := Vector3(-.974, -.05, .222) ## the way the back of it faces
 const BROWS := [1.0, 1.0, 1.0, .75, 1.1, 1.0, .8, 1.0, .75, 1.0, .6, .7] ## how heavy they are on each face
+const AGE := [.25, .45, .60, .05, .45, .30, .05, .20, .10, .25, .85, 1.0] ## how lined each face is
 const EYES := [.0294, .0294, .0294, .0287, .0294, .0294, .0287, .0293, .0278, .0294, .0288, .0293] ## how far each face's eyes are from the middle
+const EARS: Array[Vector3] = [Vector3(0.0794, 0.0127, 0.0146), Vector3(0.0818, 0.0134, 0.015), Vector3(0.0801, 0.0141, 0.0152), Vector3(0.081, 0.0088, 0.0033), Vector3(0.0791, 0.0133, 0.0149), Vector3(0.0796, 0.0114, 0.0139), Vector3(0.0793, 0.0004, 0.0081), Vector3(0.078, 0.0134, 0.0102), Vector3(0.0803, 0.009, -0.0017), Vector3(0.0792, 0.0129, 0.014), Vector3(0.0797, 0.0062, 0.0114), Vector3(0.0811, 0.015, 0.0152)] ## where glasses rest on each face's ears; EYES, EARS and WIDE are printed by tools/heads.py
+const WIDE := [0.0695, 0.078, 0.0711, 0.0754, 0.0708, 0.0707, 0.0751, 0.075, 0.0769, 0.0706, 0.0745, 0.0713] ## how wide each head is on the way there
 const LAYERS := 14
 var look := Look.new()
 var tall := 1.0 ## against the standard golfer
@@ -27,14 +32,22 @@ static func part(name: String) -> Mesh:
 	if not _meshes.has(name): _meshes[name] = load("res://assets/figure/%s.res" % name)
 	return _meshes[name]
 
-static func skin(l: Look, stubble := false, nails := false) -> ShaderMaterial:
-	return World.shader_mat("skin", {tone = l.shade("skin"), beard = l.shade("hair_c"), stubble = 1.0 if stubble else 0.0, nails = 1.0 if nails else 0.0})
+static func skin(l: Look, nails := false) -> ShaderMaterial:
+	return World.shader_mat("skin", {tone = l.shade("skin"), nails = 1.0 if nails else 0.0, pores = load("res://assets/textures/skin.png")})
 
-static func cloth(main: Color, green := Color.WHITE, red := Color.WHITE, blue := Color.WHITE, knit := 0.0) -> ShaderMaterial:
-	return World.shader_mat("cloth", {"main": main, "green": green, "red": red, "blue": blue, "knit": knit})
+## What things are made of: the picture of tools/weaves.py, how wide it is in metres, how strongly the threads stand out, and how much it creases.
+const STUFF := {"jersey": [.016, .8, .9], "pique": [.0144, .8, .85], "wool": [.036, .8, .55], "twill": [.0128, .8, 1.0], "tweed": [.072, .9, 0.0], "leather": [.024, 1.4, 0.0], "fleece": [.030, .5, 1.1], "canvas": [.0128, .8, 0.0]}
+const TOPS := {"polo": "pique", "tee": "jersey", "long": "jersey", "jumper": "wool", "vest": "wool", "hoodie": "fleece"}
+const HATS := {"cap": ["twill", 3], "visor": ["twill", 3], "bucket": ["canvas", 7], "beanie": ["wool", 0], "flat": ["tweed", 4]}
+
+## made: where its seams run, see shaders/cloth.gdshader.
+static func cloth(main: Color, green := Color.WHITE, red := Color.WHITE, blue := Color.WHITE, stuff := "jersey", made := 0) -> ShaderMaterial:
+	var s: Array = STUFF[stuff]
+	return World.shader_mat("cloth", {"main": main, "green": green, "red": red, "blue": blue, "leather": stuff == "leather", "span": s[0], "deep": s[1], "folds": s[2], "made": made,
+		"stuff": load("res://assets/textures/weave_%s.png" % ("twill" if stuff == "canvas" else stuff)), "creases": load("res://assets/textures/creases.png")})
 
 static func top_cloth(l: Look) -> ShaderMaterial:
-	var m := cloth(l.shade("top_c"), l.shade("top_2"), Color.WHITE, Color.WHITE, 1.0 if l.mesh("top") in ["jumper", "vest"] else 0.0)
+	var m := cloth(l.shade("top_c"), l.shade("top_2"), Color.WHITE, Color.WHITE, TOPS[l.mesh("top")], {"polo": 8, "vest": 9, "hoodie": 10}.get(l.mesh("top"), 1))
 	m.set_shader_parameter("pattern", l.v.top_p)
 	Brand.put(m, "top", l.v.top_b, l.shade("top_c"))
 	return m
@@ -42,53 +55,49 @@ static func top_cloth(l: Look) -> ShaderMaterial:
 ## Puts a hand, bare or gloved, on a node. Both are modelled as right hands: the left is a reflection.
 static func make_hand(to: Node3D, pose: String, l: Look, left: bool, own := true) -> void:
 	var glove := l.gloved(0 if left else 1)
-	var flip := Vector3(-1 if left else 1, 1, 1)
 	var h := MeshInstance3D.new()
+	h.set_meta("pose", pose)
 	h.mesh = part("hand_" + pose)
-	h.material_override = cloth(l.shade("glove_c"), Color.WHITE, l.shade("glove_c"), l.shade("glove_c"), 2.0) if glove else skin(l, false, true)
+	h.material_override = cloth(l.shade("glove_c"), Color.WHITE, l.shade("glove_c"), l.shade("glove_c"), "leather", 5) if glove else skin(l, true)
 	if glove: Brand.glove(h.material_override, pose, l.v.glove_b, l.shade("glove_c"), left, own)
-	h.scale = flip * l.hand()
+	h.scale = Vector3(-1 if left else 1, 1, 1) * l.hand()
 	to.add_child(h)
-	if not glove: return
-	if pose == "grip": return # there the cuff goes with the forearm
-	var c := MeshInstance3D.new()
-	c.mesh = part("cuff_" + pose)
-	c.material_override = _cuff_cloth(l)
-	c.scale = flip * l.hand()
-	to.add_child(c)
 
 static func _cuff_cloth(l: Look) -> ShaderMaterial:
 	var c := l.shade("glove_c")
-	return cloth(c.darkened(.25) if c.get_luminance() > .25 else c.lightened(.2), Color.WHITE, Color.WHITE, Color.WHITE, 2.0)
+	return cloth(c.darkened(.25) if c.get_luminance() > .25 else c.lightened(.2), Color.WHITE, Color.WHITE, Color.WHITE, "leather")
 
 ## The end of a glove, on the forearm: the wrist is at nought.
 static func make_cuff(to: Node3D, l: Look) -> void:
-	_add_tube(to, [Vector2(.001, -.0275), Vector2(.015, -.0255), Vector2(.0242, -.016), Vector2(.0272, .0), Vector2(.0285, .016)], cloth(l.shade("glove_c"), Color.WHITE, Color.WHITE, Color.WHITE, 2.0))
-	_add_tube(to, [Vector2(.0275, .010), Vector2(.0310, .012), Vector2(.0318, .032), Vector2(.0285, .035)], _cuff_cloth(l))
+	_add_tube(to, [Vector2(.0205, -.018), Vector2(.0243, -.004), Vector2(.0252, .006), Vector2(.0262, .024), Vector2(.0268, .0255), Vector2(.0262, .027), Vector2(.0238, .0275)], cloth(l.shade("glove_c"), Color.WHITE, Color.WHITE, Color.WHITE, "leather"), 1.0, false)
+	_add_tube(to, [Vector2(.0250, .0070), Vector2(.0268, .0076), Vector2(.0274, .0210), Vector2(.0258, .0216)], _cuff_cloth(l), 1.0, false) # the strap
 	for c in to.get_children().slice(-2): c.scale = Vector3(l.hand(), 1, l.hand())
 
 ## An arm as you see your own: from the wrist, at nought, up past the shoulder. The profile is half the width at each length.
 static func make_arm(to: Node3D, l: Look) -> void:
 	_add_tube(to, [Vector2(.001, -.0235), Vector2(.013, -.0215), Vector2(.0205, -.013), Vector2(.0235, .0), Vector2(.0255, .04), Vector2(.034, .12), Vector2(.040, .18), Vector2(.0385, .24), Vector2(.043, .33), Vector2(.050, .46), Vector2(.052, 1.2)], skin(l), l.thick())
 	var m := top_cloth(l)
+	m.set_shader_parameter("made", 0)
 	m.set_shader_parameter("many", 0) # the marks are on the chest and the back
 	if l.long():
 		_add_tube(to, [Vector2(.026, .008), Vector2(.0325, .010), Vector2(.0335, .034), Vector2(.0335, .038), Vector2(.041, .046), Vector2(.049, .16), Vector2(.053, .25), Vector2(.060, .42), Vector2(.064, 1.2)], m, l.thick())
 	else:
 		_add_tube(to, [Vector2(.048, .325), Vector2(.061, .327), Vector2(.062, .346), Vector2(.0615, .350), Vector2(.064, .44), Vector2(.066, 1.2)], cloth(l.shade("top_2"), Color.WHITE) if l.mesh("top") == "vest" else m, l.thick())
 
-static func _add_tube(to: Node3D, line: Array, mat: Material, thick := 1.0) -> void:
+static func _add_tube(to: Node3D, line: Array, mat: Material, thick := 1.0, uneven := true) -> void:
 	var st := SurfaceTool.new()
 	st.begin(Mesh.PRIMITIVE_TRIANGLES)
+	st.set_custom_format(0, SurfaceTool.CUSTOM_RGBA8_SNORM)
 	const N := 28
 	for p: Vector2 in line:
 		for i in N + 1:
 			var a := i * TAU / N
-			var r := p.x * (1 + (thick - 1) * lerpf(.35, 1, smoothstep(0, .15, p.y))) * (1 + .025 * sin(p.y * 47 + a * 2) * sin(a * 3 + p.y * 20)) # not quite round
+			var r := p.x * (1 + (thick - 1) * lerpf(.35, 1, smoothstep(0, .15, p.y))) * (1 + (.025 if uneven else .008) * sin(p.y * 47 + a * 2) * sin(a * 3 + p.y * 20)) # not quite round
 			st.set_smooth_group(0)
 			st.set_uv(Vector2(sin(a) * p.x, p.y)) # the same threads as on the body
 			st.set_uv2(Vector2(cos(a) * p.x, 0))
 			st.set_color(Color.BLACK)
+			st.set_custom(0, Color(sin(a), 0, cos(a)))
 			st.add_vertex(Vector3(sin(a) * r * 1.06, p.y, cos(a) * r * .94))
 	for k in line.size() - 1:
 		for i in N:
@@ -154,6 +163,40 @@ func _fur(name: String, how: Dictionary, layers := LAYERS) -> void:
 	head.add_child(o)
 	_worn.append(o)
 
+## The arms of glasses, from the frame to the top of each ear and down behind it.
+func _arms_of_glasses(face: int) -> void:
+	var ear: Vector3 = EARS[face]
+	var side: float = WIDE[face] + .0022
+	var line := Curve3D.new()
+	line.bake_interval = .004
+	line.add_point(Vector3(.0700, .0068, -.0830), Vector3.ZERO, Vector3(.006, .0006, .006))
+	line.add_point(Vector3(maxf(side, .0745), .0075, -.0660), Vector3(-.0012, 0, -.008), Vector3(.0004, .0002, .02))
+	line.add_point(ear, Vector3(0, -.0004, -.016), Vector3(-.0002, .0003, .007))
+	line.add_point(ear + Vector3(-.0010, -.0200, .0150), Vector3(.0002, .008, -.003), Vector3.ZERO)
+	var at := line.get_baked_points()
+	var st := SurfaceTool.new()
+	for e: float in [-1, 1]:
+		st.begin(Mesh.PRIMITIVE_TRIANGLES)
+		for i in at.size():
+			var d := (at[mini(i + 1, at.size() - 1)] - at[maxi(i - 1, 0)]).normalized()
+			var u := d.cross(Vector3.RIGHT).normalized()
+			var r := .0017 if i < at.size() - 1 else .0004
+			for k in 9:
+				var n := u * cos(k * TAU / 8) * 1.35 + Vector3.RIGHT * sin(k * TAU / 8) * .8
+				st.set_normal(n.normalized() * Vector3(e, 1, 1))
+				st.add_vertex((at[i] + n * r) * Vector3(e, 1, 1))
+		for i in at.size() - 1:
+			for k in 8:
+				var a := i * 9 + k
+				for j: int in ([a, a + 9, a + 1, a + 1, a + 9, a + 10] if e > 0 else [a, a + 1, a + 9, a + 1, a + 10, a + 9]): st.add_index(j)
+		var o := MeshInstance3D.new()
+		o.mesh = st.commit()
+		var m := World.plain(Color("1d1c1b"), .3)
+		m.cull_mode = BaseMaterial3D.CULL_DISABLED
+		o.material_override = m
+		head.add_child(o)
+		_worn.append(o)
+
 ## Takes on the height and weight of a look.
 func shape(l: Look) -> void:
 	tall = l.tall()
@@ -168,20 +211,24 @@ func wear(l: Look) -> void:
 	_worn.clear()
 	for h in hands + _cuffs:
 		for c in h.get_children(): c.queue_free()
-	_add("face_%d" % l.v.face, World.shader_mat("face", {tone = l.shade("skin"), beard = l.shade("hair_c"), brow = l.shade("hair_c").lerp(Color("2a1d15"), .4), stubble = 1.0 if l.v.beard == 1 else 0.0, brows = BROWS[l.v.face], map = load("res://assets/textures/face.png"), hairs = load("res://assets/textures/beard.png")}))
+	_add("face_%d" % l.v.face, World.shader_mat("face", {tone = l.shade("skin"), beard = l.shade("hair_c"), brow = l.shade("hair_c").lerp(Color("2a1d15"), .4), stubble = 1.0 if l.v.beard == 1 else 0.0, brows = BROWS[l.v.face], map = load("res://assets/textures/face.png"), hairs = load("res://assets/textures/beard.png"),
+		age = AGE[l.v.face], grown = maxi(0, 5 - l.v.beard) if l.v.beard > 1 else 0, lines = load("res://assets/textures/lines.png"), pores = load("res://assets/textures/skin.png")}))
 	if not l.long(): _add("arms", skin(l))
 	if l.v.hair:
 		var under := 0.0 if not l.v.hat else .5 if l.mesh("hat") == "visor" else 1.0
 		var loose := l.mesh("hair") != "buzz"
-		_fur("hair_buzz", {tint = l.shade("hair_c") * (.9 if loose else 1.0), pressed = under, len = .0012 if loose else .0022, whorl = Vector3(0, .10, .035), under = 1.0 if loose else 0.0}, 2 if loose else LAYERS)
+		var room := Vector3(.0905, .108, .1120) if l.mesh("hat") == "beanie" else Vector3(.0790, .092, .1000) if l.mesh("hat") == "bucket" else Vector3(.0880, .102, .1105)
+		var inside := .085 if l.v.hat in [1, 2] else .066 # a cap is open at the back
+		_fur("hair_buzz", {tint = l.shade("hair_c") * (.9 if loose else 1.0), pressed = under, room = room, inside = inside, len = .0012 if loose else .0022, whorl = Vector3(0, .10, .035), under = 1.0 if loose else 0.0}, 2 if loose else LAYERS)
 		if loose:
-			var o := _add("hair_" + l.mesh("hair"), World.shader_mat("strands", {tint = l.shade("hair_c"), pressed = under, hang = -.045 if l.mesh("hair") == "long" else .03, hairs = load("res://assets/textures/strands.png")}), head)
-			o.visibility_range_end = 60 # from there on only what is under it shows
+			var o := _add("hair_" + l.mesh("hair"), World.shader_mat("strands", {tint = l.shade("hair_c"), pressed = under, room = room, inside = inside, hairs = load("res://assets/textures/strands.png")}), head)
+			o.visibility_range_end = 45 # from there on only what is under it shows
+			if l.mesh("hair") in ["short", "parting", "curly"]: o.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF # what is under it has nearly the same shadow, for a fraction of the work
 	if l.v.beard > 1:
 		var how := {tint = l.shade("hair_c"), beard = 5 - l.v.beard}
 		_fur("fuzz_%d" % l.v.face, how.merged({tint = how.tint * .85, len = .0030, under = 1.0, hairs = load("res://assets/textures/beard.png")}, true), 2)
 		var o := _add("beard_%d" % l.v.face, World.shader_mat("strands", how.merged({hairs = load("res://assets/textures/strands.png")})), head)
-		o.visibility_range_end = 25; o.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
+		o.visibility_range_end = 15; o.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
 	for e: float in [-1, 1]:
 		var s := SphereMesh.new()
 		s.radius = .0141; s.height = .0282; s.radial_segments = 32; s.rings = 18
@@ -193,26 +240,29 @@ func wear(l: Look) -> void:
 		_worn.append(o)
 	if l.v.glasses:
 		_add("glasses", World.plain(Color("1d1c1b"), .3), head)
+		_arms_of_glasses(l.v.face)
 		var g := World.plain(Color(.05, .05, .06, .93) if l.v.glasses == 2 else Color(.9, .95, 1, .10), .04, .3 if l.v.glasses == 2 else 0.0)
 		g.transparency = BaseMaterial3D.TRANSPARENCY_ALPHA
 		_add("lenses", g, head)
 	if l.v.hat:
-		var h := _add("hat_" + l.mesh("hat"), cloth(l.shade("hat_c"), l.shade("hat_2"), Color.WHITE, Color.WHITE, 1.0 if l.mesh("hat") == "beanie" else 0.0), head)
+		var h := _add("hat_" + l.mesh("hat"), cloth(l.shade("hat_c"), l.shade("hat_2"), Color.WHITE, Color.WHITE, HATS[l.mesh("hat")][0], HATS[l.mesh("hat")][1]), head)
 		var kind := l.mesh("hat")
 		Brand.put(h.material_override, kind if kind in ["cap", "beanie"] else "low", l.v.hat_b, l.shade("hat_c"))
 		if l.v.hat == 2: h.transform = Transform3D(Basis(Vector3.UP, PI) * Basis(Vector3.RIGHT, .10), Vector3(0, -.004, .022))
 	var top := top_cloth(l)
 	_add("top_" + l.mesh("top"), top)
-	var bottom := _add("bottom_" + l.mesh("legs"), cloth(l.shade("legs_c"), Color("3a281c"), Color.WHITE, Color("c9c4b4")))
+	var bottom := _add("bottom_" + l.mesh("legs"), cloth(l.shade("legs_c"), Color("3a281c"), Color.WHITE, Color("3a281c"), "twill", 2))
 	_round = [top, bottom.material_override]
 	if l.mesh("legs") == "shorts": _add("legs", skin(l))
-	if l.mesh("legs") in ["shorts", "plus"]: _add("socks_long" if l.mesh("legs") == "plus" else "socks_short", cloth(l.shade("top_c") if l.mesh("legs") == "plus" else Look.CLOTH[0], Color.WHITE, Color.WHITE, Color.WHITE, 1.0))
+	if l.mesh("legs") in ["shorts", "plus"]: _add("socks_long" if l.mesh("legs") == "plus" else "socks_short", cloth(l.shade("top_c") if l.mesh("legs") == "plus" else Look.CLOTH[0], Color.WHITE, Color.WHITE, Color.WHITE, "wool"))
 	var pale := l.shade("shoes_c").get_luminance() > .5
-	var shoes := _add("shoes_" + l.mesh("shoes"), cloth(l.shade("shoes_c"), l.shade("shoes_2"), Color("f0ede4") if l.mesh("shoes") != "golf" else l.shade("shoes_2").lerp(Color("e8e2d4"), .55), l.shade("shoes_2") if l.mesh("shoes") != "golf" else Color("f0ede4") if not pale else Color("d8d2c4"), 2.0))
+	var shoes := _add("shoes_" + l.mesh("shoes"), cloth(l.shade("shoes_c"), l.shade("shoes_2"), Color("f0ede4") if l.mesh("shoes") != "golf" else l.shade("shoes_2").lerp(Color("e8e2d4"), .55), l.shade("shoes_2") if l.mesh("shoes") != "golf" else Color("f0ede4") if not pale else Color("d8d2c4"), "leather", 6))
 	Brand.put(shoes.material_override, "saddles" if l.mesh("shoes") == "golf" else "shoes", l.v.shoes_b, l.shade("shoes_c"))
 	for i in 2:
 		make_hand(hands[i], "grip", l, i == 0, false)
+		make_hand(hands[i], "rest", l, i == 0, false)
 		if l.gloved(i): make_cuff(_cuffs[i], l)
+	holding(true, true)
 	shape(l)
 
 func _bone(i: int, basis: Basis, at: Vector3) -> void:
@@ -234,6 +284,21 @@ func _limb(first: int, a: Vector3, b: Vector3, l1: float, l2: float, pole: Vecto
 static func frame(x: Vector3, u: Vector3) -> Basis:
 	var z := x.cross(u).normalized()
 	return Basis(u.cross(z), u, z).orthonormalized()
+
+## Whether each hand (left, right) holds something, or hangs loose.
+func holding(l: bool, r: bool) -> void:
+	for i in 2:
+		for h: Node3D in hands[i].get_children():
+			if h.has_meta("pose"): h.visible = (h.get_meta("pose") == "grip") == [l, r][i]
+
+## A loose hand at the end of an arm that comes from up, with its back to one side. e: -1 the left, 1 the right.
+static func hang(up: Vector3, side: Vector3, e: float, at: Vector3) -> Transform3D:
+	var m := Vector3(e, 1, 1)
+	var a := (UP_ARM * m).normalized()
+	var b := (BACK * m - a * a.dot(BACK * m)).normalized()
+	up = up.normalized()
+	side = (side - up * up.dot(side)).normalized()
+	return Transform3D(Basis(up, side, up.cross(side)) * Basis(a, b, a.cross(b)).transposed(), at)
 
 ## A hand whose grip lies along y (the thumb is at the lower end), with the forearm coming from a.
 static func grip(y: Vector3, a: Vector3, at: Vector3) -> Transform3D:
@@ -302,9 +367,10 @@ func ease(t: float, gaze := Vector3.FORWARD) -> Transform3D:
 	var up := Vector3.UP
 	var c := 0 if look.lefty() else 1
 	var e := 1.0 if c == 1 else -1.0
-	var club := Vector3(.10 * e, -1, -.16).normalized()
-	var held := hip + Vector3(.300 * e, -.055, -.115)
-	var holds: Array[Transform3D] = [grip(Vector3(0, .84, .54).normalized(), up, hip + Vector3(-.270 * e, -.075, -.060)), grip(-club, Vector3.FORWARD, held)]
+	var club := Vector3(.10 * e, -1, -.56).normalized()
+	var held := hip + Vector3(.285 * e, -.050, -.105)
+	var holds: Array[Transform3D] = [hang(Vector3(.10 * e, 1, .10), Vector3(-e, 0, -.25), -e, hip + Vector3(-.262 * e, -.075, -.035)), grip(-club, Vector3.FORWARD, held)]
+	holding(c == 0, c == 1)
 	if c == 0: holds.reverse()
 	var feet: Array[Vector3] = [Vector3(-.125, .075, .01), Vector3(.125, .075, -.01)]
 	var elbows: Array[Vector3] = [Vector3(-.45, -.1, 1), Vector3(.55, -.1, 1)]
