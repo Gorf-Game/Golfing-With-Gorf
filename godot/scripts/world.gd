@@ -786,11 +786,13 @@ func follow(cam: Camera3D, ball: Vector3, contour: float) -> void:
 	leaves.position = Vector3(cam.position.x, Course.ground(cam.position.x, cam.position.z) + 6.5, cam.position.z) - Vector3(_breeze.x, 0, _breeze.y) * 3 + Vector3(d.x, 0, d.z) * 11
 	_reflect(cam)
 
-## Where the net over a green goes: a point it passes through, and which way.
-func lay_net(at: Vector2, way: Vector2) -> void:
-	if _net == [at, way]: return
+## Where the net over a green goes: a point it passes through, and which way. Tells whether it lies there; it only moves when it may.
+func lay_net(at: Vector2, way: Vector2, may: bool) -> bool:
+	if _net == [at, way]: return true
+	if not may: return false
 	_net = [at, way]
 	for m: ShaderMaterial in [ground_mat] + _cups: m.set_shader_parameter("lines", Vector4(at.x, at.y, way.x, way.y))
+	return true
 var _net := []
 
 func scar(x: float, z: float, dir: float, length: float) -> void:

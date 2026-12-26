@@ -72,11 +72,10 @@ vec4 net(vec2 q) {
 		vec2 fall = vec2(level(at - along * 0.6) - level(at + along * 0.6), level(at - side * 0.6) - level(at + side * 0.6)) / 1.2; // downhill, along and across
 		float steep = length(fall), run = abs(fall.x);
 		vec3 c = steep < 0.05 ? mix(vec3(0.0, 0.50, 0.06), vec3(0.95, 0.38, 0.0), smoothstep(0.022, 0.05, steep)) : mix(vec3(0.95, 0.38, 0.0), vec3(0.80, 0.0, 0.0), smoothstep(0.05, 0.08, steep));
-		float x = fract(u.x);
-		if (fall.x < 0.0) x = 1.0 - x;
-		float pace = 0.35 * clamp(ceil(run / 0.02), 1.0, 5.0); // in steps, so that a streak goes on from one stretch to the next
-		float behind = fract(TIME * pace - x);
-		float streak = (1.0 - smoothstep(0.0, 0.42, behind)) * smoothstep(0.0, 0.05, 1.0 - behind) * smoothstep(0.003, 0.010, run);
+		float x = (fall.x < 0.0 ? -u.x : u.x) + round(u.y); // one to every two stretches, taking turns with the lines beside it
+		float pace = 0.20 * clamp(ceil(run / 0.02), 1.0, 4.0); // stretches a second, in steps, so that a streak goes on from one to the next
+		float behind = fract((TIME * pace - x) * 0.5) * 2.0;
+		float streak = (1.0 - smoothstep(0.0, 0.42, behind)) * smoothstep(0.0, 0.05, 2.0 - behind) * smoothstep(0.003, 0.010, run);
 		float a = max(on * 0.13, glow * streak * 0.9);
 		if (a > best.a) best = vec4(mix(vec3(0.85, 0.88, 0.80), c * 1.3, smoothstep(0.0, 0.25, streak)), a);
 	}

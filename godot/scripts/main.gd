@@ -1560,9 +1560,9 @@ func _show(dt: float) -> void:
 		m.ball = Vector2(ball.x, ball.z) if not in_hand else Vector2.INF
 		m.target = Vector2(here().tx, here().tz) if in_hand and walking else Course.pin
 	hud.map.visible = walking or phase in ["aim", "wait"] and club != Ball.PUTTER
-	var read := putt and phase in ["aim", "swing", "back"] and Course.d_green(ball.x, ball.z) < 6 or walking and Course.d_green(P.x, P.z) < 9
-	contour += ((1.0 if read else 0.0) - contour) * (1 - exp(-dt * 5))
-	if read: _net(walking)
+	var read := putt and (phase in ["aim", "swing", "back"] or phase == "wait" and ball.moving) and Course.d_green(ball.x, ball.z) < 6 or walking and Course.d_green(P.x, P.z) < 9
+	if read and not ball.moving: read = _net(walking)
+	contour += ((1.0 if read else 0.0) - contour) * (1 - exp(-dt * (5 if read else 8)))
 	world.follow(cam, at, contour)
 	if phase in ["swing", "back"] or phase == "wait" and sw.done: hud.feedback.follow(sw)
 	Sfx.motor(absf(buggy.v) if phase == "drive" and not paused else 0.0, buggy.boost > 0, buggy.air, buggy.drift != 0)
@@ -1626,10 +1626,11 @@ func _draw_trail() -> void:
 	_trail.mesh = st.commit()
 
 ## Lays the net that shows the slopes over the green you are at: along the line from your ball to the hole, or the way the hole is played.
-func _net(walking: bool) -> void:
+## It never turns while you can see it: the old one fades first. False until it has.
+func _net(walking: bool) -> bool:
 	var of := here()
 	if walking:
 		for h: Dictionary in Course.holes: if Vector2(h.gx - P.x, h.gz - P.z).length() < Vector2(of.gx - P.x, of.gz - P.z).length(): of = h
 	var way: Vector2 = of.pin - Vector2(ball.x, ball.z)
 	if way.length() < .3 or in_hand or of != here() or Course.d_green(ball.x, ball.z) > 6: way = Vector2(of.ex, of.ez)
-	world.lay_net(of.pin, way.normalized())
+	return world.lay_net(of.pin, way.normalized(), contour < .03)
