@@ -1,4 +1,4 @@
-"""Models the golfer: body, clothes, hats, shoes and hands. (Heads come from tools/heads.py, hair and beards from tools/hair.py.) Each part is described as a solid by how far any point is from its surface,
+"""Models the golfer: body, clothes, hats and shoes. (Heads come from tools/heads.py, hands from tools/hands.py, hair and beards from tools/hair.py.) Each part is described as a solid by how far any point is from its surface,
 then turned into a mesh. Usage: python3 tools/figure.py <folder> [names]   then   godot --headless tools/figure.tscn -- <folder>
 Needs numpy, scikit-image and fast-simplification.
 
@@ -197,6 +197,7 @@ def hat(kind):
         if kind == "cap":
             d = both(np.maximum(crown, -(crown + 0.004)) + seams, -lean, 0.002)
             d = np.minimum(d, egg(p, (0, 0.137, 0.012), (0.008, 0.004, 0.008)))
+            d = cut(d, np.maximum(egg(p, (0, 0.053, 0.120), (0.032, 0.029, 0.060)), 0.0525 - y), 0.002)  # open at the back, over the strap
             return np.minimum(d, bill(p))
         if kind == "visor":
             d = both(np.maximum(crown, -(crown + 0.004)), np.maximum(-lean, lean - 0.036), 0.003)
@@ -217,11 +218,17 @@ def hat(kind):
             d = d + 0.0010 * np.cos(a * 46)
             return np.minimum(np.minimum(d, cuff + 0.0013 * np.cos(a * 46)), ball(p, (0, 0.160, 0.014), 0.021) + 0.003 * bumps(p, 0.008, 4))
         if kind == "flat":
-            d = egg(p, (0, 0.082, -0.002), (0.104, 0.056, 0.122))
-            d = join(d, both(crown, np.maximum(0.040 - y, y - 0.075), 0.004), 0.012)
-            d = both(d, 0.038 - y - 0.02 * step(0.02, -0.11, z), 0.003)
-            b = both(egg(p, (0, 0.040, -0.072), (0.066, 0.0075, 0.060)), z + 0.06, 0.003)
-            return np.minimum(d, b)
+            u = p.copy()
+            u[..., 1] = y - 0.20 * z - 1.2 * np.maximum(z - 0.02, 0) ** 2  # slopes down to the peak
+            d = egg(u, (0, 0.072, 0.000), (0.1010, 0.0530, 0.1220)) - 0.0022 * bumps(p * [1, 0.6, 1], 0.075, 3) - 0.0008 * bumps(p, 0.03, 8)
+            d = join(d, both(crown, np.maximum(0.036 - y, y - 0.075), 0.004), 0.010)
+            d = both(d, 0.036 - y - 0.012 * step(-0.02, -0.10, z), 0.003)
+            d = np.maximum(d, -(crown + 0.004))
+            out = np.hypot(x / 0.071, (z + 0.066) / 0.080) - 1  # a short stiff peak
+            sheet = np.abs(y - 0.0345 + 3.6 * x * x + 0.10 * (-z - 0.09)) - 0.0026
+            b = np.maximum(np.maximum(sheet * 0.85, out * 0.07), z + 0.072 - 4.0 * x * x)
+            d = np.minimum(join(d, b, 0.004), egg(p, (0, 0.126, 0.004), (0.0075, 0.0035, 0.0075)))
+            return d
     return f
 
 
@@ -239,7 +246,7 @@ def glasses(p):
     k = ((np.abs(r[..., 0]) / 0.0245) ** 3 + (np.abs(r[..., 1]) / 0.0185) ** 3) ** (1 / 3) - 1
     rim = np.hypot(k * 0.0205, r[..., 2]) - 0.0017
     d = np.minimum(rim, chain(p, [(-0.009, 0.006, -0.1035), (0, 0.0085, -0.1045), (0.009, 0.006, -0.1035)], [0.0015] * 3))
-    return np.minimum(d, chain(q, [(0.0565, 0.006, -0.0910), (0.0760, 0.006, -0.075), (0.0850, 0.003, 0.010), (0.0840, -0.014, 0.024)], [0.0018, 0.0018, 0.0017, 0.0017], 0.003))
+    return np.minimum(d, chain(q, [(0.0565, 0.006, -0.0910), (0.0640, 0.0065, -0.0885), (0.0700, 0.0068, -0.0830)], [0.0018, 0.0022, 0.0021], 0.003))
 
 
 def lenses(p):
@@ -437,29 +444,7 @@ def shoe_colour(kind):
     return f
 
 
-# ---------- hands: right hands; the left is its reflection ----------
-def finger(p, pts, r):
-    return chain(p, pts, [r * 1.08, r * 1.02, r * 0.95, r * 0.82], 0.004)
-
-
-def nail(p, tip, before, face, r):
-    """A nail on the last bone: which points are on it."""
-    tip, before, face = (np.asarray(v, float) for v in (tip, before, face))
-    d = tip - before
-    d /= np.linalg.norm(d)
-    n = face - d * (face @ d)
-    n /= np.linalg.norm(n)
-    s = np.cross(d, n)
-    c = tip + d * r * 0.05
-    u, v, w = (p - c) @ d, (p - c) @ s, (p - c) @ n
-    return ((u / (r * 0.95)) ** 4 + (v / (r * 0.72)) ** 4 - 1) * (w > r * 0.25) + 9 * (w <= r * 0.25)
-
-
-GRIP = {  # round a club that runs along y; the wrist is at +y +z, and the forearm may come from any side
-    "wrist": (-0.012, 0.070, 0.044), "stub": (-0.012, 0.078, 0.048),
-    "fingers": [([(-0.031, -0.030, -0.018), (0.000, -0.034, -0.039), (0.0235, -0.031, -0.022), (0.0235, -0.026, 0.000)], 0.0088), ([(-0.033, -0.010, -0.020), (0.000, -0.012, -0.041), (0.0245, -0.010, -0.023), (0.0245, -0.006, 0.001)], 0.0092),
-                ([(-0.031, 0.010, -0.018), (0.000, 0.009, -0.039), (0.0235, 0.010, -0.022), (0.0235, 0.013, 0.001)], 0.0087), ([(-0.027, 0.029, -0.013), (-0.001, 0.029, -0.034), (0.0210, 0.029, -0.020), (0.0215, 0.031, -0.002)], 0.0076)],
-    "thumb": [(-0.014, 0.042, 0.042), (0.001, 0.010, 0.034), (0.010, -0.022, 0.0255), (0.010, -0.045, 0.0205)], "nail": (0.35, 0, 1), "nails": [(1, 0, 0.1)] * 4}
+# ---------- what hands hold: where the joints of each finger go, and how thick they are; tools/hands.py bends the hands to it ----------
 PINCH = {  # a card lies in the x y plane, to the left; the thumb is on its near side, +z
     "wrist": (0.064, -0.088, 0.010), "stub": (0.092, -0.140, 0.045),
     "fingers": [([(0.044, -0.016, -0.017), (0.018, 0.012, -0.022), (-0.004, 0.024, -0.0150), (-0.023, 0.029, -0.0130)], 0.0088), ([(0.050, -0.032, -0.025), (0.018, -0.008, -0.032), (-0.008, 0.003, -0.0210), (-0.030, 0.006, -0.0135)], 0.0092),
@@ -471,55 +456,6 @@ HOLD = {  # wrapped over the rangefinder from the right: fingers across its top,
                 ([(0.049, 0.018, 0.014), (0.038, 0.049, 0.008), (0.010, 0.0530, 0.007), (-0.012, 0.0480, 0.007)], 0.0092), ([(0.046, 0.010, 0.032), (0.037, 0.040, 0.030), (0.015, 0.0490, 0.028), (-0.004, 0.0470, 0.026)], 0.0088)],
     "thumb": [(0.052, -0.040, 0.050), (0.040, -0.050, 0.024), (0.016, -0.0525, 0.004), (-0.010, -0.0500, -0.010)], "nail": (0, -1, 0), "nails": [(0, 1, 0)] * 4}
 
-
-def hand(h, more=0.0):
-    def f(p):
-        w = np.array(h["wrist"])
-        d = None
-        for i, (pts, r) in enumerate(h["fingers"]):
-            k = np.array(pts[0])
-            base = w + (k - w) * 0.18 + (k - np.array(h["fingers"][1][0][0])) * 0.30
-            bone = rod(p, base, k, 0.0145, r * 1.22)
-            d = bone if d is None else join(d, bone, 0.014)
-        d = join(d, rod(p, w, np.array(h["stub"]), *((0.0215, 0.0205) if h is GRIP else (0.0245, 0.0265))), 0.02)
-        th = h["thumb"]
-        d = join(d, rod(p, th[0], th[1], 0.0165, 0.0125), 0.016)
-        d = join(d, chain(p, th[1:], [0.0118, 0.0106, 0.0092], 0.004), 0.007)
-        each = [finger(p, pts, r) for pts, r in h["fingers"]]
-        o = each[0]
-        for e in each[1:]:
-            o = join(o, e, 0.0022)
-        d = join(d, o, 0.006)
-        for pts, r in h["fingers"]:  # knuckles, and the creases at the joints
-            d = join(d, ball(p, pts[0], r * 1.18), 0.008)
-        return d - more
-    return f
-
-
-def hand_colour(h):
-    def f(p):
-        o = np.zeros(p.shape[:-1])
-        for i, (pts, r) in enumerate(h["fingers"]):
-            o = np.maximum(o, 1 - step(-0.15, 0.1, nail(p, pts[3], pts[2], h["nails"][i], r * 0.82)))
-        o = np.maximum(o, 1 - step(-0.15, 0.1, nail(p, h["thumb"][3], h["thumb"][2], h["nail"], 0.0100)))
-        warm = np.zeros(p.shape[:-1])
-        for pts, r in h["fingers"]:
-            for q, much in ((pts[0], 0.35), (pts[1], 0.35), (pts[3], 0.45)):
-                warm = np.maximum(warm, much * (1 - step(r * 0.6, r * 1.9, np.linalg.norm(p - np.array(q), axis=-1))))
-        return np.stack([warm, np.zeros_like(o), o], -1)
-    return f
-
-
-def cuff(h):
-    """The band and tab of a glove, round the wrist."""
-    w, s = np.array(h["wrist"]), np.array(h["stub"])
-    d = (s - w) / np.linalg.norm(s - w)
-
-    def f(p):
-        t = (p - w) @ d
-        band = both(hand(h, 0.0042)(p), np.abs(t - 0.020) - 0.013, 0.003)
-        return band
-    return f
 
 
 # ---------- which bones move what ----------
@@ -596,11 +532,6 @@ def parts():
     yield "socks_long", sock(0.40), ((-0.17, 0.05, -0.08), (0.17, 0.42, 0.10)), 0.003, 3000, lambda p: weights(p, False), None
     for k in ("golf", "trainer", "boot"):
         yield "shoes_" + k, shoe(k), F, 0.0025, 9000, feet, shoe_colour(k)
-    G = ((-0.075, -0.075, -0.075), (0.06, 0.12, 0.15))
-    for k, h, b in (("grip", GRIP, G), ("pinch", PINCH, ((-0.06, -0.17, -0.07), (0.13, 0.06, 0.08))), ("hold", HOLD, ((-0.045, -0.14, -0.07), (0.115, 0.085, 0.14)))):
-        yield "hand_" + k, hand(h), b, 0.0016, 7000, None, hand_colour(h)
-        if k != "grip":  # there the cuff goes with the forearm
-            yield "cuff_" + k, cuff(h), b, 0.0016, 1500, None, None
 
 
 def build(f, box, size, tris, paint):

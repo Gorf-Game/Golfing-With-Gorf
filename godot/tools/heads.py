@@ -166,10 +166,18 @@ def write(i,v,c,q,uv,dark):
     o={'v':v[u2].round(5).ravel().tolist(),'n':n[u2].round(3).ravel().tolist(),'t':iv.ravel().tolist(),'c':[0]*(len(u2)*3),'uv':uv[u2].round(5).ravel().tolist()}
     json.dump(o,open(f'{sys.argv[2]}/fuzz_{i}.json','w'))
     return len(v),len(t)
+def ear(v):
+    """Where the arm of glasses goes: over the top of the ear, close to the head, and how wide the head is on the way there."""
+    r=v[(v[:,0]>0)&(v[:,2]>-.002)&(v[:,2]<.036)&(np.abs(v[:,1])<.04)]
+    e=r[F.skull(r)>.0045]; top=e[np.argmax(e[:,1])]
+    by=r[(np.hypot(r[:,2]-top[2],r[:,1]-top[1]-.006)<.011)&(F.skull(r)<.003)]
+    w=v[(np.abs(v[:,1]-top[1])<.010)&(v[:,2]>-.070)&(v[:,2]<-.004)]
+    return np.array([by[:,0].max()+.0026,top[1]+.0022,top[2]]),np.abs(w[:,0]).max()
 if __name__=='__main__':
     GROW=np.asarray(Image.open(TEX+'beard.png'))
-    eyes=[]
+    eyes=[]; ears=[]; wide=[]
     for i in range(len(PEOPLE)):
         v,c=mesh(i); v2,q2,(e,)=split(v,Q); print(i,write(i,v2,c,q2,lin(UV,Q,e),np.maximum((lin(DARK,Q,e)>.4)*1.0,lin(RIM,Q,e))))
+        a,b=ear(v); ears.append(a.round(4).tolist()); wide.append(round(float(b),4))
         eyes.append([round(float(x),4) for x in np.abs(c[1])*[1,1,-1]])
-    print('eyes',eyes)
+    print('eyes',eyes); print('ears',ears); print('wide',wide)  # EYES, EARS and WIDE in scripts/figure.gd

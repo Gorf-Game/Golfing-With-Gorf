@@ -2,7 +2,9 @@ shader_type spatial;
 render_mode cull_disabled;
 // Hair and beards, drawn as a stack of thin layers: a strand is there up to its own length. Each layer is one instance.
 uniform vec3 tint : source_color = vec3(0.2, 0.12, 0.08);
-uniform float pressed = 0.0; // under a hat: nothing sticks out above the band
+uniform float pressed = 0.0; // 1 under a hat, a half under a visor: nothing sticks out through it
+uniform vec3 room = vec3(0.0885, 0.1025, 0.1110); // half the size of the inside of the hat, round (0, 0.030, 0.009)
+uniform float inside = 0.072; // above this nothing is seen of the hair
 uniform float len = 0.006;
 uniform float layers = 12.0;
 uniform float under = 0.0; // 1: only fills in below the loose hair of shaders/strands.gdshader, so its shadow is let off
@@ -12,6 +14,13 @@ uniform float curl = 0.0;
 uniform int beard = 0; // which part of the map: 1 all of it, 2 a goatee, 3 a moustache; nought is hair on the head
 uniform sampler2D hairs : hint_default_black, filter_linear_mipmap, repeat_disable;
 varying vec3 rest;
+
+// Pushes hair in under a hat, or under the band of a visor.
+vec3 tucked(vec3 p) {
+	const vec3 MIDDLE = vec3(0.0, 0.030, 0.009);
+	float much = smoothstep(0.014, 0.042, p.y) * (pressed > 0.7 ? 1.0 : smoothstep(0.100, 0.080, p.y));
+	return mix(p, MIDDLE + (p - MIDDLE) / max(1.0, length((p - MIDDLE) / room)), much * step(0.1, pressed));
+}
 varying float layer;
 varying vec3 way;
 
@@ -35,11 +44,11 @@ void vertex() {
 	way = (MODEL_NORMAL_MATRIX * along);
 	way = (VIEW_MATRIX * vec4(way, 0.0)).xyz;
 	VERTEX += NORMAL * (layer * len - 0.0005) + along * layer * layer * len * (beard > 0 ? 0.9 : 0.8);
-	if (pressed > 0.7) VERTEX = mix(VERTEX, vec3(0.0, VERTEX.y, 0.009) + (VERTEX - vec3(0.0, VERTEX.y, 0.009)) * 0.87 - vec3(0.0, 0.016, 0.0), smoothstep(0.030, 0.060, rest.y));
+	VERTEX = tucked(VERTEX);
 }
 
 void fragment() {
-	if (pressed > 0.7 && rest.y > 0.066) discard; // inside the hat
+	if (pressed > 0.7 && rest.y > inside) discard; // inside the hat
 	vec3 d = rest - whorl;
 	vec3 e1 = normalize(cross(axis, vec3(0.13, 0.21, 0.97))), e2 = cross(axis, e1);
 	float a = atan(dot(d, e2), dot(d, e1)), run = length(d);
@@ -51,7 +60,7 @@ void fragment() {
 		height = ns(s) * 0.75 + hs(floor(s)) * 0.35;
 		tone = ns(s * vec2(1.0, 0.4) + 9.0);
 		vec3 m = texture(hairs, UV).rgb;
-		much = (beard == 1 ? m.r : beard == 2 ? m.g : m.b) * smoothstep(0.004, -0.006, rest.z);
+		much = (beard == 1 ? m.r : beard == 2 ? m.g : m.b);
 		height *= smoothstep(0.05, 0.75, much);
 		if (much < 0.08) discard;
 	} else {
@@ -69,6 +78,7 @@ void fragment() {
 	if (beard == 0) { height *= mix(0.25, 1.0, COLOR.r); if (hs(floor(vec2(a * 0.085, run) * 1300.0)) > COLOR.r * 1.6 + 0.12) discard; } // the edge thins out
 	if (layer > 0.09 && height < layer * (beard > 0 ? 0.95 : 0.98)) discard;
 	vec3 c = tint * mix(0.45, 1.30, tone) * mix(0.55, 1.08, sqrt(layer));
+	if (under > 0.5) c = tint * mix(0.65, 1.05, tone);
 	ALBEDO = c;
 	ROUGHNESS = 0.55;
 	SPECULAR = 0.10;

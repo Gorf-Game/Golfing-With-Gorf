@@ -1,5 +1,5 @@
-"""Paints what all heads share: assets/textures/face.png (lips, brows and lashes, warmth, the line of the mouth) and beard.png (where a beard, a goatee
-and a moustache grow). Usage: python3 tools/face_paint.py <MakeHuman data folder>; see tools/heads.py.
+"""Paints what all heads share: assets/textures/face.png (lips, brows and lashes, warmth, the line of the mouth), beard.png (where a beard, a goatee
+and a moustache grow) and lines.png (wrinkles, and the folds round the mouth and eyes). Usage: python3 tools/face_paint.py <MakeHuman data folder>; see tools/heads.py.
 """
 from PIL import ImageDraw
 from scipy.interpolate import LinearNDInterpolator
@@ -65,7 +65,7 @@ Yr=Y+rough; axr=ax+rough
 lipmask=1-st(.35,.75,(1-st(.95,1.25,u))*(q<1))
 top=np.interp(axr,[0,.021,.030,.045,.058,.066,.073,.082],[-.0765,-.066,-.060,-.053,-.040,-.022,.000,.006])
 bot=np.interp(axr,[0,.030,.048,.062,.072,.080],[-.118,-.111,-.098,-.080,-.062,-.055])
-zone=(1-st(-.003,.0015,Yr-top))*st(-.004,.004,Yr-bot)*(1-st(.069,.073,ax))
+zone=(1-st(-.003,.0015,Yr-top))*st(-.004,.004,Yr-bot)*(1-st(1.20,1.52,np.abs(np.linspace(0,1,W)-.5)[None]*2*SPAN+rough*20+np.clip(-.03-Y,0,.05)*3)) # thins out towards the ear and the corner of the jaw
 cy=.0024+np.interp(axr,[0,.004,.012,.020,.028],[-.0505,-.0495,-.0505,-.0550,-.0640]); hh=np.interp(axr,[0,.004,.012,.020,.028],[.0038,.0046,.0046,.0036,.0014])
 tache=np.clip((1-np.abs(Y+rough*.3-cy)/hh)*2.2,0,1)*(ax<.0285)
 link=np.clip((1-np.abs(axr-np.interp(Y,[-.09,-.075,-.060],[.021,.0265,.0275]))/.0036)*2.0,0,1)*(Y<-.0595)*(Y>-.092)
@@ -82,3 +82,35 @@ for z in (A,):  # nothing at the edges, where the back of the head is
 Image.fromarray((np.clip(A,0,1)*255).astype(np.uint8)).save(TEX+'face.png')
 B=np.stack(G2,-1); B[:,:6]=0;B[:,-6:]=0;B[:6]=0;B[-6:]=0
 Image.fromarray((np.clip(B,0,1)*255).astype(np.uint8)).resize((512,352),Image.BOX).save(TEX+'beard.png')
+
+# lines in the skin: each is a path of (x, y) in metres on one side of the face, with how deep and how wide it is
+lined=np.zeros_like(X)
+def crease(pts,deep,wide,wobble=.0004,both=True):
+    global lined
+    pts=np.array(pts); t_=np.linspace(0,1,700); k=np.linspace(0,1,len(pts))
+    from scipy.interpolate import PchipInterpolator
+    c=np.stack([PchipInterpolator(k,pts[:,j])(t_) for j in (0,1)],-1); c+=np.stack([np.sin(t_*17+pts[0,1]*900),np.cos(t_*13+pts[0,0]*900)],-1)*wobble
+    d=np.full(X.shape,9.); f=np.zeros(X.shape)
+    lo,hi=c.min(0)-wide*5,c.max(0)+wide*5; A_=ax if both else X
+    in_=(A_>lo[0])&(A_<hi[0])&(Y>lo[1])&(Y<hi[1])&~bad
+    dd,ii=cKDTree(c).query(np.stack([A_[in_],Y[in_]],-1))
+    ends=np.sin(np.pi*t_)**.8
+    lined[in_]-=deep*ends[ii]*np.exp(-(dd/wide)**2)
+for y,dp in ((.0400,.9),(.0475,1.0),(.0555,.8),(.0630,.5)): crease([(-.040,y-.004),(-.022,y+.001),(0,y-.0012),(.021,y+.0012),(.041,y-.0035)],.00045*dp,.0011,.0007,False)  # the forehead
+crease([(.0052,.0175),(.0062,.0235),(.0056,.0300)],.00050,.0011)  # between the brows
+for a in ((.0050,.0085),(.0035,.0030),(.0010,-.0040),(.0000,-.0085)): crease([(.0455,a[0]),(.0500,(a[0]+a[1])/2+.0006),(.0560,a[1])],.00035,.0008,.0002)  # beside the eyes
+crease([(.0160,-.0060),(.0230,-.0105),(.0320,-.0115),(.0400,-.0075)],.00055,.0016,.0002)  # under them
+crease([(.0180,-.0120),(.0260,-.0170),(.0350,-.0175)],.00030,.0016,.0002)
+crease([(.0165,-.0370),(.0225,-.0450),(.0275,-.0560),(.0290,-.0660)],.00100,.0022,.0002)  # from the nose to the corners of the mouth
+crease([(.0265,-.0660),(.0280,-.0740),(.0265,-.0820)],.00060,.0018,.0002)
+crease([(0,-.0815),(.0080,-.0822),(.0150,-.0850)],.00060,.0022,.0001)  # over the chin
+for y in (-.122,-.135): crease([(-.050,y+.006),(-.025,y),(0,y-.002),(.025,y),(.050,y+.006)],.00055,.0014,.0006,False)
+# lips are ribbed
+ribs=gaussian_filter(rng.normal(0,1,X.shape).astype(np.float32),(16,1.6)); ribs/=ribs.std()
+lined+=lips*ribs*.00007
+lined=gaussian_filter(lined,1.0)
+px,py=.27/W,.24/H
+gx=(np.roll(lined,-1,1)-np.roll(lined,1,1))/(2*px); gy=-(np.roll(lined,-1,0)-np.roll(lined,1,0))/(2*py)
+light=np.clip(.909+gaussian_filter(lined,2)*260,.35,1)
+L=np.stack([gx*.5+.5,gy*.5+.5,light],-1); L[bad]=[.5,.5,.909]
+Image.fromarray((np.clip(L,0,1)*255+.5).astype(np.uint8)).resize((1024,704),Image.BOX).save(TEX+'lines.png')

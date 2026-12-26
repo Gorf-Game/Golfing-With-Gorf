@@ -6,8 +6,14 @@ uniform vec3 red : source_color = vec3(1.0);
 uniform vec3 green : source_color = vec3(1.0);
 uniform vec3 blue : source_color = vec3(1.0);
 uniform int pattern = 0; // hoops, a band across the chest, or diamonds, in the green colour
-uniform float knit = 0.0; // 0 is a fine weave, 1 wool, 2 leather
 uniform float shine = 0.0;
+uniform sampler2D stuff : hint_default_white, filter_linear_mipmap_anisotropic, repeat_enable; // what it is made of, from tools/weaves.py
+uniform sampler2D creases : hint_default_white, filter_linear_mipmap_anisotropic, repeat_enable;
+uniform float span = 0.016; // how wide that picture is
+uniform float deep = 1.0; // how strongly the threads stand out
+uniform float folds = 0.0; // how much it creases
+uniform int made = 0; // where the seams run: 1 a top, 2 trousers, 3 a cap, 4 a flat cap, 5 a glove, 6 shoes, 7 a bucket hat, 8 a top with a collar and buttons
+uniform bool leather = false;
 // Up to three marks of a brand, each laid on where its own box says; see Brand in scripts/brand.gd.
 uniform sampler2D marks : hint_default_transparent, filter_linear_mipmap_anisotropic, repeat_disable;
 uniform int many = 0;
@@ -15,11 +21,14 @@ uniform mat4 box[3];
 uniform vec4 cell[3]; // which part of the picture
 uniform vec3 ink[3] : source_color;
 varying vec3 at;
+varying vec3 way_out;
+#include "weave.gdshaderinc"
 uniform float belly = 0.0; // for tops and trousers: -1 slim, 1 heavy
 uniform vec3 lean = vec3(0.0, 1.0, 0.0); // which way the trunk goes
 
 void vertex() {
 	at = vec3(UV, UV2.x);
+	way_out = CUSTOM0.xyz;
 	if (belly != 0.0) { // rounder at the waist, most of all in front
 		float wide = at.y > 1.09 ? 0.125 : 0.080, up = (at.y - 1.09) / wide; // it hangs a little over the belt
 		float out_ = belly * (1.0 - smoothstep(0.17, 0.23, abs(at.x))) * exp(-up * up) * (belly > 0.0 ? mix(0.020, 0.085, smoothstep(0.03, -0.10, at.z)) : 0.008);
@@ -28,13 +37,41 @@ void vertex() {
 	}
 }
 
-float hs(vec2 p) { return fract(sin(dot(p, vec2(12.98, 78.23))) * 43758.5); }
 float band(float x, float w) { float e = fwidth(x) + 0.0005; return smoothstep(-e, e, w - abs(x)); }
+
+// Seams. x: how far it is to the nearest one, y: how far along it, z: how far from it the stitches run (0: none).
+vec3 near_(vec3 s, float d, float along, float beside) { return abs(d) < abs(s.x) ? vec3(d, along, beside) : s; }
+const vec3 SHOULDER = vec3(0.185, 1.426, 0.0), ARM = vec3(0.4226, -0.9063, 0.0);
+vec3 seams(vec3 p, bool peak) {
+	vec3 s = vec3(1.0, 0.0, 0.0), q = vec3(abs(p.x), p.yz);
+	if (made == 1 || made == 8) {
+		float t = dot(q - SHOULDER, ARM), out_ = dot(q - SHOULDER, normalize(vec3(0.93, -0.36, 0.0)));
+		if (q.y > 1.33) s = near_(s, out_ - 0.006, atan(q.y - 1.41, q.z) * 0.06, 0.004); // where the sleeve is set in
+		if (out_ < 0.0 && q.y > 1.40) s = near_(s, q.z - 0.012, q.x, 0.004); // along the shoulder
+		if (out_ < 0.0 && q.x > 0.10 && q.y < 1.34) s = near_(s, q.z - 0.004, q.y, 0.0); // down the side
+		if (out_ > 0.02 && q.y < 1.40) s = near_(s, q.z - 0.004, t, 0.0);
+	} else if (made == 2) {
+		if (q.y < 0.965) s = near_(s, q.z - 0.004, q.y, q.x > 0.094 ? 0.0035 : 0.0); // down the legs, outside and inside
+		vec2 a = vec2(0.088, 0.965), b = vec2(0.150, 0.835), ab = b - a; // the pockets
+		float k = dot(q.xy - a, ab) / dot(ab, ab);
+		if (q.z < 0.01 && k > 0.0 && k < 1.0) s = near_(s, (q.xy - a).x * ab.y / length(ab) - (q.xy - a).y * ab.x / length(ab), k * length(ab), 0.004);
+		if (q.z > 0.02 && q.x > 0.040 && q.x < 0.125) s = near_(s, q.y - 0.905, q.x, 0.004);
+		if (q.z < 0.0 && q.y > 0.86 && p.x > 0.0) s = near_(s, p.x - 0.024 * smoothstep(0.86, 0.885, q.y), q.y, 0.0015); // the fly
+	} else if (made == 3 || made == 7) {
+		float a = atan(p.x, p.z - 0.012), r = length(vec2(p.x, p.z - 0.012));
+		if (!peak && made == 3) { s = near_(s, sin(a * 3.0) / 3.0 * r, p.y, 0.003); s = near_(s, p.y - 0.0475 - 0.035 * -p.z, a * 0.09, 0.0025); }
+		if (made == 7) { s = near_(s, p.y - 0.044, a * 0.09, 0.003); s = near_(s, p.y - 0.110, a * 0.08, 0.003); if (r < 0.10) s = near_(s, abs(sin(a)) * r, p.y, 0.003); }
+	} else if (made == 4) {
+		float r = length(vec2(p.x, p.z - 0.004));
+		if (p.y > 0.055) { s = near_(s, p.x, p.z, 0.003); s = near_(s, q.x - 0.062 - 0.10 * (0.125 - p.y), p.z, 0.0); }
+	}
+	return s;
+}
 
 void fragment() {
 	vec3 c = main;
 	float y = at.y - 0.941, arm = smoothstep(0.215, 0.235, abs(at.x));
-	if (pattern == 1) c = mix(c, green, band(fract(at.y / 0.075) - 0.5, 0.25));
+	if (pattern == 1) c = mix(c, green, smoothstep(-1.0, 1.0, (0.01875 - abs(mod(at.y, 0.075) - 0.0375)) / (fwidth(at.y) + 0.0003)));
 	if (pattern == 2) c = mix(c, green, max(band(y - 0.335, 0.040), band(y - 0.265, 0.008)) * (1.0 - arm));
 	if (pattern == 3) {
 		vec2 u = vec2(at.x / 0.075, at.y / 0.115);
@@ -58,20 +95,96 @@ void fragment() {
 		c = mix(c, k * (0.88 + 0.16 * sin((at.x + at.y + at.z) * 3200.0) * smoothstep(1.2, 0.3, -VERTEX.z)), on);
 		sewn = max(sewn, on);
 	}
-	// the threads, faded out before they get too fine to draw
-	float far = -VERTEX.z;
-	vec2 w = vec2(abs(NORMAL.x) > 2.0 ? at.z : at.x + at.z, at.y);
-	if (knit < 1.5) {
-		float size = mix(2600.0, 700.0, knit);
-		vec2 t = w * size;
-		float weave = knit > 0.5 ? abs(sin(t.x + 0.9 * abs(sin(t.y * 0.8)))) : 0.5 + 0.5 * sin(t.x) * sin(t.y);
-		c *= mix(1.0, mix(0.90, 0.80, knit) + mix(0.15, 0.30, knit) * weave, smoothstep(mix(0.9, 2.5, knit), 0.25, far) * (1.0 - sewn));
-	} else c *= 0.97 + 0.06 * hs(floor(w * 900.0));
-	ALBEDO = c;
-	ROUGHNESS = mix(knit > 1.5 ? 0.55 : 0.92, 0.3, shine);
-	SPECULAR = knit > 1.5 ? 0.4 : 0.2;
-	RIM = knit > 1.5 ? 0.0 : 0.25;
+	// how the cloth is shaped: its threads, its creases, its seams with their stitches
+	vec3 n = normalize(way_out);
+	float far = -VERTEX.z, plain = 1.0 - sewn;
+	vec4 w = weave(stuff, at, n, span);
+	vec3 rise = w.xyz * deep * plain;
+	float light = mix(1.0, w.w, plain);
+	float shade = 1.0;
+	if (folds > 0.0) {
+		float much = 0.40;
+		if (made == 2) much += 0.8 * exp(-pow((at.y - 0.86) / 0.07, 2.0)) + 0.6 * exp(-pow((at.y - 0.49) / 0.08, 2.0)) + 0.9 * smoothstep(0.22, 0.08, at.y);
+		else if (made == 1 || made == 8) {
+			vec3 q = vec3(abs(at.x), at.yz);
+			float pit = length(q - vec3(0.165, 1.33, 0.0)), elbow = length(q - vec3(0.3075, 1.163, 0.0));
+			much += 0.9 * exp(-pit * pit / 0.006) + 0.8 * exp(-pow((at.y - 1.02) / 0.075, 2.0)) * (1.0 - arm) + 0.9 * exp(-elbow * elbow / 0.005);
+		}
+		vec4 f = weave(creases, at, n, 0.50);
+		rise += f.xyz * folds * much * 2.4;
+		shade = mix(1.0, clamp(f.w * 1.25, 0.6, 1.1), folds * min(much, 1.0));
+	}
+	if (made == 5) { // soft leather wrinkles over the knuckles
+		vec4 f = weave(stuff, at * vec3(1.0, 0.6, 1.0) + 0.3, n, span * 5.0);
+		rise += f.xyz * (0.25 + 0.9 * COLOR.r);
+		shade *= 1.0 - (1.0 - smoothstep(0.82, 0.96, f.w)) * (0.05 + 0.18 * COLOR.r);
+	}
+	vec3 s = seams(at, COLOR.g > 0.4);
+	float px = max(fwidth(s.x), 1e-5);
+	if (px < 0.01 && abs(s.x) < 0.02) {
+		float here = smoothstep(0.004, 0.0015, px) * plain;
+		float dip = exp(-pow(s.x / 0.0011, 2.0));
+		shade *= 1.0 - 0.38 * dip * min(0.0016 / px, 1.0) * plain;
+		if (s.z > 0.0) { // a row of stitches on each side, pulled a little into the cloth
+			float d = abs(s.x) - s.z, on = smoothstep(0.0009, 0.0003, abs(d)), tick = smoothstep(0.15, 0.30, abs(fract(s.y / 0.0032) - 0.5));
+			c = mix(c, mix(c * 1.25 + 0.03, c * 0.6, step(0.45, dot(c, vec3(0.33)))), on * tick * here * 0.75);
+			shade *= 1.0 - 0.14 * exp(-pow(d / 0.0014, 2.0)) * here;
+		}
+	}
+	float metal = 0.0, rough = leather ? 0.62 : 0.90;
+	if (made == 8 && at.z < 0.0) { // the buttons
+		for (int i = 0; i < 3; i++) {
+			float r = length(at.xy - vec2(0.0, 1.382 + float(i) * 0.036));
+			float e = fwidth(r) + 0.0001;
+			float on = smoothstep(e, -e, r - 0.0052);
+			float holes = smoothstep(e, -e, length(abs(at.xy - vec2(0.0, 1.382 + float(i) * 0.036)) - 0.0012) - 0.0006);
+			c = mix(c, mix(vec3(0.80, 0.78, 0.72), vec3(0.18), holes), on);
+			shade *= 1.0 - 0.35 * smoothstep(0.0085, 0.0052, r) * (1.0 - on);
+			rise = mix(rise, vec3((at.xy - vec2(0.0, 1.382 + float(i) * 0.036)) / 0.0052 * 0.35 * step(0.0030, r), 0.0), on);
+			light = mix(light, 1.0, on);
+			rough = mix(rough, 0.30, on);
+		}
+	}
+	if (made == 2 && COLOR.g + COLOR.b > 0.5) { // the belt: leather, with a buckle, and loops of the cloth to hold it
+		rough = 0.48;
+		float x = abs(at.x), up = at.y - 0.981;
+		float loop = max(band(x - 0.075, 0.0055), at.z > 0.0 ? band(x, 0.0055) : 0.0);
+		c = green;
+		shade *= 1.0 - 0.45 * smoothstep(0.010, 0.0055, min(abs(x - 0.075), at.z > 0.0 ? x : 1.0)) * (1.0 - loop);
+		shade *= 0.80 + 0.20 * smoothstep(0.0158, 0.0135, abs(up));
+		if (at.z < -0.08) {
+			vec2 b = abs(vec2(at.x, up)) - vec2(0.0205, 0.0145);
+			float outer = max(b.x, b.y), e = fwidth(outer) + 0.0001;
+			float frame = smoothstep(e, -e, outer) * smoothstep(-e, e, outer + 0.0042);
+			frame = max(frame, smoothstep(e, -e, max(abs(up) - 0.0014, abs(at.x - 0.004) - 0.017)));
+			c = mix(c, vec3(0.78, 0.75, 0.68), frame);
+			metal = frame; rough = mix(rough, 0.26, frame); light = mix(light, 1.0, frame);
+			rise = mix(rise, vec3(0.0), frame);
+			shade *= 1.0 - 0.4 * smoothstep(0.004, 0.0, abs(outer)) * (1.0 - frame);
+		}
+		c = mix(c, main, loop); rough = mix(rough, 0.90, loop);
+	}
+	if (made == 3 && COLOR.g > 0.5) { // rows of stitches round the peak
+		float r = length(vec2(at.x / 0.080, (at.z + 0.075) / 0.082)) * 0.081, row = abs(fract(r / 0.0095) - 0.5) * 0.0095;
+		float here = smoothstep(0.0015, 0.0005, fwidth(r)) * step(0.03, r);
+		shade *= 1.0 - 0.25 * smoothstep(0.0011, 0.0003, row) * here;
+	}
+	if (made == 3 && COLOR.g < 0.4) { // air holes
+		float a = atan(at.x, at.z - 0.012);
+		vec2 u = vec2((abs(fract(a * 3.0 / PI) - 0.5)) * PI / 3.0 * length(vec2(at.x, at.z - 0.012)), at.y - 0.112);
+		float r = length(u), e = fwidth(r) + 0.0001;
+		if (e < 0.004) { c = mix(c, c * 0.75, smoothstep(e, -e, abs(r - 0.0032) - 0.0010)); c = mix(c, vec3(0.02), smoothstep(e, -e, r - 0.0020)); }
+	}
+	ALBEDO = c * light * shade;
+	vec3 at_x = dFdx(at), at_y = dFdy(at);
+	NORMAL = tilted(NORMAL, dFdx(VERTEX), dFdy(VERTEX), vec2(dot(rise, at_x), dot(rise, at_y)));
+	METALLIC = metal;
+	ROUGHNESS = mix(rough + (0.5 - w.w) * (leather ? 0.35 : 0.0), 0.3, shine);
+	SPECULAR = leather ? 0.32 : 0.18;
+	RIM = leather ? 0.0 : 0.22;
 	RIM_TINT = 0.8;
+	AO = shade;
+	AO_LIGHT_AFFECT = 0.25;
 	BACKLIGHT = c * 0.06;
 	if (!FRONT_FACING) NORMAL = -NORMAL;
 }

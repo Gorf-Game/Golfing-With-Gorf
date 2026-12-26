@@ -3,11 +3,19 @@ render_mode cull_disabled, alpha_to_coverage;
 // Hair and beards: thin ribbons from tools/hair.py, each with a few dozen hairs drawn on it. TANGENT runs along the hair.
 // COLOR: red differs from ribbon to ribbon, green is how high it lies, blue runs from root to tip.
 uniform vec3 tint : source_color = vec3(0.2, 0.12, 0.08);
-uniform float pressed = 0.0; // under a hat: nothing sticks out above the band
-uniform float hang = 0.030; // where a hat begins to press it in; lower for hair that hangs loose
+uniform float pressed = 0.0; // 1 under a hat, a half under a visor: nothing sticks out through it
+uniform vec3 room = vec3(0.0885, 0.1025, 0.1110); // half the size of the inside of the hat, round (0, 0.030, 0.009)
+uniform float inside = 0.072; // above this nothing is seen of the hair
 uniform int beard = 0; // 1 all of it, 2 a goatee, 3 a moustache
 uniform sampler2D hairs : hint_default_white, filter_linear_mipmap_anisotropic, repeat_disable; // red: tone of each hair, green: how high it lies
 varying vec3 rest;
+
+// Pushes hair in under a hat, or under the band of a visor.
+vec3 tucked(vec3 p) {
+	const vec3 MIDDLE = vec3(0.0, 0.030, 0.009);
+	float much = smoothstep(0.014, 0.042, p.y) * (pressed > 0.7 ? 1.0 : smoothstep(0.100, 0.080, p.y));
+	return mix(p, MIDDLE + (p - MIDDLE) / max(1.0, length((p - MIDDLE) / room)), much * step(0.1, pressed));
+}
 varying vec3 along;
 varying float shift;
 
@@ -23,13 +31,11 @@ void vertex() {
 	if (beard > 0) VERTEX += NORMAL * plump(atan(rest.x, 0.012 - rest.z), rest.y);
 	along = (MODELVIEW_MATRIX * vec4(TANGENT, 0.0)).xyz;
 	if ((beard == 2 && UV2.x < 0.5) || (beard == 3 && UV2.y < 0.5)) VERTEX = vec3(0.0); // folded away
-	vec3 middle = vec3(0.0, VERTEX.y, 0.009);
-	if (pressed > 0.7) VERTEX = mix(VERTEX, middle + (VERTEX - middle) * (hang < 0.0 ? 0.92 : 0.87) - vec3(0.0, 0.016, 0.0), smoothstep(hang, 0.058, rest.y));
-	else if (pressed > 0.0) VERTEX = middle + (VERTEX - middle) * (1.0 - 0.15 * smoothstep(0.015, 0.045, rest.y) * smoothstep(0.095, 0.070, rest.y)); // a visor only holds it in round the band
+	VERTEX = tucked(VERTEX);
 }
 
 void fragment() {
-	if (pressed > 0.7 && rest.y > 0.066) discard; // inside the hat
+	if (pressed > 0.7 && rest.y > inside) discard; // inside the hat
 	vec4 h = texture(hairs, UV);
 	// far away the drawn hairs melt together: keep as much of them as there was
 	ALPHA = clamp(h.a * (1.0 + 0.35 * textureQueryLod(hairs, UV).x), 0.0, 1.0);
@@ -37,9 +43,9 @@ void fragment() {
 	ALPHA_ANTIALIASING_EDGE = 0.3;
 	ALPHA_TEXTURE_COORDINATE = UV * vec2(textureSize(hairs, 0));
 	float tone = h.r * 0.75 + COLOR.r * 0.25;
-	vec3 c = tint * mix(0.50, 1.30, tone);
+	vec3 c = tint * mix(beard > 0 ? 0.70 : 0.50, beard > 0 ? 1.20 : 1.30, tone);
 	c = mix(c, c * vec3(1.18, 1.08, 0.95), COLOR.b * COLOR.b * 0.6); // the sun bleaches the tips
-	float deep = mix(0.40, 1.0, smoothstep(0.0, 0.75, COLOR.g * 0.65 + h.g * 0.35)) * mix(0.70, 1.0, smoothstep(0.0, 0.35, COLOR.b));
+	float deep = mix(beard > 0 ? 0.62 : 0.40, 1.0, smoothstep(0.0, 0.75, COLOR.g * 0.65 + h.g * 0.35)) * mix(0.70, 1.0, smoothstep(0.0, 0.35, COLOR.b));
 	ALBEDO = c * deep;
 	AO = deep;
 	shift = h.r - 0.5 + (COLOR.r - 0.5) * 0.5;
