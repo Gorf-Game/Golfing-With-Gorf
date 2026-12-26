@@ -142,7 +142,7 @@ func woods(near: float) -> void:
 
 func _process(dt: float) -> void:
 	_near_now += (_near - _near_now) * (1 - exp(-dt * .8))
-	var w := clampf(_blow / 5, 0, 1)
+	var w := clampf(_blow / 8, 0, 1)
 	_tune("wind", .05 + .30 * w * w)
 	_tune("trees", (.03 + .16 * w) * (.35 + .65 * _near_now))
 	_bird -= dt

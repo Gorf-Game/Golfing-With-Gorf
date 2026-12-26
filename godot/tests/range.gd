@@ -68,7 +68,7 @@ func _ready() -> void:
 	# with a friend
 	n = Net.new(); n.me = Net.PRE + "p" + "5".repeat(24); n.up = true; g.party.net = n; g.party.name_ = "Me"; g.party.code = "KTRW"; id = Net.PRE + "p" + "7".repeat(24); with = Course.mats[4]
 	n.known[id] = {pres = {"n": "Sam", "l": null}, seq = {}, links = [], seen = 0.0}
-	g.party._put({e = 1, r = 0, st = "lobby", h = 0, c = Course.id, tp = true, w = 7, pl = [n.me]}); g.party._sync(); g.party.play(); t(120)
+	g.party._put({e = 1, r = 0, st = "lobby", h = 0, c = Course.id, tp = true, mp = false, w = 7, pl = [n.me]}); g.party._sync(); g.party.play(); t(120)
 	fail(g.phase == "aim" and g.mat != 4 and Course.mats.size() == 8, "a group: you have mat %d, Sam 4" % g.mat); fail(g.party._lines().size() == 2 and "251" in g.party._lines()[1][1], str(g.party._lines().map(func(l: Array) -> String: return l[1])))
 	g.roam(false); g.P = Vector3(with.x - .9, 0, with.y); t(5); fail(not g.near_ball(), "Sam's mat is taken"); with = Course.mats[g.mat]; t(10); g.P = Vector3(0, 0, 250); t(5); tap(KEY_F); t(60); fail(g.phase == "aim" and g.ball.x != with.x, "if Sam takes yours you get another")
 	shot(); rest(); t(200); fail(g.phase == "aim", "and you hit on")

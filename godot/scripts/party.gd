@@ -17,6 +17,7 @@ const SAY := {
 	"addon": "The part of the game that connects players could not start. Your antivirus may have blocked it.",
 }
 const PATIENCE := 120.0 ## seconds before you may play on without the others
+const DAWDLE := 60.0 ## seconds somebody may take over their shot before the next in line may play as well
 var net: Net
 var g: Dictionary = {}
 var name_ := "Player"
@@ -72,7 +73,7 @@ func start(who: String, game: String, hosting: bool) -> void:
 	net.failed.connect(func(why: String) -> void: _leave(_builds() if why == "version" else SAY.get(why, why)))
 	net.changed.connect(_sync)
 	net.joined.connect(func() -> void:
-		if hosting: _put({e = 1, r = 0, st = "lobby", h = 0, c = Course.id, w = 0, tp = main.jumps, pl = [net.me]})
+		if hosting: _put({e = 1, r = 0, st = "lobby", h = 0, c = Course.id, w = 0, tp = main.jumps, mp = main.matched, pl = [net.me]})
 		_sync())
 	net.start(code, hosting)
 	changed.emit()
@@ -102,7 +103,7 @@ static func _good(x: Variant) -> Dictionary:
 	for k: String in ["e", "r", "h", "w"]:
 		if not (x.get(k) is float or x.get(k) is int) or not is_finite(x[k]): return {}
 	var c: Variant = x.get("c", 0)
-	return {c = clampi(int(c), 0, Courses.ALL.size() - 1) if c is float or c is int else 0, e = int(x.e), r = int(x.r), h = clampi(int(x.h), 0, 17), w = int(x.w), tp = x.get("tp") != false, st = "play" if x.get("st") == "play" else "lobby", pl = x.pl.filter(Net.ok_id).slice(0, 4)}
+	return {c = clampi(int(c), 0, Courses.ALL.size() - 1) if c is float or c is int else 0, e = int(x.e), r = int(x.r), h = clampi(int(x.h), 0, 17), w = int(x.w), tp = x.get("tp") != false, mp = x.get("mp") == true, st = "play" if x.get("st") == "play" else "lobby", pl = x.pl.filter(Net.ok_id).slice(0, 4)}
 
 func _put(x: Dictionary) -> void:
 	g = x
@@ -137,6 +138,15 @@ func let_jump(yes: bool) -> void:
 		_put(_with({tp = yes}))
 		_sync()
 
+## Whether the group plays for holes won, not for the fewest strokes. The host decides, and may still change it during a round.
+func match_play() -> bool:
+	return on and g.get("mp", false) and not Course.mats
+
+func let_match(yes: bool) -> void:
+	if net and host and g and g.mp != yes:
+		_put(_with({mp = yes}))
+		_sync()
+
 ## Starts the first round, or a new one.
 func play() -> void:
 	if not host: return
@@ -144,6 +154,7 @@ func play() -> void:
 	_sync()
 
 var _jump := true ## what you were last told about it
+var _match := false
 
 func _sync() -> void:
 	if not net or not net.up: return
@@ -202,7 +213,15 @@ func _sync() -> void:
 				_hole = -1
 				_done_at = -1
 				_jump = g.tp
+				_match = g.mp
+				_idle.clear()
+				_told = 0
+				_mine = true
+				_ended = false
 				began.emit()
+			elif on and _match != g.mp:
+				_match = g.mp
+				if not host: main.hud.say("", "The host changed the game to %s play" % ("match" if _match else "stroke"), 3)
 			elif on and _jump != g.tp:
 				_jump = g.tp
 				if not host: main.hud.say("", "The host turned %s going straight to your ball" % ("on" if _jump else "off"), 3)
@@ -217,7 +236,7 @@ func _sync() -> void:
 func wind(hole: int) -> Vector2:
 	var r := RandomNumberGenerator.new()
 	r.seed = g.w * 100 + hole
-	return Vector2.from_angle(r.randf() * TAU) * (1 + r.randf() * 3.5)
+	return Vector2.from_angle(r.randf() * TAU) * main.breeze(r.randf())
 
 # ---------- who is where ----------
 ## Has this player finished a hole?
@@ -242,6 +261,123 @@ func finished_hole() -> void:
 ## Everyone has finished the round.
 func all_in() -> bool:
 	return players.values().all(func(o: Other) -> bool: return not o.news or o.news.r != _round or o.news.d)
+
+# ---------- whose turn it is ----------
+var _idle := {} ## id: [hole, strokes, how long it has been their turn]
+var _mine := true ## it was your turn a moment ago
+var _told := 0 ## how many holes of the match you have heard the result of
+var _tell_in := 0.0
+var _ended := false
+
+## You are in the middle of a shot, or your ball still has to be put somewhere.
+func _busy() -> bool:
+	var m := main
+	return m.ball.moving or m.phase in ["swing", "back"] or m.phase == "wait" and m.scores.size() <= m.hole or m.phase == "fading" and m.strokes > 0
+
+## Everyone still playing your hole: {id, s strokes, busy, stage 0 on the tee, 1 off the green, 2 on it, d how far from the pin}.
+func _playing() -> Array:
+	var out := []
+	var h: int = main.hole
+	for id: String in g.get("pl", []):
+		var s: int
+		var b: Vector2
+		var busy: bool
+		if id == net.me:
+			if main.phase == "done" or main.scores.size() > h: continue
+			s = main.strokes; b = Vector2(main.ball.x, main.ball.z); busy = _busy()
+		else:
+			var o: Other = players.get(id)
+			if not o or not o.news or o.news.r != _round or o.news.d or maxi(o.news.hl, o.news.o.size()) != h: continue
+			var over: bool = o.news.o.size() > o.news.hl # just holed out, and on the way to this tee
+			s = 0 if over else o.news.s; b = Vector2(o.news.v[Other.BX], o.news.v[Other.BZ]); busy = o.news.b and not over
+		out.append({id = id, s = s, busy = busy, stage = 0 if s == 0 else 2 if Course.surface(b.x, b.y) == "green" else 1, d = b.distance_to(Course.pin)})
+	return out
+
+func _scores(id: String) -> Array:
+	return main.scores if id == net.me else players[id].news.o
+
+## On the tee the lowest score on the last hole goes first. If that was a tie, the one before it counts, and so on.
+func _honour(a: String, b: String) -> bool:
+	var p := _scores(a)
+	var q := _scores(b)
+	for i in range(main.hole - 1, -1, -1):
+		var x: int = p[i] if i < p.size() and p[i] > 0 else 99
+		var y: int = q[i] if i < q.size() and q[i] > 0 else 99
+		if x != y: return x < y
+	return g.pl.find(a) < g.pl.find(b)
+
+func _dawdles(p: Dictionary) -> bool:
+	var i: Array = _idle.get(p.id, [])
+	return i and i[0] == main.hole and i[1] == p.s and i[2] > DAWDLE
+
+## Whose shot it is on your hole: everyone tees off, then the furthest from the pin plays, those off the green before those on it. Empty if nobody plays.
+func turn() -> Dictionary:
+	if not on or Course.mats: return {}
+	var all := _playing()
+	if not all: return {}
+	all.sort_custom(func(a: Dictionary, b: Dictionary) -> bool:
+		if a.stage != b.stage: return a.stage < b.stage
+		if a.stage == 0: return _honour(a.id, b.id)
+		return a.d > b.d if a.d != b.d else a.id < b.id)
+	for p: Dictionary in all:
+		if p.busy and not _dawdles(p): return p
+	for p: Dictionary in all:
+		if not _dawdles(p): return p
+	return all[0]
+
+func my_turn() -> bool:
+	var t := turn()
+	return not t or t.id == net.me or not t.busy and _playing().any(func(p: Dictionary) -> bool: return p.id == net.me and _dawdles(p))
+
+## Who you are waiting for.
+func wait_words() -> String:
+	var t := turn()
+	if not t or t.id == net.me: return ""
+	if t.busy: return "%s is playing" % named(t.id)
+	if t.stage == 0: return "%s tees off first" % named(t.id) if main.strokes == 0 else "%s has still to tee off" % named(t.id)
+	return "%s plays first, %s from the pin" % [named(t.id), Course.dist_text(t.d)]
+
+func _watch(dt: float) -> void:
+	var t := turn()
+	if t:
+		var i: Array = _idle.get(t.id, [])
+		if not i or i[0] != main.hole or i[1] != t.s: i = [main.hole, t.s, 0.0]; _idle[t.id] = i
+		var was: float = i[2]
+		i[2] += dt
+		if was <= DAWDLE and i[2] > DAWDLE and t.id != net.me and my_turn(): main.hud.say("", "%s is taking a while, so you can play" % named(t.id), 3)
+	var now := my_turn()
+	if now and not _mine and t and main.phase in ["aim", "roam", "drive"]:
+		main.hud.say("Your turn", "", 2)
+		Sfx.play("chime", .16)
+	_mine = now
+	_results(dt)
+
+## Says who won a hole of the match, once everyone is in, and who won the round.
+func _results(dt: float) -> void:
+	var r := standing()
+	if match_play():
+		var n: int = r.t.by.size()
+		if n > _told and r.names.size() > 1:
+			if _tell_in <= 0: _tell_in = 3 # after what is said about your own hole
+			_tell_in -= dt
+			if _tell_in <= 0:
+				_told = n
+				if main.phase != "done": main.hud.say(Tally.hole(r.names, r.t, n - 1, main.nth(n - 1)), Tally.stands(r.names, r.t), 4.5)
+		elif n < _told: _told = n
+	else: _told = r.t.by.size()
+	if main.phase == "done" and not _ended and r.names.size() > 1 and all_in():
+		_ended = true
+		var s := Tally.stands(r.names, r.t) if match_play() else Tally.strokes(r.names, r.all)
+		if s: main.hud.say(s, "Click for the next round." if host else "The host starts the next round.", 0)
+	elif main.phase != "done": _ended = false
+
+func standing() -> Dictionary:
+	var names := []
+	var all := []
+	for q: Dictionary in rows():
+		names.append("You" if q.id == net.me else q.n)
+		all.append(q.s)
+	return {names = names, all = all, t = Tally.holes(all)}
 
 ## Whose buggy you could get into from here, within this far: the nearest with nobody in the other seat. Empty if there is none.
 func lift_near(p: Vector3, reach: float) -> String:
@@ -280,8 +416,8 @@ func struck(x: float, z: float, aim: float, club: int, eff: float) -> void:
 func rows() -> Array:
 	var out: Array = []
 	for id: String in g.get("pl", []):
-		if id == net.me: out.append({n = name_, s = main.scores, now = main.strokes})
-		elif players.has(id) and players[id].news and players[id].news.r == _round: out.append({n = named(id), s = players[id].news.o, now = players[id].news.s})
+		if id == net.me: out.append({id = id, n = name_, s = main.scores, now = main.strokes})
+		elif players.has(id) and players[id].news and players[id].news.r == _round: out.append({id = id, n = named(id), s = players[id].news.o, now = players[id].news.s})
 	return out
 
 func _tell() -> void:
@@ -292,7 +428,7 @@ func _tell() -> void:
 	var o: Vector2 = m.from if b.moving or m.phase in ["wait", "done"] else Vector2(b.x, b.z)
 	var at: Vector3 = m.P if walking else m.eye
 	var v := [at.x, -m.duck if m.duck > 0 else m.lift(), at.z, m.yaw if walking else m.aim, m.tilt if walking else m.pitch, b.x, -50.0 if m.drop > 0 else b.y, b.z, m.buggy.x, m.buggy.y, m.buggy.z, m.buggy.yaw, m.buggy.steer, m.sw.a, m.sw.hand, m.step, m.aim, m.sw.off, o.x, o.y]
-	net.tell({"p": {"r": _round, "h": how, "c": m.club, "s": m.strokes, "q": m.aboard, "y": roundf(m.longest * Course.YD), "d": 1 if m.phase == "done" else 0, "hl": m.hole, "t": 1 if m.in_hand and how >= 2 else 0, "k": hit.map(_short), "o": m.scores, "v": v.map(_short)}})
+	net.tell({"p": {"r": _round, "h": how, "c": m.club, "s": m.strokes, "q": m.aboard, "y": roundf(m.longest * Course.YD), "d": 1 if m.phase == "done" else 0, "hl": m.hole, "t": 1 if m.in_hand and how >= 2 else 0, "b": 1 if _busy() else 0, "k": hit.map(_short), "o": m.scores, "v": v.map(_short)}})
 
 static func _short(x: float) -> float:
 	return snappedf(x, .001)
@@ -343,6 +479,7 @@ func _process(dt: float) -> void:
 		spots.append(Vector3(o.buggy.x, o.buggy.y, o.buggy.z))
 		dots.append([Vector2(o.v[Other.X], o.v[Other.Z]), Other.COL[o.slot], o.title])
 	main.buggy.others = spots
+	_watch(dt)
 	main.hud.map.others = dots
 	main.hud.big_map.others = dots
 	main.hud.show_group(_lines())
@@ -360,6 +497,9 @@ func _note(o: Other, p: Dictionary) -> void:
 
 func _lines() -> Array:
 	var out: Array = []
+	var next: String = turn().get("id", "") if players else ""
+	var r := standing() if match_play() else {}
+	var k := -1
 	for id: String in g.pl:
 		var me := id == net.me
 		if not me and not (players.has(id) and players[id].news and players[id].news.r == _round): continue
@@ -379,5 +519,12 @@ func _lines() -> Array:
 				sum += o[i]
 				par += Course.holes[i].par
 		var text := "finished" if done else "hole %d, %s" % [hole + 1, "on the way to the tee" if (main.in_hand if me else n.hand) and s == 0 else "%d stroke%s" % [s, "" if s == 1 else "s"]]
-		out.append([Other.COL[slot if me else players[id].slot], "%s  %s  %s" % ["You" if me else named(id), Card.over(sum - par) if sum else "", text]])
+		k += 1
+		var how := Card.over(sum - par) if sum else ""
+		if r and r.t.by:
+			var up: int = r.t.won[k] - r.t.won[1 - k] if r.t.won.size() == 2 else 0
+			how = Tally.many(r.t.won[k]) if r.t.won.size() != 2 else "level" if not up else "%d %s" % [absi(up), "up" if up > 0 else "down"]
+		elif r: how = ""
+		if id == next: text += ", to play"
+		out.append([Other.COL[slot if me else players[id].slot], "%s  %s  %s" % ["You" if me else named(id), how, text]])
 	return out
