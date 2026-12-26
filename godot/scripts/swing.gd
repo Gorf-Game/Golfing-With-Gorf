@@ -5,6 +5,7 @@ class_name Swing extends RefCounted
 ## How fast the mouse must travel, in pixels a second, for 100% power.
 const PACE := [["gentle", 1300.0], ["normal", 2000.0], ["fast", 3000.0]]
 
+const MOST := 1.2 ## the fastest a swing counts as, however fast the mouse goes
 const PUTT := .0024 ## how far a pixel of mouse turns the putter; it needs a longer, calmer stroke than the other clubs
 const FULL := .0098 ## and any other club
 
@@ -60,6 +61,10 @@ func ref_speed() -> float:
 	var k: float = PACE[pace][1]
 	return .7 * pred(top) * k / 2000 if club.putt else k * .0098 * (.4 + .6 * sqrt(clampf(top / max_back(), 0, 1)))
 
+## How fast the downswing is, as a share of full power.
+func speed() -> float:
+	return minf(pk / ref_speed(), MOST) if ref_speed() > .01 else 0.0
+
 ## Sideways swings the club (away from the target takes it back), up and down moves the head out or in.
 func move(dx: float, dy: float) -> void:
 	dx *= way
@@ -110,7 +115,7 @@ func step(dt: float) -> void:
 		return
 	top = maxf(top, a)
 	if a0 > 0 and a <= 0 and top > (.03 if club.putt else .12) and w < -.25:
-		rate = pk / ref_speed()
+		rate = speed()
 		done = true
 		impact.emit()
 		w *= drag
@@ -145,7 +150,7 @@ func strike(ball: Ball, aim: float, uphill: float, across: float, lie: String, m
 	var u := q * q
 	var putt: bool = club.putt
 	var eff := pred(top) / pred(max_back()) * clampf(pow(rate, .8), .22, 1.3 if putt else 1.08)
-	var late := 0.0 if putt else clampf((rate - 1.3) * 10, 0, 6) # past 130% the hands outrun the club and the face stays open
+	var late := 0.0 if putt else clampf((rate - 1.1) * 15, 0, 1.5) # past 110% the hands begin to outrun the club and the face stays a little open
 	# grass and sand: some power goes, how much is never certain, and long grass grabs the club and turns the face shut
 	var bad: float = {"rough": 1.0, "deep": 2.0, "sand": 1.3}.get(lie, 0.0) if not putt else 0.0
 	var luck := mess + .5
@@ -189,9 +194,9 @@ func strike(ball: Ball, aim: float, uphill: float, across: float, lie: String, m
 			var ways := ["Fade", "Slice"] if q > 0 else ["Draw", "Hook"]
 			shape = ways[0 if absf(q) < .55 else 1]
 		if shape:
-			note = shape + (", swung too hard" if late > 1.5 else ", the club was too far out" if q > 0 else ", you pulled the club in")
+			note = shape + (", swung too hard" if late > 1 else ", the club was too far out" if q > 0 else ", you pulled the club in")
 		else:
-			note = "Swung too hard, so the face was left open" if late > 1.5 else "Square face"
+			note = "Swung too hard, so the face was left open" if late > 1 else "Square face"
 		if absf(spin.x) > .12: note += ", with spin to the " + ("right" if spin.x > 0 else "left")
 		if absf(spin.y) > .12: note += (" and " if absf(spin.x) > .12 else ", with ") + ("extra run" if spin.y > 0 else "backspin")
 		if bad > 0:

@@ -9,6 +9,7 @@ var mirrors := 1 ## 0: none, 1: half size, 2: finer
 var env: Environment
 var sun: DirectionalLight3D
 var flags: Array[MeshInstance3D] = []
+var poles: Array[MeshInstance3D] = []
 var _heights: ImageTexture
 var _field: ImageTexture
 var _woods: ImageTexture
@@ -538,7 +539,7 @@ func _flags() -> void:
 	for h: Dictionary in Course.holes:
 		var y := Course.ground(h.pin.x, h.pin.y)
 		_cup(h.pin)
-		put(pole, white, Vector3(h.pin.x, y + 1.15 - DEEP, h.pin.y))
+		poles.append(put(pole, white, Vector3(h.pin.x, y + 1.15 - DEEP, h.pin.y)))
 		flags.append(put(cloth, red, Vector3(h.pin.x, y + 2.08 - DEEP, h.pin.y)))
 		var across := Vector2(-h.dz, h.dx)
 		var on := Vector2(h.dx, h.dz)
@@ -621,6 +622,19 @@ func _house() -> void:
 	roof.material_override = tiles
 	root.add_child(roof)
 	_box(Vector3(1, 2.4, .9), Vector3(4, 6.1, 1.2), stone, root)
+
+## The flagstick shivers when a ball hits it. going: the way the ball went.
+func shake(hole: int, going: Vector2, speed: float) -> void:
+	var foot := Vector3(Course.holes[hole].pin.x, Course.ground(Course.holes[hole].pin.x, Course.holes[hole].pin.y) - DEEP, Course.holes[hole].pin.y)
+	var axis := Vector3(going.y, 0, -going.x).normalized()
+	var hard := clampf(speed * .008, .006, .07)
+	if _shiver: _shiver.kill()
+	_shiver = create_tween()
+	_shiver.tween_method(func(t: float) -> void:
+		var b := Basis(axis, hard * exp(-3.5 * t) * sin(t * 34) if t < 1.6 else 0.0)
+		poles[hole].transform = Transform3D(b, foot + b * Vector3(0, 1.15, 0))
+		flags[hole].position = foot + b * Vector3(0, 2.08, 0), 0.0, 1.6, 1.6)
+var _shiver: Tween
 
 func set_wind(w: Vector2) -> void:
 	for f in flags: f.rotation.y = -atan2(w.y, w.x)

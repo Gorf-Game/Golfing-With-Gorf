@@ -3,7 +3,7 @@ class_name Ball extends RefCounted
 
 signal bounced(surface: String, speed: float, pos: Vector3, dir: float)
 signal hit_tree(leaves: bool)
-signal hit_pole
+signal hit_pole(speed: float, going: Vector2)
 signal splashed
 signal holed
 signal stopped
@@ -114,6 +114,7 @@ func fly(dt: float) -> void:
 
 func step(dt: float) -> void:
 	time += dt
+	var was := pos()
 	if not rolling:
 		fly(dt)
 		_trees(dt)
@@ -131,14 +132,11 @@ func step(dt: float) -> void:
 			return
 	else:
 		var d := to_pin()
-		var top := Course.ground(Course.pin.x, Course.pin.y)
+		var top := _ground(Course.pin.x, Course.pin.y)
 		if d < .1 and y < top + .1 and Course.hyp(vx, vz) < 4:
 			_end(holed)
 			return
-		if d < .05 and y < top + 2.2:
-			vx *= -.25
-			vz *= -.25
-			hit_pole.emit()
+	_pole(was)
 	_walls()
 	if Course.is_out(x, z) or time > 45:
 		_end(went_out)
@@ -154,6 +152,37 @@ func vel() -> Vector3:
 func _end(what: Signal) -> void:
 	moving = false
 	what.emit()
+
+const POLE := .013 ## how thick the flagstick is, from its middle
+const POLE_TOP := 2.15 ## how far it stands above the green
+
+## Comes off the flagstick. It looks along the whole way since the last step, or a fast ball would pass straight through.
+## The stick bends and swallows much of the blow, so a putt that hits it squarely may be slow enough to drop, and a glancing one runs on to the side.
+func _pole(was: Vector3) -> void:
+	var a := Vector2(was.x - Course.pin.x, was.z - Course.pin.y)
+	var go := Vector2(x, z) - Vector2(was.x, was.z)
+	const NEAR := POLE + RADIUS
+	var q := go.length_squared()
+	if q < 1e-12 or a.dot(go) >= 0: return # going away from it
+	var in_root := a.dot(go) ** 2 - q * (a.length_squared() - NEAR * NEAR)
+	if in_root < 0: return
+	var t := maxf((-a.dot(go) - sqrt(in_root)) / q, 0)
+	if t > 1: return
+	var h := lerpf(was.y, y, t)
+	if h > _ground(Course.pin.x, Course.pin.y) + POLE_TOP: return
+	var n := (a + go * t).normalized()
+	var v := Vector2(vx, vz)
+	var into := -v.dot(n)
+	if into <= 0: return
+	x = Course.pin.x + n.x * (NEAR + .0005)
+	z = Course.pin.y + n.y * (NEAR + .0005)
+	y = h
+	var along := (v + n * into) * .9
+	var out := along + n * into * .55 / (1 + .03 * into)
+	vx = out.x; vz = out.y; vy *= .9
+	wx *= .5; wy *= .5; wz *= .5
+	gripped = false # it skids until its spin has caught up
+	hit_pole.emit(into, v.normalized())
 
 ## Bounces off the clubhouse.
 func _walls() -> void:
@@ -293,6 +322,7 @@ func _roll(dt: float) -> bool:
 	var q := Course.hyp(vx, vz)
 	if d < .095:
 		if q < 1.75:
+			if q > .4 and absf(px * vz - pz * vx) / q < POLE + RADIUS and px * vx + pz * vz < 0: hit_pole.emit(q, Vector2(vx, vz) / q) # it taps the stick on its way down
 			_end(holed)
 			return true
 		vx -= px / d * dt * 9

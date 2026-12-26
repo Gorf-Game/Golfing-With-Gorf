@@ -46,4 +46,5 @@ func _ready() -> void:
 	var f := ConfigFile.new(); f.set_value("keys", "map", "nonsense"); f.set_value("keys", "go", KEY_1); Keys.from(f); fail(Keys.now.map == KEY_N and Keys.now.go == KEY_F, "a damaged file does no harm")
 	c.open(); await choose("map", KEY_V); c.find_children("*", "Button", true, false)[-2].pressed.emit(); fail(Keys.ALL.keys().all(func(k: String) -> bool: return Keys.now[k] == Keys.ALL[k][1]) and c.keys.map.text == "N", "reset puts them all back")
 	DirAccess.remove_absolute(ProjectSettings.globalize_path("user://settings.cfg"))
+	g.quality = 0; g._options(); fail(not g.world.sun.shadow_enabled, "low graphics draw no shadows"); g.quality = 1; g._options(); fail(g.world.sun.shadow_enabled, "medium graphics do")
 	print("problems: ", bad); get_tree().quit()

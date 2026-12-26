@@ -75,6 +75,7 @@ var dip := 0.0 ## knees bending as you land
 var _yaw_was := 0.0
 
 var sens := 1.0
+var jumps := true ## when you host: players may go straight to their ball or the next tee
 var quality := 1
 var outfit := Look.new() ## what you wear
 var counting := false ## the frame rate counter is on
@@ -143,7 +144,10 @@ func _ready() -> void:
 	ball.splashed.connect(_splash)
 	fx.touched.connect(func(p: Vector3) -> void: world.ring(Vector2(p.x, p.z), .12))
 	ball.went_out.connect(_out)
-	ball.hit_pole.connect(func() -> void: Sfx.play("pole", .6))
+	ball.hit_pole.connect(func(speed: float, going: Vector2) -> void:
+		note = "Off the flagstick"
+		world.shake(hole, going, speed)
+		Sfx.play("pole", clampf(.2 + speed / 14, .2, 1) * clampf(1.15 - ball.pos().distance_to(cam.position) / 190, .05, 1)))
 	ball.hit_tree.connect(func(leaves: bool) -> void: Sfx.play("leaves", .4) if leaves else Sfx.play("trunk", .8))
 	ball.bounced.connect(func(s: String, v: float, at: Vector3, dir: float) -> void:
 		Sfx.land(s, v, clampf(1.15 - at.distance_to(cam.position) / 190, .05, 1))
@@ -287,6 +291,7 @@ func _load() -> void:
 	sens = clampf(float(c.get_value("game", "sensitivity", 1.0)), .01, 4)
 	sw.pace = clampi(int(c.get_value("game", "pace", 1)), 0, 2)
 	quality = clampi(int(c.get_value("game", "quality", 1)), 0, 2)
+	jumps = bool(c.get_value("game", "jumps", true))
 	chasing = bool(c.get_value("game", "chase", true))
 	outfit = Look.from(c.get_value("game", "look", []))
 	sw.way = -1.0 if outfit.lefty() else 1.0
@@ -324,7 +329,7 @@ func _save() -> void:
 	for i in rounds.size():
 		for k: String in rounds[i]: c.set_value(_part(i), k, rounds[i][k])
 	c.set_value("game", "course", home)
-	c.set_value("game", "sensitivity", sens); c.set_value("game", "pace", sw.pace); c.set_value("game", "quality", quality); c.set_value("game", "chase", chasing); c.set_value("game", "fps", counting); c.set_value("game", "look", outfit.pack())
+	c.set_value("game", "sensitivity", sens); c.set_value("game", "pace", sw.pace); c.set_value("game", "quality", quality); c.set_value("game", "chase", chasing); c.set_value("game", "jumps", jumps); c.set_value("game", "fps", counting); c.set_value("game", "look", outfit.pack())
 	c.set_value("game", "muted", Sfx.muted); c.set_value("game", "name", hud.nick.text)
 	for k: String in Sfx.KINDS: c.set_value("sound", k, Sfx.level[k])
 	Keys.to(c)
@@ -333,6 +338,7 @@ func _save() -> void:
 func _options() -> void:
 	hud.set_option("pace", "Full power swipe: " + Swing.PACE[sw.pace][0])
 	hud.show_sens(sens)
+	hud.set_option("jumps", "Teleport to your ball: " + ("on" if jumps else "off"))
 	hud.set_option("chase", "Camera: " + ("follows the ball" if chasing else "stays with you"))
 	hud.set_option("quality", "Graphics: " + ["low", "medium", "high"][quality])
 	hud.set_option("fps", "Frame rate counter: " + ("on" if counting else "off") + Keys.fill(" ({fps})"))
@@ -347,6 +353,7 @@ func _options() -> void:
 	(world.env.sky.sky_material as ShaderMaterial).set_shader_parameter("steps", [12, 24, 40][quality])
 	world.env.ssr_enabled = quality > 0
 	world.mirrors = quality
+	world.sun.shadow_enabled = quality > 0
 	RenderingServer.directional_shadow_atlas_set_size([2048, 4096, 8192][quality], true)
 
 func _menu(what: String) -> void:
@@ -376,6 +383,9 @@ func _menu(what: String) -> void:
 		"quality": quality = (quality + 1) % 3
 		"chase": chasing = not chasing
 		"fps": counting = not counting
+		"jumps":
+			jumps = not jumps
+			party.let_jump(jumps)
 		"full": _fullscreen()
 		"sound": hud.open_mixer(true)
 		"check": _check_update()
@@ -400,7 +410,7 @@ func _menu(what: String) -> void:
 				party.net.quit()
 				await get_tree().create_timer(.3).timeout
 			get_tree().quit()
-	if what in ["pace", "quality", "chase", "fps", "mute", "levels"]:
+	if what in ["pace", "quality", "chase", "jumps", "fps", "mute", "levels"]:
 		_options()
 		_save()
 
@@ -532,6 +542,7 @@ func _unhandled_input(e: InputEvent) -> void:
 			elif Keys.is_it(e, "go"):
 				if phase == "roam" and near_ball():
 					if may_play(): line_up()
+				elif phase in ["roam", "drive"] and not party.may_jump(): hud.say("", "The host turned off going straight to %s. Follow the arrow, or take the buggy." % ("the tee" if in_hand else "your ball"), 3)
 				elif phase in ["roam", "drive"] and may_play(): walk(Callable())
 			elif Keys.is_it(e, "restart"):
 				if phase in ["aim", "roam", "drive"] and not party.on: restart()
@@ -591,9 +602,9 @@ func press() -> void:
 			var tee := Course.tee_here(P.x, P.z)
 			if near_ball():
 				if may_play(): line_up()
-			elif in_hand and tee >= 0: hud.say("This is the %s tee" % nth(tee), "You play the %s next. Follow the arrow, or press %s to go there." % [nth(hole), Keys.called("go")], 3)
-			elif in_hand: hud.say("", "Go to the %s tee to play. Follow the arrow, or press %s." % [nth(hole), Keys.called("go")], 2.2)
-			else: hud.say("", "Go to your ball. Follow the arrow, or press %s." % Keys.called("go"), 2)
+			elif in_hand and tee >= 0: hud.say("This is the %s tee" % nth(tee), "You play the %s next. Follow the arrow%s." % [nth(hole), ", or press %s to go there" % Keys.called("go") if party.may_jump() else ""], 3)
+			elif in_hand: hud.say("", "Go to the %s tee to play. Follow the arrow%s." % [nth(hole), _or_go()], 2.2)
+			else: hud.say("", "Go to your ball. Follow the arrow%s." % _or_go(), 2)
 		"aim":
 			phase = "swing"
 			sw.reset()
@@ -1110,6 +1121,9 @@ func _measure() -> void:
 	hud.scope.what = what + (", %d yd %s, plays %d" % [absi(up), "up" if up > 0 else "down", roundi(d * Course.YD + up)] if what != "Tree" and up and d > 18 else "")
 
 # ---------- walking ----------
+func _or_go() -> String:
+	return ", or press %s" % Keys.called("go") if party.may_jump() else ""
+
 ## Close enough to play: beside your ball, or standing on the right tee.
 func near_ball() -> bool:
 	if in_hand: return Course.d_tee_of(here(), P.x, P.z) < 1.2
@@ -1486,7 +1500,7 @@ func _show(dt: float) -> void:
 	hud.gauge.modulate.a = 1.0 if swinging or flying or phase in ["aim", "roam", "drive"] and not held.card_up else 0.0
 	hud.track.modulate.a = 1.0 if swinging or flying or phase == "aim" else 0.0
 	var top := sw.top if sw.w < -1 else sw.a
-	hud.set_fill(sw.rate / 1.3 if flying else top / sw.max_back() if swinging else 0.0)
+	hud.set_fill(sw.rate / Swing.MOST if flying else top / sw.max_back() if swinging else 0.0)
 	if flying: hud.gauge.text = "Swing speed %d%%" % roundi(sw.rate * 100)
 	elif phase == "drive":
 		var b := buggy
@@ -1494,7 +1508,7 @@ func _show(dt: float) -> void:
 		hud.set_fill(b.charge / Buggy.BOOST[1])
 		hud.gauge.text = ("Let go for a big boost" if b.charge > Buggy.BOOST[1] else "Let go to boost" if b.charge > Buggy.BOOST[0] else "Drifting") if b.drift else Keys.fill("{walk} to drive, {ride} to get out") if absf(b.v) < .5 else "%d mph" % roundi(absf(b.v) * 2.237)
 	elif walking and (airborne or vel.length() > 7.6): hud.gauge.text = "%d mph" % roundi(vel.length() * 2.237)
-	elif walking: hud.gauge.text = (("Click to tee off" if party.open(hole) else "Waiting for the others") if in_hand else "Click to line up") if near_ball() else "E to drive" if buggy.gap(P.x, P.z) < 4 else "F to go to %s, B for the buggy" % ("the tee" if in_hand else "your ball")
+	elif walking: hud.gauge.text = (("Click to tee off" if party.open(hole) else "Waiting for the others") if in_hand else "Click to line up") if near_ball() else "E to drive" if buggy.gap(P.x, P.z) < 4 else (Keys.fill("{go} to go to %s, {call} for the buggy") % ("the tee" if in_hand else "your ball") if party.may_jump() else Keys.fill("Go to %s, {call} for the buggy") % ("the tee" if in_hand else "your ball"))
 	elif swinging: hud.gauge.text = "About " + Course.dist_text(metres(top)) if top > .03 else "Take the club back"
 	elif phase == "aim": hud.gauge.text = "Drops run downhill" if putt else "Full swing lands about %s away" % Course.dist_text(Course.hyp(landing().x - ball.x, landing().z - ball.z))
 	if held.card_up and party.on and fmod(time, 1) < dt: # the others play on while you read it

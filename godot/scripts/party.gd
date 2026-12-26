@@ -72,7 +72,7 @@ func start(who: String, game: String, hosting: bool) -> void:
 	net.failed.connect(func(why: String) -> void: _leave(_builds() if why == "version" else SAY.get(why, why)))
 	net.changed.connect(_sync)
 	net.joined.connect(func() -> void:
-		if hosting: _put({e = 1, r = 0, st = "lobby", h = 0, c = Course.id, w = 0, pl = [net.me]})
+		if hosting: _put({e = 1, r = 0, st = "lobby", h = 0, c = Course.id, w = 0, tp = main.jumps, pl = [net.me]})
 		_sync())
 	net.start(code, hosting)
 	changed.emit()
@@ -102,7 +102,7 @@ static func _good(x: Variant) -> Dictionary:
 	for k: String in ["e", "r", "h", "w"]:
 		if not (x.get(k) is float or x.get(k) is int) or not is_finite(x[k]): return {}
 	var c: Variant = x.get("c", 0)
-	return {c = clampi(int(c), 0, Courses.ALL.size() - 1) if c is float or c is int else 0, e = int(x.e), r = int(x.r), h = clampi(int(x.h), 0, 17), w = int(x.w), st = "play" if x.get("st") == "play" else "lobby", pl = x.pl.filter(Net.ok_id).slice(0, 4)}
+	return {c = clampi(int(c), 0, Courses.ALL.size() - 1) if c is float or c is int else 0, e = int(x.e), r = int(x.r), h = clampi(int(x.h), 0, 17), w = int(x.w), tp = x.get("tp") != false, st = "play" if x.get("st") == "play" else "lobby", pl = x.pl.filter(Net.ok_id).slice(0, 4)}
 
 func _put(x: Dictionary) -> void:
 	g = x
@@ -128,11 +128,22 @@ func pick_course() -> void:
 	if net and host and g and not on and g.c != Course.id: _put(_with({c = Course.id}))
 	changed.emit()
 
+## Whether you may go straight to your ball or the next tee. In a group the host decides, for everyone.
+func may_jump() -> bool:
+	return not on or g.get("tp", true)
+
+func let_jump(yes: bool) -> void:
+	if net and host and g and g.tp != yes:
+		_put(_with({tp = yes}))
+		_sync()
+
 ## Starts the first round, or a new one.
 func play() -> void:
 	if not host: return
 	_put(_with({r = g.r + 1, st = "play", h = 0, c = Course.id, w = randi() % 1_000_000}))
 	_sync()
+
+var _jump := true ## what you were last told about it
 
 func _sync() -> void:
 	if not net or not net.up: return
@@ -190,7 +201,11 @@ func _sync() -> void:
 				on = true
 				_hole = -1
 				_done_at = -1
+				_jump = g.tp
 				began.emit()
+			elif on and _jump != g.tp:
+				_jump = g.tp
+				if not host: main.hud.say("", "The host turned %s going straight to your ball" % ("on" if _jump else "off"), 3)
 	for id: String in players.keys():
 		if not g or not id in g.pl or not _here(id):
 			if on: main.hud.say("", named(id) + " left", 2.2)

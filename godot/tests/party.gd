@@ -12,6 +12,9 @@ var _hosted := false
 var _stop := false
 var _changed := false
 var seen := {}
+var banned := 0 ## how often it was refused to go straight to the ball
+var told := false ## saw the host turn that off
+var _ban := -1.0
 func say(s: String) -> void: print("%5.1f %s: %s" % [t, a[1], s])
 func fail(ok: bool, what: String) -> void:
 	if not ok: bad += 1; say("FAIL " + what)
@@ -53,6 +56,11 @@ func step() -> void:
 		else: seen[o.title + str(i)] = true
 	if h >= int(a[4]) or int(a[5]) and h >= int(a[5]): end(); return
 	if g.relief: g.take_drop(randi() % 2); return
+	if h == 1 and a[2] == "host" and _ban < 0 and g.party.host: _ban = t; g._menu("jumps"); fail(not g.party.may_jump(), "the host's switch did nothing")
+	if _ban > 0 and t - _ban > 3 and not g.party.may_jump(): g._menu("jumps")
+	if not g.party.may_jump():
+		told = true
+		if g.phase == "roam" and not g.near_ball(): key(KEY_F); banned += 1; fail(g.phase == "roam", "went to the ball though the host turned that off"); return
 	match g.phase:
 		"roam":
 			if g.in_hand and h > 0 and not g.party.open(h):
@@ -79,7 +87,9 @@ func end() -> void:
 	_stop = true
 	fail(Course.id == 1 and g.home == (1 if a[2] == "host" else 0), "on the host's course, %d" % Course.id)
 	fail(early == 0, "teed off before the others were done %d times" % early)
+	fail(told, "never heard that the host turned off going to the ball")
 	fail(seen.size() == most * 2, "saw %d outfits on %d others" % [seen.size(), most])
+	say("refused to go to the ball %d times" % banned)
 	say("scores %s, saw %d others, waited %d ticks, card %s, wind %s, host %s, problems %d" % [g.scores, most, waited, g.party.rows().map(func(r: Dictionary) -> String: return r.n + str(r.s)), g.ball.wind.snapped(Vector2(.01, .01)), g.party.host, bad])
 	for i in 60: await get_tree().process_frame # let the last news out
 	# the program must close by itself in every case, or tests/party.sh never ends: from the menu, by the window's button, and in the middle of leaving

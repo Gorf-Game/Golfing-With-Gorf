@@ -7,7 +7,7 @@ const INK := Color("20281f")
 const PALE := Color("f4f1e8")
 const GOOD := Color("a9d67c")
 const WARN := Color("ff9d5c")
-const TOP_SPEED := 1.6 ## the dial's end, as a share of full speed
+const TOP_SPEED := Swing.MOST ## the dial's end, as a share of full speed
 const LANE := .0146 ## metres off line before a shot starts to curve
 const BEND := .038 ## metres off line where a draw becomes a hook
 
@@ -40,8 +40,7 @@ func follow(sw: Swing) -> void:
 	way = sw.way
 	at = Vector2(sw.a, sw.off)
 	if not struck:
-		var full := sw.ref_speed()
-		speed = sw.pk / full if full > .01 and sw.top > .03 else 0.0
+		speed = sw.speed() if sw.top > .03 else 0.0
 	if sw.w < -.25:
 		if trace.size() < 400: trace.append(at)
 	elif not struck: trace.clear()
@@ -67,13 +66,13 @@ func result(sw: Swing, r: Dictionary) -> void:
 		for q: Array in [[r.path_tilt, "Club too far out" if r.path_tilt * way > 0 else "Club pulled in"], [r.hard_tilt, "Swung too hard, face open"], [r.slope_tilt, "Curved by the slope"], [r.lie_tilt, "The grass turned the club"], [r.spin_tilt, "Bent by the spin you chose"]]:
 			var push: float = q[0] * signf(curve)
 			if absf(curve) >= .12 and push > most: most = push; reason = q[1]
-		if absf(curve) < .12 and absf(r.hard_tilt) > 4: reason = "Swung too hard, so it starts " + ("right" if way > 0 else "left")
+		if absf(curve) < .12 and absf(r.hard_tilt) > 2.6: reason = "Swung too hard, so it starts " + ("right" if way > 0 else "left")
 		elif absf(curve) < .12 and absf(hit_off) > LANE: reason = "Off line, but your spin evened it out" if absf(r.spin_tilt) > absf(r.slope_tilt) else "Off line, but the slope evened it out"
 	queue_redraw()
 
 func _speed_colour() -> Color:
 	if putt: return GOOD if speed >= .9 and speed <= 1.1 else PALE if speed < .9 else WARN
-	return PALE if speed < .95 else GOOD if speed <= 1.3 else WARN
+	return PALE if speed < .95 else GOOD if speed <= 1.1 else WARN
 
 func _word(text: String, mid: Vector2, px: int, bold := false, colour := PALE) -> void:
 	var f := _bold if bold else _text
@@ -90,7 +89,7 @@ func _dial(c: Vector2) -> void:
 	const R := 48.0
 	var turn := func(v: float) -> float: return PI + PI * clampf(v / TOP_SPEED, 0, 1)
 	var lo := .9 if putt else .95
-	var hi := 1.1 if putt else 1.3
+	var hi := 1.1
 	draw_arc(c, R, PI, TAU, 48, Color(PALE, .25), 7, true)
 	draw_arc(c, R + 7, turn.call(lo), turn.call(hi), 24, GOOD, 3, true)
 	if speed > .01: draw_arc(c, R, PI, turn.call(speed), 48, _speed_colour(), 7, true)

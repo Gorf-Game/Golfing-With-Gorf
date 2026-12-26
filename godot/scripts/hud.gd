@@ -304,6 +304,8 @@ func _play_together(v: VBoxContainer) -> void:
 		get_tree().create_timer(1.5).timeout.connect(func() -> void: _copy.text = "Copy code"))
 	_lobby_who = VBoxContainer.new(); l.add_child(_lobby_who)
 	_lobby_text = _label(17, 500, PALE); l.add_child(_lobby_text)
+	_lobby_jump = _button(""); _lobby_jump.size_flags_horizontal = Control.SIZE_SHRINK_BEGIN; l.add_child(_lobby_jump)
+	_lobby_jump.pressed.connect(func() -> void: pressed.emit("jumps"))
 	var row := HBoxContainer.new(); row.add_theme_constant_override("separation", 12); l.add_child(row)
 	_lobby_go = _button("Start the round"); row.add_child(_lobby_go)
 	_lobby_go.pressed.connect(func() -> void: pressed.emit("start_game"))
@@ -366,9 +368,12 @@ func lobby(p: Party) -> void:
 	_list(_lobby_who, lines, 20)
 	var where: String = "" if not ready else "Course: %s, %s.\n" % [Courses.ALL[p.g.c].name, Courses.ALL[p.g.c].time.to_lower()]
 	_lobby_go.visible = ready and p.host
+	_lobby_jump.visible = ready and p.host
+	if ready and not p.host and p.g.st != "play": where += "Teleport to your ball: %s.\n" % ("on" if p.g.tp else "off")
 	_copy.visible = ready
 	_lobby_text.text = "New players cannot reach you right now. Trying again, so keep this open." if ready and not p.net.reachable() else where + ("This can take a few seconds." if not ready else ("Give this code to your friends. They type it in and press Join with code." if p.g.pl.size() < 2 else "Start when everyone is here. People can still join later.") if p.host else "Joining the round" if p.g.st == "play" else "Waiting for the host to start")
 
+var _lobby_jump: Button
 var _check: Button
 var _corner: HBoxContainer ## bottom right on the title screen
 var checking := false
@@ -397,7 +402,7 @@ func _menu() -> void:
 	var v: VBoxContainer = p[1]
 	v.add_theme_constant_override("separation", 2)
 	v.add_child(_label(36, 600, PALE)); _paused = v.get_child(0)
-	for q: Array in [["resume", "Resume"], ["restart", "Restart hole"], ["fresh", "Start a new round"], ["pace", ""], ["sens"], ["chase", ""], ["quality", ""], ["fps", ""], ["full", "Full screen (F11)"], ["look", "Your golfer"], ["keys", "Controls"], ["sound", "Sound settings"], ["update", "Restart to update"], ["title", "Quit to main menu"], ["quit", "Quit to desktop"]]:
+	for q: Array in [["resume", "Resume"], ["restart", "Restart hole"], ["fresh", "Start a new round"], ["pace", ""], ["sens"], ["jumps", ""], ["chase", ""], ["quality", ""], ["fps", ""], ["full", "Full screen (F11)"], ["look", "Your golfer"], ["keys", "Controls"], ["sound", "Sound settings"], ["update", "Restart to update"], ["title", "Quit to main menu"], ["quit", "Quit to desktop"]]:
 		if q[0] == "sens": sens_row(v, 236); continue
 		var b := _button(q[1]); b.alignment = HORIZONTAL_ALIGNMENT_LEFT
 		for s: String in ["normal", "hover", "pressed", "focus"]: b.get_theme_stylebox(s).content_margin_top = 8; b.get_theme_stylebox(s).content_margin_bottom = 8
@@ -434,11 +439,13 @@ func show_sens(to: float) -> void:
 
 func set_option(name: String, text: String) -> void:
 	_menu_b[name].text = text
+	if name == "jumps": _lobby_jump.text = text
 
 func open_menu(on: bool, p: Party) -> void:
 	menu.visible = on
 	_menu_b.restart.visible = not p.on
 	_menu_b.fresh.visible = not p.on or p.host
+	_menu_b.jumps.visible = p.on and p.host
 	_menu_b.title.text = "Leave the group and quit to main menu" if p.on else "Quit to main menu"
 	_paused.text = "Game %s" % p.code if p.on else "Paused"
 	if on: _menu_b.resume.grab_focus()

@@ -27,7 +27,7 @@ func _ready() -> void:
 	n = Net.new(); n.me = Net.new_id(); n.up = true; g.party.net = n; g.party.name_ = "George"; g.party.code = "KTRW"
 	for q: String in ["Sam", "Priya", "Lee"]:
 		var id := Net.new_id(); ids.append(id); n.known[id] = {pres = {"n": q, "l": [null, [1.0, 5.0, 0.0, 6.0, 0.0, 0.0, 0.0, 3.0, 11.0, 0.0, 4.0, 11.0, 0.0, 3.0, 2.0, 0.0, 2.0, 0.0, 1.0, 0.0, 3.0], null][ids.size() - 1]}, seq = {}, links = [], seen = 0.0}
-	g.party._put({e = 1, r = 0, st = "lobby", h = 0, w = 7, pl = [n.me]}); g.party._sync(); await snap("lobby")
+	g.party._put({e = 1, r = 0, st = "lobby", h = 0, c = 0, tp = true, w = 7, pl = [n.me]}); g.party._sync(); await snap("lobby")
 	g.party.play(); for i in 60: g.tick(1.0 / 60)
 	var h: Dictionary = g.here(); var bx: float = g.ball.x; var bz: float = g.ball.z
 	var look := func(x: float, z: float, tx: float, tz: float) -> void: g.phase = "roam"; g.P = Vector3(x, Course.ground(x, z) + 1.66, z); g.yaw = atan2(tx - x, -(tz - z)); g.tilt = -.12
