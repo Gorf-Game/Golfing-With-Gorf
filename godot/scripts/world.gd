@@ -95,16 +95,23 @@ func _ready() -> void:
 	_field = ImageTexture.create_from_image(f)
 	if look.autumn > 0 or look.get("straw", 0): _woods = _under_trees()
 	_light()
+	Loading.part(.22, .6)
 	_ground()
 	if not Course.relief: _ridges()
 	_lakes()
+	Loading.part(.6, .68)
 	if Course.seas or Course.relief or look.has("plots"): add_child(Far.new(self))
+	Loading.part(.68, .8)
 	if Course.about.has("houses"): add_child(Town.new(self, Course.about.houses))
+	Loading.part(.8, .95)
 	if Course.cuts:
 		banks = Banks.new(self)
 		add_child(banks)
+	Loading.part(.95, 1)
 	_plants()
+	Loading.of(1, 3)
 	_grass()
+	Loading.of(2, 3)
 	_flags()
 	if not Course.about.has("houses"): _house()
 	_bridges()
@@ -230,6 +237,7 @@ func _ground() -> void:
 	var m := _cells(pts, nrm, idx, far)
 	ground_mat = turf("ground")
 	for j in Course.NZ / N:
+		Loading.of(j, Course.NZ / N)
 		for i in Course.NX / N:
 			var low := 1e9
 			var high := -1e9

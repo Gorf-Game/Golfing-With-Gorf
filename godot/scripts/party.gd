@@ -411,6 +411,10 @@ func wait_words() -> String:
 	if t.stage == 0: return "Wait for %s to tee off" % named(t.id)
 	return "Wait for %s, %s from the pin" % [named(t.id), Course.dist_text(t.d)]
 
+## The names of everyone else in the group.
+func others() -> String:
+	return _all(g.get("pl", []).filter(func(id: String) -> bool: return id != net.me)) if net else ""
+
 func _all(ids: Array) -> String:
 	return " and ".join(ids.map(named))
 
