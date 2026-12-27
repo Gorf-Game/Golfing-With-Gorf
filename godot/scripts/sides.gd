@@ -106,6 +106,10 @@ func fresh() -> bool:
 	return not ball.is_empty() and not newer(newest(mine()), ball)
 
 # ---------- whose turn it is ----------
+## In the middle of a shot, and not one the group plays on without.
+func _playing_it(id: String, b: Dictionary) -> bool:
+	return _busy(id) and not p._passed(id, b.o.size(), b.s)
+
 func _busy(id: String) -> bool:
 	if id == p.net.me: return p._busy()
 	var o: Other = p.players.get(id)
@@ -115,8 +119,13 @@ func _busy(id: String) -> bool:
 func due(t: int, b: Dictionary) -> Array:
 	var ids := members(t)
 	if not ids or not b: return []
-	if mode == ALTERNATE: return [ids[(b.o.size() + b.n) % ids.size()]]
-	return ids.filter(func(id: String) -> bool: return not tried_by(id, b))
+	var here := func(id: String) -> bool: return not p._passed(id, b.o.size(), b.s) # not one the group plays on without
+	if mode == ALTERNATE:
+		var next: Array = range(ids.size()).map(func(i: int) -> String: return ids[(b.o.size() + b.n + i) % ids.size()])
+		return (next.filter(here) + next).slice(0, 1) # a partner hits for one who is away
+	var left := ids.filter(func(id: String) -> bool: return not tried_by(id, b))
+	var now := left.filter(here)
+	return now if now or left.size() < ids.size() else left
 
 ## Everyone who may hit on this hole, as Party._playing has them.
 func playing(hole: int) -> Array:
@@ -124,16 +133,12 @@ func playing(hole: int) -> Array:
 	for t: int in teams():
 		var b := newest(t)
 		if not b or b.o.size() != hole: continue
-		var ids := members(t).filter(_busy)
+		var ids := members(t).filter(_playing_it.bind(b))
 		var busy := not ids.is_empty()
 		if not busy: ids = due(t, b)
 		for id: String in ids:
-			out.append({id = id, s = b.s, o = b.o, i = t * 10 + p.g.pl.find(id), busy = busy, stage = 0 if b.n == 0 else 2 if Course.surface(b.x, b.z) == "green" else 1, d = Course.pin.distance_to(Vector2(b.x, b.z)) if b.n else 0.0})
+			out.append({id = id, s = b.s, o = b.o, i = t * 10 + p.g.pl.find(id), busy = busy, stage = 0 if b.n == 0 else 2 if Course.surface(b.x, b.z) == "green" else 1, d = snappedf(Course.pin.distance_to(Vector2(b.x, b.z)), .01) if b.n else 0.0})
 	return out
-
-## If your partner takes for ever, you may hit for them.
-func stands_in(q: Dictionary) -> bool:
-	return mode == ALTERNATE and is_mate(q.id)
 
 ## Somebody in your team is hitting your ball, so it is theirs you see and not your own.
 func mate_hits() -> bool:
@@ -208,11 +213,11 @@ func choices() -> Array:
 		out.append({who = "", x = at.x, z = at.y, cost = 1, e = out[0].e, d = Course.pin.distance_to(at)})
 	return out
 
-## Everyone in your team has hit, but for those who take for ever.
+## Everyone in your team has hit, but for those the group plays on without.
 func ready() -> bool:
 	if not on() or mode < SCRAMBLE or not fresh() or ball.o.size() != p.main.hole: return false
 	var ids := members(mine())
-	return ids.any(func(id: String) -> bool: return not tried_by(id, ball).is_empty()) and not ids.any(_busy) and due(mine(), ball).all(func(id: String) -> bool: return p._dawdles({id = id, s = ball.s}))
+	return ids.any(func(id: String) -> bool: return not tried_by(id, ball).is_empty()) and not ids.any(_playing_it.bind(ball)) and due(mine(), ball).is_empty()
 
 func pick(i: int) -> void:
 	if not ready() or not _free(): return

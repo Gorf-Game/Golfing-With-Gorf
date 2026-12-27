@@ -1,7 +1,8 @@
 class_name Party extends Node3D
 ## Playing with other people. Everyone plays the same hole at the same time, and the next tee opens when the whole group has finished.
 ## The host keeps the group: e counts its changes, r is the round, st is lobby or play, h the hole the host is on, c the course, w a seed for the wind, and
-## tp and mp what the host has set, f how the next round is played and rf this one (see Sides), tm the team of each player, and pl the players in order. If the host leaves, the next player in the list takes over.
+## tp and mp what the host has set, f how the next round is played and rf this one (see Sides), tm the team of each player, pl the players in order, and
+## sk whose turn was passed over: [id, hole, strokes] each. If the host leaves, the next player in the list takes over.
 
 signal changed ## something the lobby shows
 signal began ## a round starts
@@ -16,8 +17,7 @@ const SAY := {
 	"blocked": "Found the game, but could not connect to the other players. A firewall or a strict network may be in the way.",
 	"addon": "The part of the game that connects players could not start. Your antivirus may have blocked it.",
 }
-const PATIENCE := 120.0 ## seconds before you may play on without the others
-const DAWDLE := 60.0 ## seconds somebody may take over their shot before the next in line may play as well
+const PATIENCE := 90.0 ## seconds you wait for somebody before you are offered to play on without them
 var net: Net
 var g: Dictionary = {}
 var name_ := "Player"
@@ -38,7 +38,6 @@ var _t := 0.0
 var _send := 0.0
 var _look := 0.0
 var _hole := -1
-var _done_at := -1.0
 var main: Node3D
 var sides := Sides.new(self) ## teams that share a ball
 
@@ -107,10 +106,17 @@ static func _good(x: Variant) -> Dictionary:
 	var tm := {}
 	if x.get("tm") is Dictionary:
 		for id: Variant in x.tm: if Net.ok_id(id) and tm.size() < 8: tm[id] = 1 if x.tm[id] is float and x.tm[id] == 1.0 else 0
-	return {f = _format(x.get("f")), rf = _format(x.get("rf")), tm = tm, c = clampi(int(c), 0, Courses.ALL.size() - 1) if c is float or c is int else 0, e = int(x.e), r = int(x.r), h = clampi(int(x.h), 0, 17), w = int(x.w), tp = x.get("tp") != false, mp = x.get("mp") == true, st = "play" if x.get("st") == "play" else "lobby", pl = x.pl.filter(Net.ok_id).slice(0, 4)}
+	var sk := []
+	if x.get("sk") is Array: sk = x.sk.map(_passing).filter(func(q: Array) -> bool: return not q.is_empty()).slice(0, 8)
+	return {sk = sk, f = _format(x.get("f")), rf = _format(x.get("rf")), tm = tm, c = clampi(int(c), 0, Courses.ALL.size() - 1) if c is float or c is int else 0, e = int(x.e), r = int(x.r), h = clampi(int(x.h), 0, 17), w = int(x.w), tp = x.get("tp") != false, mp = x.get("mp") == true, st = "play" if x.get("st") == "play" else "lobby", pl = x.pl.filter(Net.ok_id).slice(0, 4)}
 
 static func _format(x: Variant) -> int:
 	return clampi(int(x), 0, Sides.TOGETHER) if x is float and is_finite(x) else 0
+
+## One entry of sk, or empty if it is not one.
+static func _passing(q: Variant) -> Array:
+	if not q is Array or q.size() != 3 or not Net.ok_id(q[0]) or not (q[1] is float or q[1] is int) or not (q[2] is float or q[2] is int): return []
+	return [q[0], clampi(int(q[1]), 0, 17), clampi(int(q[2]), 0, 99)] if is_finite(q[1]) and is_finite(q[2]) else []
 
 func _put(x: Dictionary) -> void:
 	g = x
@@ -177,7 +183,7 @@ func not_yet() -> String:
 ## Starts the first round, or a new one.
 func play() -> void:
 	if not host: return
-	_put(_with({r = g.r + 1, rf = g.get("f", 0), st = "play", h = 0, c = Course.id, w = randi() % 1_000_000}))
+	_put(_with({r = g.r + 1, rf = g.get("f", 0), sk = [], st = "play", h = 0, c = Course.id, w = randi() % 1_000_000}))
 	_sync()
 
 var _jump := true ## what you were last told about it
@@ -240,12 +246,14 @@ func _sync() -> void:
 				_round = g.r
 				on = true
 				_hole = -1
-				_done_at = -1
+				_ask = []
+				_asked.clear()
+				_skipped = []
 				_jump = g.tp
 				_match = g.mp
 				_next = g.get("f", 0)
 				sides.mode = g.get("rf", 0)
-				_idle.clear()
+				_held = []
 				_told = 0
 				_mine = true
 				_ended = false
@@ -277,27 +285,47 @@ func wind(hole: int) -> Vector2:
 func _past(o: Other, hole: int) -> bool:
 	return o.news and o.news.r == _round and (o.news.hl > hole or o.news.d)
 
-## The players still on a hole before this one.
+func _on_hole(o: Other) -> int:
+	return maxi(o.news.hl, o.news.o.size())
+
+## The players still on a hole before this one, other than those the group plays on without.
 func behind(hole: int) -> Array[String]:
 	var out: Array[String] = []
-	for id: String in players:
-		var o: Other = players[id]
-		if o.news and o.news.r == _round and not _past(o, hole - 1) and not sides.is_mate(id): out.append(named(id))
+	for q in _late(hole): out.append(named(q[0]))
 	return out
 
-## May you tee off here? The group plays the holes together.
-func open(hole: int) -> bool:
-	return not on or hole == 0 or behind(hole).is_empty() or _done_at >= 0 and _t - _done_at > PATIENCE
+func _late(hole: int) -> Array:
+	var out := []
+	for id: String in players:
+		var o: Other = players[id]
+		if o.news and o.news.r == _round and not _past(o, hole - 1) and not sides.is_mate(id) and not _passed(id, _on_hole(o), o.news.s): out.append([id, _on_hole(o), o.news.s])
+	return out
 
-func finished_hole() -> void:
-	_done_at = _t
+## May you tee off here? The group plays the holes together. Once somebody has teed off, a player who was left behind and comes back holds nobody up.
+func open(hole: int) -> bool:
+	return not on or hole == 0 or _late(hole).is_empty() or players.values().any(func(o: Other) -> bool: return o.news and o.news.r == _round and _on_hole(o) == hole and o.news.o.size() <= o.news.hl and o.news.s > 0)
+
+## Those we have heard nothing from in this round, on the first tee: their game is still putting up the course. Nobody plays before they are there.
+func missing() -> Array[String]:
+	var out: Array[String] = []
+	if not on or main.hole > 0 or main.strokes > 0 or Course.mats: return out
+	for id: String in g.get("pl", []):
+		if id == net.me: continue
+		var o: Other = players.get(id)
+		if o and o.news and o.news.r == _round:
+			if o.news.s > 0 or o.news.o: return [] # play has begun, and this is somebody who joined later
+		elif not _passed(id, 0, 0): out.append(id)
+	return out
 
 ## Everyone has finished the round.
 func all_in() -> bool:
 	return players.values().all(func(o: Other) -> bool: return not o.news or o.news.r != _round or o.news.d)
 
 # ---------- whose turn it is ----------
-var _idle := {} ## id: [hole, strokes, how long it has been their turn]
+var _held := [] ## who you are waiting for, and for how long: [[[id, hole, strokes], ...], seconds]
+var _ask := [] ## what you last asked the host: [number, 1 to pass somebody's turn or 0 to have your own back, [id, hole, strokes], ...]
+var _asked := {} ## id: the number of what they last asked, when you host
+var _skipped := [] ## sk as you last saw it
 var _mine := true ## it was your turn a moment ago
 var _told := 0 ## how many holes of the match you have heard the result of
 var _tell_in := 0.0
@@ -306,7 +334,7 @@ var _ended := false
 ## You are in the middle of a shot, or your ball still has to be put somewhere.
 func _busy() -> bool:
 	var m := main
-	return m.ball.moving or m.phase in ["swing", "back"] or m.phase == "wait" and m.scores.size() <= m.hole or (m.dropping if sides.on() else m.phase == "fading" and m.strokes > 0)
+	return m.ball.moving or m.phase in ["swing", "back"] or m.phase == "wait" and m.scores.size() <= m.hole or m.dropping
 
 ## Everyone still playing your hole: {id, s strokes, o scores, i their place in the group, busy, stage 0 on the tee, 1 off the green, 2 on it, d how far from the pin}.
 func _playing() -> Array:
@@ -325,7 +353,7 @@ func _playing() -> Array:
 			if not o or not o.news or o.news.r != _round or o.news.d or maxi(o.news.hl, o.news.o.size()) != h: continue
 			var over: bool = o.news.o.size() > o.news.hl # just holed out, and on the way to this tee
 			s = 0 if over else o.news.s; b = Vector2(o.news.v[Other.BX], o.news.v[Other.BZ]); busy = o.news.b and not over
-		out.append({id = id, s = s, o = _scores(id), i = g.pl.find(id), busy = busy, stage = 0 if s == 0 else 2 if Course.surface(b.x, b.y) == "green" else 1, d = b.distance_to(Course.pin)})
+		out.append({id = id, s = s, o = _scores(id), i = g.pl.find(id), busy = busy, stage = 0 if s == 0 else 2 if Course.surface(b.x, b.y) == "green" else 1, d = snappedf(b.distance_to(Course.pin), .01)})
 	return out
 
 func _scores(id: String) -> Array:
@@ -341,11 +369,15 @@ func _honour(a: Dictionary, b: Dictionary) -> bool:
 		if x != y: return x < y
 	return a.i < b.i
 
+## The group plays on without this player, until they play again.
+func _passed(id: String, hole: int, s: int) -> bool:
+	return [id, hole, s] in g.get("sk", [])
+
 func _dawdles(p: Dictionary) -> bool:
-	var i: Array = _idle.get(p.id, [])
-	return i and i[0] == main.hole and i[1] == p.s and i[2] > DAWDLE
+	return _passed(p.id, main.hole, p.s)
 
 ## Whose shot it is on your hole: everyone tees off, then the furthest from the pin plays, those off the green before those on it. Empty if nobody plays.
+## Every game works this out from the same news, so they agree. A ball only moves when it is played, so nobody is up before the one before them has hit.
 func turn() -> Dictionary:
 	if not on or Course.mats: return {}
 	var all := _playing()
@@ -361,28 +393,75 @@ func turn() -> Dictionary:
 	return all[0]
 
 func my_turn() -> bool:
+	if not on or Course.mats: return true
+	if missing(): return false
 	var t := turn()
 	if sides.on() and (not t or not sides.fresh()): return false
-	return not t or t.id == net.me or not t.busy and _playing().any(func(p: Dictionary) -> bool: return (p.id == net.me or sides.stands_in(p)) and _dawdles(p))
+	return t.get("id", net.me) == net.me
 
 ## Who you are waiting for.
 func wait_words() -> String:
+	var late := missing()
+	if late: return "Waiting for %s to load the course" % _all(late)
 	var team := sides.wait_words() if sides.on() else ""
 	if team: return team
 	var t := turn()
 	if not t or t.id == net.me: return ""
-	if t.busy: return "%s is playing" % named(t.id)
-	if t.stage == 0: return "%s tees off first" % named(t.id) if main.strokes == 0 else "%s has still to tee off" % named(t.id)
-	return "%s plays first, %s from the pin" % [named(t.id), Course.dist_text(t.d)]
+	if t.busy: return "Wait for %s, who is playing" % named(t.id)
+	if t.stage == 0: return "Wait for %s to tee off" % named(t.id)
+	return "Wait for %s, %s from the pin" % [named(t.id), Course.dist_text(t.d)]
+
+func _all(ids: Array) -> String:
+	return " and ".join(ids.map(named))
+
+## Who keeps you from playing: [id, hole, strokes] each.
+func _holding() -> Array:
+	if not on or Course.mats: return []
+	var late := missing()
+	if late: return late.map(func(id: String) -> Array: return [id, 0, 0])
+	if main.phase != "done" and main.in_hand and not open(main.hole): return _late(main.hole)
+	var t := turn()
+	return [[t.id, main.hole, t.s]] if t and t.id != net.me else []
+
+## Who you may play on without, after waiting for them a long time. Nobody is passed over by the clock alone: somebody has to choose it in the Esc menu.
+func slow() -> String:
+	return _all(_held[0].map(func(q: Array) -> String: return q[0])) if _held and _held[0] and _held[1] > PATIENCE else ""
+
+func play_on() -> void:
+	if slow(): _request(1, _held[0])
+
+## You were passed over and want to play after all.
+func _come_in() -> bool:
+	if not on or not _passed(net.me, main.hole, main.strokes): return false
+	_request(0, [[net.me, main.hole, main.strokes]])
+	return true
+
+func _request(pass_: int, who: Array) -> void:
+	_ask = [_ask[0] + 1 if _ask else 1, pass_] + who
+	if host: _grant(_ask)
+
+func _grant(q: Array) -> void:
+	var sk: Array = g.get("sk", []).filter(func(x: Array) -> bool: return not x in q)
+	if q[1] == 1: sk.append_array(q.slice(2))
+	if sk != g.get("sk", []): _put(_with({sk = sk.slice(-8)}))
 
 func _watch(dt: float) -> void:
+	if host:
+		for id: String in players:
+			var x: Array = players[id].news.x if players[id].news and players[id].news.r == _round else []
+			if x and _asked.get(id, 0) != x[0]:
+				_asked[id] = x[0]
+				_grant(x)
+	for q: Array in g.get("sk", []):
+		if q in _skipped: continue
+		main.hud.say("", "The others are playing on. Click at your ball when you are ready to play" if q[0] == net.me else "Playing on without %s for now" % named(q[0]), 4)
+	_skipped = g.get("sk", [])
+	var by := _holding()
+	if not _held or _held[0] != by: _held = [by, 0.0]
+	var was: float = _held[1]
+	_held[1] += dt
+	if by and was <= PATIENCE and _held[1] > PATIENCE: main.hud.say("", "%s taking a while. You can play on without them in the Esc menu" % (slow() + (" is" if by.size() == 1 else " are")), 5)
 	var t := turn()
-	if t:
-		var i: Array = _idle.get(t.id, [])
-		if not i or i[0] != main.hole or i[1] != t.s: i = [main.hole, t.s, 0.0]; _idle[t.id] = i
-		var was: float = i[2]
-		i[2] += dt
-		if was <= DAWDLE and i[2] > DAWDLE and t.id != net.me and my_turn(): main.hud.say("", "%s is taking a while, so you can play" % named(t.id), 3)
 	var now: bool = my_turn() and main.time - main.ended > 3 # first you read how the last hole went
 	if now and not _mine and t and main.phase in ["aim", "roam", "drive"]:
 		main.hud.say("Your turn", sides.last_words(), 3 if sides.on() else 2)
@@ -490,7 +569,7 @@ func _tell() -> void:
 	var o: Vector2 = m.from if b.moving or m.phase in ["wait", "done"] else Vector2(b.x, b.z)
 	var at: Vector3 = m.P if walking else m.eye
 	var v := [at.x, -m.duck if m.duck > 0 else m.lift(), at.z, m.yaw if walking else m.aim, m.tilt if walking else m.pitch, b.x, -50.0 if m.drop > 0 else b.y, b.z, m.buggy.x, m.buggy.y, m.buggy.z, m.buggy.yaw, m.buggy.steer, m.sw.a, m.sw.hand, m.step, m.aim, m.sw.off, o.x, o.y]
-	net.tell({"p": {"r": _round, "h": how, "c": m.club, "s": m.strokes, "q": m.aboard, "y": roundf(m.longest * Course.YD), "d": 1 if m.phase == "done" else 0, "hl": m.hole, "t": 1 if m.in_hand and how >= 2 else 0, "b": 1 if _busy() else 0, "k": hit.map(_short), "o": m.scores, "v": v.map(_short)}})
+	net.tell({"p": {"r": _round, "h": how, "c": m.club, "s": m.strokes, "q": m.aboard, "y": roundf(m.longest * Course.YD), "d": 1 if m.phase == "done" else 0, "hl": m.hole, "t": 1 if m.in_hand and how >= 2 else 0, "b": 1 if _busy() else 0, "k": hit.map(_short), "o": m.scores, "x": _ask, "v": v.map(_short)}})
 
 static func _short(x: float) -> float:
 	return snappedf(x, .001)

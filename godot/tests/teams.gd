@@ -41,6 +41,12 @@ func snap(name: String) -> void:
 func hit(far: float) -> void:
 	g.phase = "aim"; g.press(); same(g.phase, "swing", "you can swing"); if g.phase != "swing": return
 	g._impact(); g.ball.moving = true; t(.05); var b := spot(g.hole, far); g.ball.x = b.x; g.ball.z = b.y; g.ball.y = Course.ground(b.x, b.y) + Ball.RADIUS; g.ball.moving = false; g.sw.held = false; g._rest()
+## You wait for somebody until you may play on without them, and choose that.
+func play_on(name: String) -> void:
+	t(80); same(g.party.slow(), "", "nobody is passed over yet"); t(12); same(g.party.slow(), name, "after a long wait you may play on without"); g.pause(true); g._menu("play_on"); t(.1)
+## However you try, you cannot swing.
+func barred(what: String) -> void:
+	g.phase = "aim"; g.press(); same(g.phase, "aim", "you cannot swing " + what); t(); same(g.phase, "roam", "and step back from the ball"); g.press(); key(KEY_F); t(); same(g.phase, "roam", "nor can you line up")
 func key(k: Key) -> void:
 	var e := InputEventKey.new(); e.physical_keycode = k; e.keycode = k; e.pressed = true; g._unhandled_input(e)
 func at(far: float) -> bool: return Vector2(g.ball.x, g.ball.z).distance_to(spot(g.hole, far)) < .02
@@ -71,17 +77,18 @@ func alternate() -> void:
 	g.party.move(ids[0]); same(g.party.g.tm.values(), [0, 0, 1, 1], "the host moves players"); fail(g.party.not_yet() == "", "and may start"); await snap("lobby-teams")
 	g._choose("scoring", 1); g.party.play(); t(.05); t(2)
 	same(s.mode, Sides.ALTERNATE, "alternate shot starts"); same(s.members(0).size(), 2, "with your partner")
+	same(g.party.missing().size(), 3, "nobody else has loaded the course"); barred("before they have"); put(0, 0, 0, 300); put(1, 0, 0, 300); t(.1); same(g.party.wait_words(), "Waiting for Cat to load the course", "it says who is missing"); barred("while one is missing")
 	for i in 3: put(i, 0, 0, 300)
 	ball(1, [], 0, 0); ball(2, [], 0, 0); t(.1)
 	same(who(), "Me", "the first of team 1 tees off on the 1st"); await snap("alt-tee")
 	hit(200); t(.1); same([s.ball.n, s.ball.s, s.ball.by], [1, 1, n.me], "your team's ball is settled")
 	t(2.5); same(g.phase, "roam", "you go and look for your ball"); same(who(), "Bob", "then the other team tees off")
 	ball(1, [], 1, 190); same(who(), "Ann", "your partner plays the second")
-	fail(not g.party.my_turn(), "not you"); g.walk(Callable()); t(1); g.press(); same(g.phase, "aim", "and you cannot swing"); same(g.party.wait_words(), "Ann plays this shot", "it says who"); await snap("alt-wait")
-	put(0, 0, 1, 200, true); t(.3); fail(not g._ball_mesh.visible and g.party.players[ids[0]].ball.visible, "you see the ball your partner hits"); same(g.party.turn().busy, true, "nobody plays meanwhile")
+	fail(not g.party.my_turn(), "not you"); g.walk(Callable()); t(1); barred("on your partner's shot"); same(g.party.wait_words(), "Ann plays this shot", "it says who"); await snap("alt-wait")
+	put(0, 0, 1, 200, true); t(.3); barred("while your partner does"); fail(not g._ball_mesh.visible and g.party.players[ids[0]].ball.visible, "you see the ball your partner hits"); same(g.party.turn().busy, true, "nobody plays meanwhile")
 	put(0, 0, 2, 60); ball(0, [], 2, 60); t(.2)
 	fail(at(60) and g.strokes == 2 and g.shots.size() == 2 and g.phase == "roam", "the ball is where your partner put it"); fail(g._ball_mesh.visible and not g.party.players[ids[0]].ball.visible, "and lies there once")
-	same(who(), "Cat", "the other team is further away, and it is Cat's shot"); ball(2, [], 2, 40); same(who(), "Me", "then it is your turn again"); same(g.hud.small.text, "Ann hit it 164 yd. 66 yd to the pin", "with where the ball lies")
+	same(who(), "Cat", "the other team is further away, and it is Cat's shot"); barred("on their shot"); ball(2, [], 2, 40); same(who(), "Me", "then it is your turn again"); same(g.hud.small.text, "Ann hit it 164 yd. 66 yd to the pin", "with where the ball lies")
 	# a penalty does not change the order
 	g.walk(Callable()); t(1); g.phase = "aim"; g.press(); g._impact(); g.ball.moving = false; g.sw.held = false; g._out(); t(1.7); same(g.relief.size(), 2, "out of bounds: where to drop"); fail("Ann plays the 5th" in g.hud._drop_b[0].text, "and who plays from there"); await snap("alt-drop")
 	fail(g.party.turn().busy, "the others wait for that"); g.take_drop(0); t(.1); fail(s.ball.n == 2, "not settled until you have dropped it"); t(1); same([s.ball.n, s.ball.s], [3, 4], "one shot more and a penalty"); same(who(), "Ann", "your partner plays next")
@@ -93,7 +100,7 @@ func alternate() -> void:
 	g.show_card(true); t(1); await snap("alt-card"); g.show_card(false)
 	same(g.party._lines().size(), 2, "one line for each team"); print("     ", g.party._lines().map(func(q: Array) -> String: return q[1]))
 	# somebody dawdles, then leaves
-	t(61); fail(g.party.my_turn(), "you may hit for a partner who takes for ever")
+	barred("on Ann's shot"); play_on("Ann"); fail(g.party.my_turn(), "you may hit for a partner who takes for ever")
 	ball(0, [6], 1, 150); ball(1, [4], 2, 100); t(.2); same([s.ball.n, g.strokes], [1, 1], "a shot of your partner still counts"); same(who(), "Me", "your turn"); 
 	hit(50); t(2.5); ball(1, [4], 3, 20); same(who(), "Ann", "Ann's turn")
 	n.known.erase(ids[0]); g.party._seen[ids[0]] = -99.0; g.party._sync(); t(.1); same(who(), "Me", "a partner leaves, and you play every shot"); fail(at(50) and g.strokes == 2, "from where the ball was")
@@ -106,7 +113,7 @@ func scramble() -> void:
 	ball(0, [], 0, 0); ball(2, [], 0, 0); t(.1)
 	same(s.called(0), "You and Bob", "a scramble in teams"); same(who(), "Me", "you hit first")
 	hit(200); t(.1); same(s.ball.n, 0, "nothing is settled yet"); t(2.5); same(who(), "Bob", "then your partner"); same(g.party.wait_words(), "Waiting for Bob to hit", "it says so"); fail(not g.party.my_turn(), "you only hit once")
-	g.phase = "aim"; g.press(); same(g.phase, "aim", "really"); g.phase = "roam"
+	barred("twice")
 	put(1, 0, 1, 170, true); t(.1); fail(not s.ready(), "not while the ball is in the air"); put(1, 0, 1, 170); tries(1, 0, 0, 170); t(.2)
 	fail(s.ready() and g.hud._choice.visible, "both have hit, so you choose"); same(s.choices().map(func(c: Dictionary) -> String: return g.party.named(c.who)), ["Bob", "Me"], "the closest first"); print("     ", g.hud._choice_l.text.replace("\n", " | ")); await snap("scr-choose")
 	same(who(), "Ann", "the other team does not have to wait")
@@ -125,7 +132,7 @@ func scramble() -> void:
 	var o: Dictionary = s.ball; tries(1, 0, 3, 3, 0, "Green"); g.phase = "aim"; hit(6); t(2.5); ball(1, [], 4, 3, 1); t(.2); fail(at(3) and g.strokes == 5, "a partner may pick as well"); same(g.hud.small.text if g.hud.big.text == "Your turn" else "From Bob's ball. 10 ft to the pin", "From Bob's ball. 10 ft to the pin", "it says which")
 	ball(1, [6], 0, 0); put(1, 1, 0, 300, false, [6]); t(.2); same([g.hole, g.scores], [1, [6]], "one ball in the hole is enough")
 	# someone who does not hit
-	ball(2, [5], 1, 20); g.hud.hush(); hit(180); t(3); fail(not s.ready(), "you wait for Bob"); t(61); fail(s.ready(), "but not for ever"); s.pick(0); same([g.strokes, s.ball.n], [1, 1], "and play on")
+	ball(2, [5], 1, 20); g.hud.hush(); hit(180); t(3); fail(not s.ready(), "you wait for Bob"); play_on("Bob"); fail(s.ready(), "but not for ever"); s.pick(0); same([g.strokes, s.ball.n], [1, 1], "and play on")
 	hit(90); t(2.5); n.known.erase(ids[1]); g.party._seen[ids[1]] = -99.0; g.party._sync(); t(.2); same([g.strokes, s.ball.n], [2, 2], "a partner who leaves is not waited for"); fail(at(90), "you play your ball")
 	hit(30); t(.1); same([g.strokes, s.ball.n], [3, 3], "by yourself every shot counts"); t(2.5)
 func together() -> void:
@@ -143,7 +150,7 @@ func joining() -> void:
 	start(Sides.ALTERNATE, 3); g.party.play(); t(.05); g.phase = "roam"
 	g.scores.assign([0, 0, 0, 0]); g.hole = 4; g.new_hole(); s.begin()
 	put(1, 3, 2, 120, false, [4, 5, 3]); ball(1, [4, 5, 3], 2, 120); t(.1); t(1)
-	same([g.hole, g.scores, g.strokes], [3, [4, 5, 3], 2], "you take over your team's round"); fail(at(120) and g.phase == "aim", "at its ball")
+	same([g.hole, g.scores, g.strokes], [3, [4, 5, 3], 2], "you take over your team's round"); fail(at(120) and g.near_ball(), "at its ball"); barred("before your partner has")
 	n.known[ids[1]].pres.b = {"o": "x", "k": 3}; n.known[ids[1]].pres.a = [1]; t(.1); same(g.hole, 3, "nonsense from outside is ignored")
 	n.known[ids[1]].pres.b = sent({r = g.party._round, o = [4, 5, "x"], n = 1e30, s = -4, x = "a", z = 1e30, k = [[1, 2], 5, [99, 1, 3, 4]], by = "me"}); t(.1); same(g.hole, 3, "and half nonsense")
 ## Match play: giving up a hole on the green.

@@ -82,6 +82,16 @@ func _ready() -> void:
 		for i in 2: most = maxf(most, bent.call(o.body, i))
 		o.queue_free()
 	fail(most < 65, "nor does it break anywhere in a swing (at most %.0f degrees)" % most)
+	var least := INF # between a thumb on the scorecard and what is written there
+	for w in [0, 10, 20]:
+		var l := Look.new(); l.v.weight = w; var held := Held.new(); add_child(held); held.wear(l)
+		for i in 2:
+			var m: MeshInstance3D = held._hands[i].get_child(0)
+			for p: Vector3 in m.mesh.surface_get_arrays(0)[Mesh.ARRAY_VERTEX]:
+				p = held._hands[i].transform * (m.transform * p)
+				if p.z > .012: least = minf(least, absf(p.x) - Card.FULL / 2 * Card.DOT)
+		held.queue_free()
+	fail(least > 0, "thumbs stay beside what is written on the card (%.1f mm)" % (least * 1000))
 	var lighter := ["face_0", "top_polo", "hand_grip", "hair_short", "beard_0"].filter(func(n: String) -> bool: return RenderingServer.mesh_get_surface(Figure.part(n).get_rid(), 0).get("lods", []).size() < 3)
 	fail(lighter.is_empty(), "every part has simpler versions for further away %s" % [lighter])
 	var g: Node3D = load("res://main.tscn").instantiate(); add_child(g); g.outfit = Look.new(); g._save()

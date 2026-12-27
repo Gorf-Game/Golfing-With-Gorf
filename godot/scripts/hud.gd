@@ -248,7 +248,7 @@ func _let_through(c: Node) -> void:
 	if c is Control and not c is Button: c.mouse_filter = Control.MOUSE_FILTER_IGNORE
 	for k in c.get_children(): _let_through(k)
 
-const HOW := "Aim with the mouse and scroll to change club. Hold the left button or {jump} to step up to the ball, sweep right to take the club back, then left to swing (the other way round if you choose left-handed under Your golfer).\nHow far back you go and how fast you swipe through set the power.\nStay level to hit it straight: drift down and it draws, drift up and it fades.\nThe panel in the bottom right shows your speed, path and shot shape.\nWalk with {walk}, jump with {jump}, or press {ride} by the buggy to drive, or by a friend's to ride with them. Hold {crouch} to crouch, also behind a putt to read it. Crouch at a run, or down a hill, and you slide.\nHold {spin} and move the mouse to add spin, and hold {shot} for a flop, splash, punch or bump and run.\nHold right click for the rangefinder: it shows the distance, the slope, and how far the shot plays with the slope allowed for. Press {card} for your scorecard, and {map} for the full map.\nPlay the holes in order: the arrow leads you to the next tee."
+const HOW := "Aim with the mouse and scroll to change club. Hold the left button or {jump} to step up to the ball, sweep right to take the club back, then left to swing (the other way round if you choose left-handed under Your golfer).\nHow far back you go and how fast you swipe through set the power.\nStay level to hit it straight: drift down and it draws, drift up and it fades.\nOff the ground, without a tee, a cleanly hit driver runs on past a 3 wood, but a small miss comes out thin or topped. The orange outline shows what a small miss costs.\nThe panel in the bottom right shows your speed, path and shot shape.\nWalk with {walk}, jump with {jump}, or press {ride} by the buggy to drive, or by a friend's to ride with them. Hold {crouch} to crouch, also behind a putt to read it. Crouch at a run, or down a hill, and you slide.\nHold {spin} and move the mouse to add spin, and hold {shot} for a flop, splash, punch or bump and run.\nHold right click for the rangefinder: it shows the distance, the slope, and how far the shot plays with the slope allowed for. Press {card} for your scorecard, and {map} for the full map.\nPlay the holes in order: the arrow leads you to the next tee."
 const CHEAT := "\nHold click: step up and swing      Scroll, {prev}, {next}: change club\n1, 3 to 9: that club (5 again: 5 wood)      0: wedges      {putter}: putter\n{walk}, {run}: walk, run      {jump}: jump      {crouch}: crouch, slide at a run      {go}: go to your ball or the next tee\nKeep {jump} down, hold {left} or {right} and turn the same way: every hop gets faster\n{ride}: get in or out of a buggy, yours or a friend's      {call}: call yours over      {jump} in a turn: drift\nHold {spin} or the wheel and move the mouse: spin      Tap {spin}: normal spin      Hold {shot} and move the mouse: shot type\nRight click or {range}: rangefinder      {card}: scorecard      {map}: full map\nHold {concede} on the green in match play: concede the hole\n{restart}: restart hole      {mute}: sound on or off      {fps}: frame rate"
 var _how: Label
 var _cheat: Label
@@ -491,7 +491,7 @@ func _menu() -> void:
 	var v := card(_full(CenterContainer.new(), menu), 380)
 	v.add_theme_constant_override("separation", 10)
 	_paused = _label(34, 600, PALE); v.add_child(_paused)
-	for q: Array in [["resume", "Resume", MAIN], ["restart", "Restart hole", PLAIN], ["fresh", "Start a new round", PLAIN], ["look", "Your golfer", PLAIN], ["options", "Options", PLAIN], ["update", "Restart to update", PLAIN], ["title", "Quit to main menu", PLAIN], ["quit", "Quit to desktop", PLAIN]]:
+	for q: Array in [["resume", "Resume", MAIN], ["play_on", "Play on", PLAIN], ["restart", "Restart hole", PLAIN], ["fresh", "Start a new round", PLAIN], ["look", "Your golfer", PLAIN], ["options", "Options", PLAIN], ["update", "Restart to update", PLAIN], ["title", "Quit to main menu", PLAIN], ["quit", "Quit to desktop", PLAIN]]:
 		if q[0] == "title": var gap := Control.new(); gap.custom_minimum_size.y = 6; v.add_child(gap)
 		var b := _button(q[1], q[2])
 		b.pressed.connect(func() -> void: pressed.emit(q[0]))
@@ -532,6 +532,8 @@ func open_menu(on: bool, p: Party) -> void:
 	menu.visible = on
 	_menu_b.restart.visible = not p.on and not Course.mats
 	_menu_b.fresh.visible = (not p.on or p.host) and not Course.mats
+	_menu_b.play_on.visible = p.slow() != ""
+	_menu_b.play_on.text = "Play on without %s" % p.slow()
 	_menu_b.title.text = "Leave the group" if p.on else "Quit to main menu"
 	_paused.text = "Game %s" % p.code if p.on else "Paused"
 	if on: _menu_b.resume.grab_focus()

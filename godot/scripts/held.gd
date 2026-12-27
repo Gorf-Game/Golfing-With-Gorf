@@ -1,5 +1,6 @@
 class_name Held extends Node3D
 ## The things you take out and hold: the scorecard, and the rangefinder that comes up to your eye.
+const THUMB := .0101 ## how far a thumb reaches over the card, from the middle of its hand
 var card := Card.new()
 var card_up := false
 var scope_up := false
@@ -21,7 +22,7 @@ func _ready() -> void:
 	_paper = Node3D.new()
 	add_child(_paper)
 	var p := MeshInstance3D.new()
-	p.mesh = _sheet(.46, .282)
+	p.mesh = _sheet(Card.SIZE.x * Card.DOT, .282)
 	var m := World.plain(Color.WHITE, .95)
 	m.albedo_texture = _view.get_texture()
 	m.texture_filter = BaseMaterial3D.TEXTURE_FILTER_LINEAR_WITH_MIPMAPS_ANISOTROPIC
@@ -84,8 +85,9 @@ func _tube(r: float, l: float, at: Vector3, mat: Material) -> void:
 func wear(l: Look) -> void:
 	for h in _hands: h.queue_free()
 	_hands.clear()
-	_hand(_paper, "pinch", l, true, Vector3(-.200, -.062, .0085), Vector3(.118, -.142, .110))
-	_hand(_paper, "pinch", l, false, Vector3(.200, -.062, .0085), Vector3(.118, -.142, .110))
+	var x := Card.FULL / 2 * Card.DOT + THUMB * l.hand() + .002 # beside what is written, however big the hand is
+	_hand(_paper, "pinch", l, true, Vector3(-x, -.062, .0085), Vector3(.118, -.142, .110))
+	_hand(_paper, "pinch", l, false, Vector3(x, -.062, .0085), Vector3(.118, -.142, .110))
 	_hand(_finder, "hold", l, false, Vector3(-.012, -.010, .004), Vector3(.112, -.140, .030))
 
 func _hand(to: Node3D, pose: String, l: Look, left: bool, at: Vector3, stub: Vector3) -> void:

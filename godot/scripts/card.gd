@@ -1,6 +1,9 @@
 class_name Card extends Control
 ## The printed scorecard, drawn on to the card you hold. One row of scores for every player.
-const SIZE := Vector2(1240, 760)
+const SIZE := Vector2(1340, 760)
+const DOT := .46 / 1240 ## how wide one of these is on the paper you hold, in metres
+const SIDE := 91.0 ## bare paper on the left and right, for the thumbs
+const FULL := SIZE.x - SIDE * 2
 const INK := Color("22301f")
 const LINE := Color("9aa38c")
 const PENCIL := Color("2c3a63")
@@ -35,17 +38,17 @@ func _draw() -> void:
 	if Course.mats: return # nothing to keep score of
 	draw_rect(Rect2(Vector2.ZERO, SIZE), Color("f5f0e1"))
 	draw_rect(Rect2(0, 0, SIZE.x, 74), INK)
-	draw_string(_b, Vector2(30, 50), Course.about.name, HORIZONTAL_ALIGNMENT_LEFT, -1, 36, Color("f5f0e1"))
+	draw_string(_b, Vector2(SIDE, 50), Course.about.name, HORIZONTAL_ALIGNMENT_LEFT, -1, 36, Color("f5f0e1"))
 	var total := 0
 	for h: Dictionary in Course.holes: total += Course.yards(h.n - 1)
 	var top := "Par %d    %d yd" % [Course.holes.reduce(func(n: int, h: Dictionary) -> int: return n + h.par, 0), total]
-	draw_string(_t, Vector2(SIZE.x - 30 - _t.get_string_size(top, HORIZONTAL_ALIGNMENT_LEFT, -1, 24).x, 48), top, HORIZONTAL_ALIGNMENT_LEFT, -1, 24, Color("f5f0e1"))
+	draw_string(_t, Vector2(SIZE.x - SIDE - _t.get_string_size(top, HORIZONTAL_ALIGNMENT_LEFT, -1, 24).x, 48), top, HORIZONTAL_ALIGNMENT_LEFT, -1, 24, Color("f5f0e1"))
 	var y := 92.0
 	var many := players.size() > 2
 	for nine in 2:
 		var tall := 36.0 if many else 43.0
 		var wide := 88.0
-		var x0 := 30.0
+		var x0 := SIDE
 		var label := 190.0
 		var rows := ["Hole", "Yards", "Par"]
 		for i in rows.size() + players.size():
@@ -80,13 +83,15 @@ func _draw() -> void:
 			var b := Rect2(x0 + label + 10 * wide, y, wide, deep)
 			if i == 0:
 				_cell("Out" if nine == 0 else "In", a, _b, 22)
-				if nine: _cell("Holes" if tally else "Total", b, _b, 22)
+				if nine: _cell(("Match" if tally.won.size() == 2 else "Holes") if tally else "Total", b, _b, 22)
 			elif i < 3:
 				_cell(str(sum), a, _b, 22)
 				if nine: _cell("72" if i == 2 else str(total), b, _b, 22)
 			else:
 				if played: _cell(str(sum), a, _b, 26, PENCIL)
-				if nine and tally: _cell("%d won" % tally.won[i - 3], b, _b, 22, PENCIL)
+				if nine and tally: 
+					var say := Tally.short(tally, i - 3)
+					_cell(say, b, _b, 22 if say.length() < 8 else 16, PENCIL)
 				elif nine and players[i - 3].s:
 					var all := 0
 					var par := 0
@@ -94,7 +99,8 @@ func _draw() -> void:
 						if players[i - 3].s[k] <= 0: continue
 						all += players[i - 3].s[k]
 						par += Course.holes[k].par
-					_cell("%d (%s)" % [all, Card.over(all - par)], b, _b, 21, PENCIL)
+					var sum_up := "%d (%s)" % [all, Card.over(all - par)]
+					_cell(sum_up, b, _b, 21 if sum_up.length() < 9 else 17, PENCIL)
 			y += deep
 		draw_line(Vector2(x0, y), Vector2(x0 + label + wide * 11, y), LINE, 1.5)
 		var from := y - tall * 3 - players.size() * (46.0 if many else 62.0)
@@ -103,9 +109,9 @@ func _draw() -> void:
 	var px := 20 if players.size() > 3 else 22
 	var line := y + px
 	for t: String in shots.slice(-maxi(1, int((SIZE.y - 40 - y) / (px + 6)))):
-		draw_string(_t, Vector2(34, line), t, HORIZONTAL_ALIGNMENT_LEFT, SIZE.x - 60, px, PENCIL)
+		draw_string(_t, Vector2(SIDE + 4, line), t, HORIZONTAL_ALIGNMENT_LEFT, FULL - 4, px, PENCIL)
 		line += px + 6
-	draw_string(_t, Vector2(34, SIZE.y - 14), foot, HORIZONTAL_ALIGNMENT_LEFT, SIZE.x - 60, 18, Color(INK, .75))
+	draw_string(_t, Vector2(SIDE + 4, SIZE.y - 14), foot, HORIZONTAL_ALIGNMENT_LEFT, FULL - 4, 18, Color(INK, .75))
 
 static func over(d: int) -> String:
 	return "level" if d == 0 else "%+d" % d
