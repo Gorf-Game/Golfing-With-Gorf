@@ -41,9 +41,10 @@ SPEC = {
             ({"golf": "tee"}, OVAL(1150, -640, 7, 5, -.6)), ({"golf": "tee"}, OVAL(655, -905, 7, 5, .7)), ({"golf": "tee"}, OVAL(525, -745, 7, 5, .7)), ({"golf": "tee"}, OVAL(195, -562, 7, 5, -.3))]
             + [({"golf": "bunker"}, BLOB(x, z, r, k)) for k, (x, z, r) in enumerate([(845, -876, 8), (829, -888, 9), (812, -900, 8), (760, -884, 6), (712, -915, 5), (674, -936, 6), (690, -966, 5), (985, -716, 7), (970, -725, 6),
                 (560, -790, 5), (528, -790, 5), (540, -836, 5), (290, -588, 8), (274, -580, 9), (258, -570, 7), (180, -478, 5), (128, -522, 5), (430, -622, 6)])]),
+    # calm: the holes whose fairways and greens are made gentler than the real land.
     # base: how high the lowest land really is, which is brought down to the game's water. gorges: paths cross their streams on long timber bridges, from rim to rim.
     # pool: a pond high above the rest is a broad bit of stream: its middle line, and half its width at each quarter
-    "jadefall": dict(at=(21.3775, -157.799), turn=0.0, land=(-955, -475, 1216, 640), course="Ko'olau Golf Club", number=10, up=1.0, round=9000, base=64.0, gorges=True,
+    "jadefall": dict(at=(21.3775, -157.799), turn=0.0, land=(-955, -475, 1216, 640), course="Ko'olau Golf Club", number=10, up=1.0, round=9000, base=64.0, gorges=True, calm=range(1, 19),
         mine=lambda t, inside: inside, clubhouse="(none)", near=130, floors=(2, 1), sandy=True, fairways=95, tracks=("cartpath", "path"), pool=([(-120, 226), (-90, 222), (-50, 226), (-8, 241), (28, 250)], [2, 19, 24, 20, 2]),
         more=[({"golf": "hole", "ref": "17", "par": "3"}, [(-88, 322), (84, 214)]), ({"golf": "green"}, OVAL(84, 214, 13, 11, .4)), ({"golf": "tee"}, OVAL(-88, 322, 7, 5, -.5)), ({"golf": "green"}, OVAL(431, 436, 14, 12, .5)), ({"golf": "green"}, OVAL(128, 121, 12, 11, 0))]
             + [({"golf": "bunker"}, BLOB(x, z, r, k)) for k, (x, z, r) in enumerate([(66, 200, 5), (98, 196, 5), (104, 232, 5), (410, 446, 6), (414, 418, 5), (452, 428, 6)])]),
@@ -224,12 +225,34 @@ def main(name):
     if "river" in s: text += f"## The river over its falls, and which way it runs.\nconst UPPER := {[[list(q) for q in a] for a in s['upper']]}\nconst FLOW := {s['flow']}\n## Where it goes over: from one bank to the other, and how high.\nconst FALLS := {s['falls']}\n"
     if ponds: text += f"const PONDS := {[[[round(v, 1) for v in q] for q in list(p.exterior.coords)[:-1]] for p in ponds]}\n"
     if s.get("islets"): text += f"const ISLETS := {s['islets']}\n"
-    if "up" in s: relief(name, s, place, sea, east, ponds)
+    if "up" in s: relief(name, s, place, sea, east, ponds, [at for _, at, _ in holes], unary_union([fair, mown]))
     text += "## Beside the course: middle, half width, half depth, turn, floors, and 2 for a church spire.\nconst HOUSES := " + rows(houses) + "\n"
     (HERE.parent / f"scripts/{name}.gd").write_text(text)
     print(len(pots), "bunkers,", len(streams), "streams,", len(paths), "paths,", len(houses), "houses, scrub", round(scrub.area), "m2; par", sum(h[0] for h in holes))
 
-def relief(name, s, place, sea, east, ponds=()):
+def calm(h, X, Z, step, blur, lines, play, which, most=.10, across=.06):
+    """The land under the fairways and greens of these holes made gentle enough to play from: along the hole no steeper than most, and across it only a part of what it was. The land beside them keeps its cliffs."""
+    P = shapely.points(X.ravel(), Z.ravel()); near = np.zeros(X.shape); total = np.zeros(X.shape); soft = blur(h, round(9 / step)); x0, z0 = X[0, 0], Z[0, 0]
+    at = lambda x, z: soft[np.clip(np.round((z - z0) / step).astype(int), 0, h.shape[0] - 1), np.clip(np.round((x - x0) / step).astype(int), 0, h.shape[1] - 1)]
+    mine = unary_union([l for l in getattr(play, "geoms", [play]) if any(l.distance(LineString(lines[k - 1])) < 12 and min(range(18), key=lambda j: l.centroid.distance(LineString(lines[j]))) == k - 1 for k in which)]) if len(which) < 18 else play
+    for k in which:
+        l = LineString(lines[k - 1]); q = np.array([l.interpolate(d).coords[0] for d in np.arange(0, l.length, 3)] + [l.coords[-1]])
+        for _ in range(12): q[1:-1] = (q[:-2] + 2 * q[1:-1] + q[2:]) / 4 # rounder bends
+        l = LineString(q); n = int(l.length / 2) + 1; t = np.linspace(0, l.length, n); q = np.array([l.interpolate(d).coords[0] for d in t]); d = np.gradient(q, axis=0); d /= np.hypot(*d.T)[:, None]; w = np.stack([-d[:, 1], d[:, 0]], 1)
+        smooth = lambda a, r: np.convolve(np.pad(a, r, mode="edge"), np.hanning(2 * r + 3)[1:-1] / np.hanning(2 * r + 3)[1:-1].sum(), "valid")
+        inside = shapely.distance(shapely.points(q), play) < 8; high = smooth(at(q[:, 0], q[:, 1]), 10); may = np.cumsum(np.where(inside, most, .7) * np.gradient(t)) # off the fairway it may climb and fall as it likes
+        gap = np.abs(may[:, None] - may[None]); high = smooth(((high[None] + gap).min(1) + (high[None] - gap).max(1)) / 2, 6) # the nearest line that is nowhere steeper
+        first = int(np.argmax(inside)) # no hill hides the fairway from the tee: what stands over the line to it is cut away, in a wide hollow
+        if first > 5: far = shapely.distance(P, LineString(q[:first + 1])).reshape(X.shape); i = np.clip(shapely.line_locate_point(l, P) / l.length * (n - 1), 0, first).reshape(X.shape) / first; h = np.minimum(h, high[0] + (high[first] - high[0]) * i + np.clip(far - 12, 0, None) * .32 + np.clip(far - 60, 0, None))
+        lean = (at(*(q + w * 18).T) - at(*(q - w * 18).T)) / 36; lean = smooth(np.clip(lean * .35, -across, across), 14)
+        far = shapely.distance(P, l).reshape(X.shape); near_ = far < 75; p = P[near_.ravel()]; i = np.clip(shapely.line_locate_point(l, p) / l.length * (n - 1), 0, n - 1); xz = np.stack([X[near_], Z[near_]], 1); j = np.round(i).astype(int)
+        side = np.clip(((xz - q[j]) * w[j]).sum(1), -45, 45); v = np.interp(i, np.arange(n), high) + side * np.interp(i, np.arange(n), lean); g = 1 / (far[near_] + 4) ** 2 * (1 - far[near_] / 75) ** 2
+        near[near_] += v * g; total[near_] += g
+    d = shapely.distance(P, mine).reshape(X.shape); r = np.clip((d - 4) / 38, 0, 1); r = np.where(total > 0, 1 - r * r * (3 - 2 * r), 0); to = np.where(total > 0, near / np.maximum(total, 1e-12), h)
+    for _ in range(2): to = np.where(r > .02, blur(to, round(5 / step)), to) # no seams between one hole and the next
+    return h * (1 - r) + to * r
+
+def relief(name, s, place, sea, east, ponds=(), lines=(), play=None):
     """assets/relief_<number>.bin: the real height of the land. Two nets, each: x, z, step, points across and down, then heights in twentieths of a metre over the game's water,
     and for the second, of the country all round, also how far from the sea each point is, in metres up to 127."""
     c, n = math.cos(s["turn"]), math.sin(s["turn"]); WATER = -1.3; real = heights(name, s)
@@ -255,6 +278,7 @@ def relief(name, s, place, sea, east, ponds=()):
             h = np.where(w > 1e-5, v / w, 2)
         if part == "fine": h = blur(h, 2)
         h = (h - s["up"]) + WATER - off(X, Z) + (2 * s["up"] + .2 if levels else 0)
+        if "calm" in s and part == "fine": h = calm(h, X, Z, step / q, blur, lines, play, s["calm"])
         if "crags" in s and part == "wide": # ridges and gullies too small for the public heights, sharper the higher up
             rng = np.random.default_rng(3); a = np.clip((h - s["crags"]) / 420, 0, 1); a = a * a * (3 - 2 * a)
             for long, much in ((950, 150), (420, 85), (190, 40)):
