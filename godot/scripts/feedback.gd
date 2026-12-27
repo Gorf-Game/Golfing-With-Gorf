@@ -8,9 +8,10 @@ const PALE := Color("f4f1e8")
 const GOOD := Color("a9d67c")
 const WARN := Color("ff9d5c")
 const TOP_SPEED := Swing.MOST ## the dial's end, as a share of full speed
-const LANE := .0146 ## metres off line before a shot starts to curve
-const BEND := .038 ## metres off line where a draw becomes a hook
 
+var lane := .0146 ## metres off line before a shot starts to curve
+var bend := .038 ## metres off line where a draw becomes a hook
+var hard := 1.1 ## the fastest swing that does no harm
 var putt := false
 var way := 1.0 ## -1 for a left-hander
 var speed := 0.0
@@ -34,10 +35,18 @@ func _init() -> void:
 func clear() -> void:
 	speed = 0; at = Vector2.ZERO; trace.clear(); struck = false; curve = 0; start = 0; hit_off = 0; title = ""; reason = ""
 
-## Called every frame while the club is in hand.
-func follow(sw: Swing) -> void:
+## How much this club forgives: much less for a driver off the ground.
+func _know(sw: Swing) -> void:
 	putt = sw.club.putt
 	way = sw.way
+	var give := Swing.slack(sw.club)
+	lane = give.x + .12 * give.y
+	bend = give.x + .55 * give.y
+	hard = 1.06 if sw.club.get("shot") == "deck" else 1.1
+
+## Called every frame while the club is in hand.
+func follow(sw: Swing) -> void:
+	_know(sw)
 	at = Vector2(sw.a, sw.off)
 	if not struck:
 		speed = sw.speed() if sw.top > .03 else 0.0
@@ -48,8 +57,7 @@ func follow(sw: Swing) -> void:
 
 ## Called when the ball is struck, with what Swing.strike returned.
 func result(sw: Swing, r: Dictionary) -> void:
-	putt = sw.club.putt
-	way = sw.way
+	_know(sw)
 	struck = true
 	speed = sw.rate
 	hit_off = sw.off
@@ -66,14 +74,16 @@ func result(sw: Swing, r: Dictionary) -> void:
 		for q: Array in [[r.path_tilt, "Club too far out" if r.path_tilt * way > 0 else "Club pulled in"], [r.hard_tilt, "Swung too hard, face open"], [r.slope_tilt, "Curved by the slope"], [r.lie_tilt, "The grass turned the club"], [r.spin_tilt, "Bent by the spin you chose"]]:
 			var push: float = q[0] * signf(curve)
 			if absf(curve) >= .12 and push > most: most = push; reason = q[1]
-		if absf(curve) < .12 and absf(r.pushed) >= 1 and absf(hit_off) <= LANE: reason = "The slope sent it " + ("right" if r.pushed > 0 else "left")
+		if absf(curve) < .12 and absf(r.pushed) >= 1 and absf(hit_off) <= lane: reason = "The slope sent it " + ("right" if r.pushed > 0 else "left")
 		elif absf(curve) < .12 and absf(r.hard_tilt) > 2.6: reason = "Swung too hard, so it starts " + ("right" if way > 0 else "left")
-		elif absf(curve) < .12 and absf(hit_off) > LANE: reason = "Off line, but your spin evened it out" if absf(r.spin_tilt) > absf(r.slope_tilt) else "Off line, but the slope evened it out"
+		elif absf(curve) < .12 and absf(hit_off) > lane: reason = "Off line, but your spin evened it out" if absf(r.spin_tilt) > absf(r.slope_tilt) else "Off line, but the slope evened it out"
+		if r.thin >= Swing.TOPPED: title = "Topped"
+		if r.thin >= .3: reason = "Hit thin: " + ("swung too hard" if sw.rate > 1.1 and absf(hit_off) <= bend else "too far out" if hit_off > lane else "pulled in" if hit_off < -lane else "swung too hard" if sw.rate > hard else "a poor lie for a driver")
 	queue_redraw()
 
 func _speed_colour() -> Color:
 	if putt: return GOOD if speed >= .9 and speed <= 1.1 else PALE if speed < .9 else WARN
-	return PALE if speed < .95 else GOOD if speed <= 1.1 else WARN
+	return PALE if speed < .95 else GOOD if speed <= hard else WARN
 
 func _word(text: String, mid: Vector2, px: int, bold := false, colour := PALE) -> void:
 	var f := _bold if bold else _text
@@ -90,7 +100,7 @@ func _dial(c: Vector2) -> void:
 	const R := 48.0
 	var turn := func(v: float) -> float: return PI + PI * clampf(v / TOP_SPEED, 0, 1)
 	var lo := .9 if putt else .95
-	var hi := 1.1
+	var hi := hard
 	draw_arc(c, R, PI, TAU, 48, Color(PALE, .25), 7, true)
 	draw_arc(c, R + 7, turn.call(lo), turn.call(hi), 24, GOOD, 3, true)
 	if speed > .01: draw_arc(c, R, PI, turn.call(speed), 48, _speed_colour(), 7, true)
@@ -108,7 +118,7 @@ func _shape(c: Vector2) -> void:
 			var t := i / 20.0
 			var side := t * clampf(start / 4, -1, 1) * 34 if putt else t * clampf(start / 6, -1, 1) * 12 + t * t * curve * 34
 			p.append(foot + Vector2(side, -t * 54))
-		var colour := GOOD if title in ["Straight", "On line"] else WARN if title in ["Hook", "Slice"] else PALE
+		var colour := GOOD if title in ["Straight", "On line"] else WARN if title in ["Hook", "Slice", "Topped"] else PALE
 		draw_polyline(p, colour, 3, true)
 		var d := (p[20] - p[18]).normalized() * 9
 		for s: float in [-2.5, 2.5]: draw_line(p[20], p[20] + d.rotated(s), colour, 3, true)
@@ -121,9 +131,9 @@ func _strip(r: Rect2) -> void:
 	var spot := func(q: Vector2) -> Vector2:
 		return c + Vector2(way * clampf(q.x / 1.5, -1, 1) * (r.size.x / 2 - 8), clampf(-q.y * tall, -r.size.y / 2 + 6, r.size.y / 2 - 6))
 	draw_rect(r, Color(PALE, .07))
-	draw_rect(Rect2(r.position.x, c.y - LANE * tall, r.size.x, LANE * tall * 2), Color(GOOD, .22))
+	draw_rect(Rect2(r.position.x, c.y - lane * tall, r.size.x, lane * tall * 2), Color(GOOD, .22))
 	if not putt:
-		for s: float in [-1, 1]: draw_dashed_line(Vector2(r.position.x, c.y + s * BEND * tall), Vector2(r.end.x, c.y + s * BEND * tall), Color(PALE, .3), 1, 5)
+		for s: float in [-1, 1]: draw_dashed_line(Vector2(r.position.x, c.y + s * bend * tall), Vector2(r.end.x, c.y + s * bend * tall), Color(PALE, .3), 1, 5)
 	draw_string(_text, r.position + Vector2(0, -5), ("Out: goes " + ("right" if way > 0 else "left")) if putt else "Out: fade", HORIZONTAL_ALIGNMENT_LEFT, -1, 14, Color(PALE, .85))
 	draw_string(_text, Vector2(r.position.x, r.end.y + 16), ("In: goes " + ("left" if way > 0 else "right")) if putt else "In: draw", HORIZONTAL_ALIGNMENT_LEFT, -1, 14, Color(PALE, .85))
 	draw_circle(c, 5, PALE, true, -1, true)
@@ -132,7 +142,7 @@ func _strip(r: Rect2) -> void:
 		if absf(q.x) <= 1.5: p.append(spot.call(q))
 	if p.size() > 1: draw_polyline(p, PALE, 2.5, true)
 	if struck:
-		draw_arc(spot.call(Vector2(0, hit_off)), 9, 0, TAU, 32, GOOD if absf(hit_off) <= LANE else WARN, 2.5, true)
+		draw_arc(spot.call(Vector2(0, hit_off)), 9, 0, TAU, 32, GOOD if absf(hit_off) <= lane else WARN, 2.5, true)
 	else:
 		var h: Vector2 = spot.call(at)
-		draw_rect(Rect2(h - Vector2(3, 8), Vector2(6, 16)), GOOD if absf(at.y) <= LANE else WARN)
+		draw_rect(Rect2(h - Vector2(3, 8), Vector2(6, 16)), GOOD if absf(at.y) <= lane else WARN)

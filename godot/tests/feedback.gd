@@ -18,12 +18,14 @@ func _ready() -> void:
 						while not g.sw.done and n < 200: g.move(dx * way, dy); g.tick(1.0 / 60); n += 1
 						if not g.sw.done: print("no strike"); bad += 1; continue
 						var aim := Vector2(sin(g.aim), -cos(g.aim)); var right := Vector2(-aim.y, aim.x); var v := Vector2(g.ball.vx, g.ball.vz); var side := v.normalized().dot(right)
+						var up := rad_to_deg(atan2(g.ball.vy, v.length()))
 						var o := Vector2(g.ball.x, g.ball.z)
-						while g.ball.moving and not g.ball.rolling and g.ball.time < 2.0: g.tick(1.0 / 60)
+						while g.ball.moving and not g.ball.rolling and not g.ball.landed and g.ball.time < 2.0: g.tick(1.0 / 60)
 						var turn := rad_to_deg(v.angle_to(Vector2(g.ball.vx, g.ball.vz))) # right is positive
 						seen[f.title] = seen.get(f.title, 0) + 1
 						var ok := absf(f.speed - g.sw.rate) < 1e-9 and f.struck and f.visible and f.trace.size() > 2
 						if c == Ball.PUTTER: ok = ok and (f.title == "On line") == (absf(rad_to_deg(asin(side))) < .5) and (f.title == "On line" or f.title == ("Pushed " if side * way > 0 else "Pulled ") + ("right" if side > 0 else "left"))
+						elif f.title == "Topped": ok = ok and g.bat().get("shot") == "deck" and up < 3
 						elif f.title in ["Fade", "Slice"]: ok = ok and turn * way > 0
 						elif f.title in ["Draw", "Hook"]: ok = ok and turn * way < 0
 						else: ok = ok and absf(turn) < 3.5
