@@ -36,6 +36,7 @@ void fragment() {
 	if (alp > 0.0) {
 		float top = ns(q / 9.0) * 0.6 + ns(q / 4.0) * 0.4;
 		c = mix(c, mix(vec3(0.020, 0.036, 0.022), vec3(0.056, 0.082, 0.040), top) * (0.55 + 0.4 * ns(q / 90.0)), 0.96 * smoothstep(4.0, 9.0, w.y - WATER));
+		if (autumn > 0.0) c = mix(c, mix(vec3(0.19, 0.135, 0.020), vec3(0.42, 0.32, 0.055), top) * (0.75 + 0.4 * ns(q / 60.0)), smoothstep(0.56, 0.68, ns(q / 170.0) * 0.55 + ns(q / 48.0) * 0.30 + top * 0.15) * smoothstep(4.0, 9.0, w.y - WATER) * (1.0 - smoothstep(330.0, 520.0, up))); // aspens and larches turned gold
 		c = mix(c, vec3(0.085, 0.095, 0.052), smoothstep(600.0, 700.0, up)); // the last grass
 	}
 	if (jungle > 0.0) { // rainforest over everything, thinner on the cliffs, which rain has cut into flutes, and the bay below
@@ -61,7 +62,7 @@ void fragment() {
 		float gully = ns(vec2(dot(q, vec2(0.71, 0.70)) / 46.0, w.y / 260.0)) * 0.6 + ns(vec2(dot(q, vec2(0.71, 0.70)) / 17.0, w.y / 90.0)) * 0.4;
 		vec3 cliff = rock(w / vec3(9.0, 7.0, 9.0), lie, stones) * (0.62 + 0.75 * gully);
 		c = mix(c, cliff, smoothstep(620.0, 740.0, up + 420.0 * (0.80 - lie.y) + 160.0 * (gully - 0.5)));
-		c = mix(c, vec3(0.78, 0.82, 0.88), smoothstep(960.0, 1120.0, up + 330.0 * (lie.y - 0.72) + 380.0 * (gully - 0.5)));
+		c = mix(c, vec3(0.78, 0.82, 0.88), smoothstep(960.0, 1120.0, up + 230.0 * autumn + 330.0 * (lie.y - 0.72) + 380.0 * (gully - 0.5)));
 	}
 	c = mix(sand_c * 0.92 * (0.9 + 0.2 * ns(q * 0.3)), c, smoothstep(-0.6, 0.6, beach + (ns(q * 0.4) - 0.5) * 6.0));
 	c *= mix(1.0, 0.5, 1.0 - smoothstep(0.02, 0.45, w.y - WATER));
