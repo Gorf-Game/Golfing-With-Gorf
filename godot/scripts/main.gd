@@ -877,6 +877,31 @@ func risks() -> Array[Vector3]:
 		_risks = [_lands(Swing.MISS), _lands(-Swing.MISS)]
 	return _risks
 
+## Whether this shot gets over the face of the bunker you are in, hit as hard as it takes to reach the pin.
+func _clears(c: Dictionary) -> bool:
+	_guess.reset()
+	_guess.club = c
+	_guess.pace = sw.pace
+	_guess.top = _guess.max_back() * clampf(pow(ball.to_pin() / (float(c.d) * Ball.share(c, "sand")), 1 / .78), .15, 1)
+	_guess.rate = 1
+	_guess.way = sw.way
+	_guess.spin = Vector2.ZERO
+	var s := lie_slope()
+	var b := Ball.new()
+	b.x = ball.x; b.y = Course.ground(ball.x, ball.z) + Ball.RADIUS; b.z = ball.z
+	_guess.strike(b, aim, s.x, s.y, "sand", 0)
+	while b.vy > 0: # a face stops it on the way up, or not at all
+		b.fly(1.0 / 200)
+		if b.y < Course.ground(b.x, b.z) + Ball.RADIUS * .5: return false
+		if Course.d_bunker(b.x, b.z) > 0: return true
+	return true
+
+## What to do about a face this shot runs into.
+func face_words() -> String:
+	if _clears(bat()): return ""
+	if _clears(Ball.shaped(Ball.PUTTER - 1, "flop")): return ". Steep face: only a flop%s clears it" % ("" if club == Ball.PUTTER - 1 else " with a lob wedge")
+	return ". Too steep a face this way: turn away from it"
+
 func risk_words() -> String:
 	var far: Array = risks().map(func(p: Vector3) -> float: return Course.hyp(p.x - ball.x, p.z - ball.z))
 	return "Clean strike lands about %s away and runs on, a small miss %s" % [Course.dist_text(Course.hyp(landing().x - ball.x, landing().z - ball.z)), Course.dist_text(minf(far[0], far[1]))]
@@ -946,6 +971,7 @@ func aids() -> void:
 		if absf(s.x) >= 1.5: text += ", %s %d°" % ["uphill" if s.x > 0 else "downhill", roundi(absf(s.x))]
 		if absf(s.y) >= 1.5 and not Ball.CLUBS[club].putt: text += ", ball %s your feet" % ("above" if s.y * sw.way > 0 else "below")
 	if shot_now() == "deck": text += ". Driver off the deck: a small miss costs a lot"
+	if lie == "sand" and not Ball.CLUBS[club].putt: text += face_words()
 	hud.sub.text = text
 	hud.pin.text = "%s hole, par %d" % [nth(hole), here().par]
 	if Course.mats: _range_words()

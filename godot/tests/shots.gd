@@ -24,7 +24,7 @@ func _ready() -> void:
 	Course.pin = Vector2(900, 900)
 	for i in Ball.PUTTER:
 		var plain := hit(Ball.CLUBS[i], "fairway"); var lie := "fairway"
-		for k: String in Ball.shots(i, "fairway").slice(1) + Ball.shots(i, "sand").slice(1):
+		for k: String in Ball.shots(i, "fairway").slice(1) + Ball.shots(i, "sand").filter(func(s: String) -> bool: return s == "splash"):
 			lie = "sand" if k == "splash" else "fairway"
 			var c := Ball.shaped(i, k); var q := hit(c, lie)
 			print("%-32s %4.0f m high, carries %3.0f yd, runs %4.1f   (normally %.0f m, %.0f yd, %.1f)" % [c.n, q.x, q.y, q.z, plain.x, plain.y, plain.z])
@@ -37,7 +37,7 @@ func _ready() -> void:
 				"splash":
 					var worst := hit(c, "sand", "green", 1.0, -.5); var best := hit(c, "sand", "green", 1.0, .5); var w0 := hit(Ball.CLUBS[i], "sand", "green", 1.0, -.5); var b0 := hit(Ball.CLUBS[i], "sand", "green", 1.0, .5)
 					if (best.y - worst.y) / q.y > (b0.y - w0.y) / hit(Ball.CLUBS[i], "sand").y * .7: fail(false, "a splash should be surer out of sand")
-					if q.y < 20 or q.z > 6: fail(false, "a splash should pop out and stop")
+					if q.y < 20 or q.z > 9: fail(false, "a splash should pop out and soon stop")
 	fail(true, "heights, carries and runs looked at")
 	var g: Node3D = load("res://main.tscn").instantiate(); add_child(g); g.set_process(false); g.scores.clear(); g.hole = 0; g.new_hole(); g._menu("go"); g.set_wind(Vector2.ZERO)
 	# the marker is where a perfect one comes down, for each kind, on the real course

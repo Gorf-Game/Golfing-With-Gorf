@@ -9,7 +9,7 @@ const FIRST := 26.0
 ## From low to high. name: what it does, and how the ball flies: how high, how far of the way through the air
 const WAYS := {
 	bump = ["Low, then rolls", 12.0, .34], punch = ["Low, under the wind", 17.0, .74], texas = ["Rolls all the way", 0.0, 0.0], normal = ["Full flight", 32.0, .80],
-	flop = ["High, stops quickly", 48.0, .94], splash = ["High out of sand", 48.0, .94]}
+	splash = ["Over the lip, runs a little", 38.0, .86], flop = ["High, stops quickly", 48.0, .94]}
 var all: Array = []
 var now := "" ## the shot you have
 var on := "" ## the one you point at
