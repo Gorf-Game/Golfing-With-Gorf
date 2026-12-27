@@ -140,13 +140,16 @@ func _stream(q: Dictionary, stone: Material) -> void:
 		s.begin(Mesh.PRIMITIVE_TRIANGLES)
 		for k in range(from, to):
 			if k >= q.meets: continue
-			for v: Array in [[0, -1.0], [1, -1.0], [1, 1.0], [0, -1.0], [1, 1.0], [0, 1.0]]: # the water
+			if q.y[k] - q.y[k + 1] > FALL: _fall(w, q, way, k)
+			else: for v: Array in [[0, -1.0], [1, -1.0], [1, 1.0], [0, -1.0], [1, 1.0], [0, 1.0]]: # the water
 				var i: int = k + v[0]
 				var side := way[i].orthogonal() * -1
 				var p: Vector2 = q.pts[i] + side * v[1] * (q.half[i] + .06)
 				var fall: float = (q.y[maxi(i - 2, 0)] - q.y[mini(i + 2, n - 1)]) / (Course.STEP * 4)
 				w.set_normal(Vector3.UP)
-				w.set_color(Color(way[i].x * .5 + .5, way[i].y * .5 + .5, 0))
+				var froth := 0.0 # below a fall it is still white
+				for o in 3: if i - o > 0 and q.y[i - o - 1] - q.y[i - o] > FALL: froth = maxf(froth, 1 - o * .4)
+				w.set_color(Color(way[i].x * .5 + .5, way[i].y * .5 + .5, froth))
 				w.set_uv(Vector2(q.s[i], v[1] * (q.half[i] + .06)))
 				w.set_uv2(Vector2(q.pace * (.75 + clampf(fall * 14, 0, 2.2)), q.half[i]))
 				w.add_vertex(Vector3(p.x, q.y[i], p.y))
@@ -155,6 +158,32 @@ func _stream(q: Dictionary, stone: Material) -> void:
 				else: _slope(s, q, way, k, side)
 		world.put(w.commit(), water, Vector3.ZERO, false).layers = 2
 		world.put(s.commit(), stone if q.wall else _grassy(), Vector3.ZERO, q.wall)
+
+const FALL := .5 ## a drop this high from one point to the next is a little waterfall
+
+## The water going over a fall: it bends over the edge, which is not quite straight, and drops.
+func _fall(w: SurfaceTool, q: Dictionary, way: Array[Vector2], k: int) -> void:
+	const DOWN := 9
+	const OVER := 10
+	var high: float = q.y[k] - q.y[k + 1]
+	var at := func(i: int, j: int) -> Array:
+		var t := float(i) / DOWN
+		var v := float(j) / OVER * 2 - 1
+		var side := way[k].lerp(way[k + 1], t).normalized().orthogonal() * -1
+		var half: float = lerpf(q.half[k], q.half[k + 1], t) + .06
+		var lip := .12 + .13 * sin(j * 2.1 + k) + .10 * sin(j * 4.7 + k * 1.3) # where it leaves the edge
+		var gone := clampf((t - lip) / (.92 - lip), 0, 1)
+		var p: Vector2 = q.pts[k].lerp(q.pts[k + 1], t) + side * v * half
+		return [Vector3(p.x, q.y[k] - high * pow(gone, 1.7), p.y), Vector2(q.s[k] + Course.STEP * t + high * pow(gone, 1.7), v * half), t, gone]
+	for i in DOWN:
+		for j in OVER:
+			for v: Array in [[0, 0], [1, 0], [1, 1], [0, 0], [1, 1], [0, 1]]:
+				var p: Array = at.call(i + v[0], j + v[1])
+				w.set_normal(Vector3.UP)
+				w.set_color(Color(way[k].x * .5 + .5, way[k].y * .5 + .5, smoothstep(.7, 1.0, p[2]), 1 - smoothstep(0.0, .22, p[3])))
+				w.set_uv(p[1])
+				w.set_uv2(Vector2(q.pace * 2.6, q.half[k]))
+				w.add_vertex(p[0])
 
 ## One stretch of an upright side: a coping stone along its top, and the face down into the water.
 func _wall(s: SurfaceTool, q: Dictionary, way: Array[Vector2], k: int, side: float) -> void:
@@ -185,18 +214,32 @@ func _wall(s: SurfaceTool, q: Dictionary, way: Array[Vector2], k: int, side: flo
 ## One stretch of a grassy side, sloping down into the water.
 func _slope(s: SurfaceTool, q: Dictionary, way: Array[Vector2], k: int, side: float) -> void:
 	var wide: float = q.bank * Course.SIDE + .5
-	var at := func(i: int, e: int) -> Array:
+	var at := func(i: int, e: int) -> Vector3:
 		var in_ := wide * e / 5 - .08
 		var out := way[i].orthogonal() * -side
 		var p: Vector2 = q.pts[i] + out * (q.half[i] - in_)
 		var edge: Vector2 = q.pts[i] + out * q.half[i]
-		var y: float = Course._mesh(p.x, p.y) - .01 if e == 0 else Course._floor([-1, q, q.y[i], "stream"], -in_) + (Course._mesh(edge.x, edge.y) - q.y[i] - q.bank) * (1 - Course.ss(0, wide, in_))
-		return [Vector3(p.x, y, p.y), Vector3(-out.x, 1.0, -out.y).normalized()]
+		var y: float = Course._mesh(p.x, p.y) - .01 if e == 0 else Course._floor([-1, q, q.y[i], "stream", 0.0], -in_) + (Course._mesh(edge.x, edge.y) - q.y[i] - q.bank) * (1 - Course.ss(0, Course.STEEP if q.step else wide, in_))
+		if q.step and e and e < 5: # rough rock, standing out here and there
+			var much: float = minf(.42, q.over[i] * .3)
+			var bulge := much * (sin(q.s[i] * 1.9 + e * 2.3 + side) * .5 + sin(q.s[i] * .83 + e * 1.1) * .5 + .35)
+			p -= out * bulge
+			y += bulge * .5
+		return Vector3(p.x, y, p.y)
+	var n: int = q.pts.size() - 1
+	var to: Vector2 = way[k].orthogonal() * side
+	var open_ := Vector3(to.x, .8, to.y) # over the water, and up
+	var normal := func(i: int, e: int) -> Vector3: # as the bank really lies, so that the light falls on it as on the ground
+		var up: Vector3 = (at.call(mini(i + 1, n), e) - at.call(maxi(i - 1, 0), e)).cross(at.call(i, mini(e + 1, 5)) - at.call(i, maxi(e - 1, 0)))
+		return (up if up.dot(open_) > 0 else -up).normalized()
 	for e in 5:
-		for v: Array in [[0, 0], [1, 0], [1, 1], [0, 0], [1, 1], [0, 1]] if side < 0 else [[0, 0], [1, 1], [1, 0], [0, 0], [0, 1], [1, 1]]:
-			var p: Array = at.call(k + v[0], e + v[1])
-			s.set_normal(p[1])
-			s.add_vertex(p[0])
+		for three: Array in [[[0, 0], [1, 0], [1, 1]], [[0, 0], [1, 1], [0, 1]]]:
+			var p: Array = three.map(func(v: Array) -> Vector3: return at.call(k + v[0], e + v[1]))
+			if (p[2] - p[0]).cross(p[1] - p[0]).dot(open_) < 0: three.reverse() # the lit side is the upper one
+			for v: Array in three:
+				s.set_normal(normal.call(k + v[0], e + v[1]))
+				s.set_color(Color(0, clampf(q.over[k + v[0]] / 1.5, 0, 1), 0))
+				s.add_vertex(at.call(k + v[0], e + v[1]))
 
 ## A small old bridge of rough stone: a hump over a single arch, with low walls.
 func bridge(q: Dictionary) -> void:

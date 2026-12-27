@@ -98,7 +98,9 @@ func _ready() -> void:
 	_ground()
 	if not Course.relief: _ridges()
 	_lakes()
-	if Course.seas or Course.relief or look.has("plots"): add_child(Far.new(self))
+	if Course.seas or Course.relief or look.has("plots"): 
+		far = Far.new(self)
+		add_child(far)
 	if Course.about.has("houses"): add_child(Town.new(self, Course.about.houses))
 	if Course.cuts:
 		banks = Banks.new(self)
@@ -607,6 +609,13 @@ func _ridges() -> void:
 		put(st.commit(), m, Vector3.ZERO, false)
 
 ## Trees and bushes, in squares so that only the ones near your view are drawn.
+var far: Far
+## The trunks of the woods off the course that a walker cannot go through: x, how thick, z.
+func trunks(x: float, z: float) -> Array[Vector3]:
+	return far.trunks(x, z) if far else [] as Array[Vector3]
+
+var grown := {} ## the trees as they are drawn, for the woods of Far: for each its leaves and its wood, as mesh, material and colours
+
 func _plants() -> void:
 	const SQUARE := 160.0
 	const ROUND_TOP := 240.0
@@ -631,6 +640,7 @@ func _plants() -> void:
 			if part == "wood": mesh = _plain_far(mesh)
 			elif kind == "palm" and look.get("jungle", 0.0): mesh = _fewer(mesh)
 			elif not kind in ["palm", "fern"]: mesh = _sparse(mesh, 2.4 if kind == "spruce" else .5 if look.get("jungle", 0.0) else 1.0)
+			if kind in ["spruce", "oak"]: grown.get_or_add(name, []).append([mesh, mat, d.c if part == "leaf" else []])
 			for sq: Vector2i in squares:
 				var mm := MultiMesh.new()
 				mm.transform_format = MultiMesh.TRANSFORM_3D

@@ -1,4 +1,5 @@
 // The tops of the rainforest (scripts/far.gd), near by with NEAR and further off without. COLOR.r: which tree, COLOR.g: how far up.
+#define STANDIN
 #include "course.gdshaderinc"
 #ifdef NEAR
 uniform sampler2D leaves : source_color, filter_linear_mipmap_anisotropic, repeat_enable;
@@ -9,6 +10,7 @@ void vertex() {
 	w = (MODEL_MATRIX * vec4(VERTEX, 1.0)).xyz;
 	float a = hs(floor(MODEL_MATRIX[3].xz * 3.0) + floor(COLOR.r * 50.0)), b = hs(floor(MODEL_MATRIX[3].zx * 5.0) + floor(COLOR.r * 90.0));
 	tint = mix(vec3(0.020, 0.050, 0.014), vec3(0.070, 0.115, 0.026), a * a) * (0.75 + 0.5 * b) * mix(0.34, 1.15, COLOR.g * COLOR.g);
+	if (real(MODEL_MATRIX, UV2)) VERTEX = vec3(0.0, -5000.0, 0.0);
 }
 void fragment() {
 	float ds = length(CAMERA_POSITION_WORLD - w);

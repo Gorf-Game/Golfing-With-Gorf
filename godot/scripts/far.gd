@@ -8,6 +8,7 @@ var sea: ShaderMaterial
 
 func _init(world: World) -> void:
 	name = "Far"
+	_world = world
 	if Course.relief: OUT = Course.about.get("seen", 4900.0)
 	world.put(_country(), world.on_land("far", {long_t = world.tex("turf_long"), plots = world.look.get("plots", 0.0), forest = world.look.get("forest", 0.0), stones = world.tex("gravel")}), Vector3.ZERO, false)
 	if world.look.get("arid", 0): _boulders(world)
@@ -284,6 +285,8 @@ func _falls(world: World) -> void:
 	st.generate_normals()
 	world.put(st.commit(), world.on_land("falls", {}), Vector3.ZERO, false)
 
+const CLUMP := [[0, 0, 1.0], [8, 3, .9], [-7, 6, 1.1], [2, -9, .85], [-9, -5, .95], [10, -8, 1.05], [4, 11, 1.0], [-3, 13, .8]]
+
 ## The forest where you do not go: simple spruces, one by one at the edge of it and in clumps further in. None of them stands in a ball's way.
 func _wood(world: World) -> void:
 	var rng := RandomNumberGenerator.new()
@@ -317,9 +320,12 @@ func _wood(world: World) -> void:
 	var mat := world.on_land("wood", {})
 	var plain := world.on_land("woods", {})
 	const SWAP := 300.0
+	_plain.append_array([mat, plain])
+	for key: Vector2i in one: for t: Transform3D in one[key]: _stands("spruce", t)
+	for key: Vector2i in many: for t: Transform3D in many[key]: for q: Array in CLUMP: _stands("spruce", t * Transform3D(Basis.from_scale(Vector3.ONE * q[2]), Vector3(q[0], 0, q[1])))
 	_many(one, _spruce([[0, 0, 1.0]], 7, 6), mat, 0.0, SWAP)
 	_many(one, _spruce([[0, 0, 1.0]], 5, 3), plain, SWAP)
-	_many(many, _spruce([[0, 0, 1.0], [8, 3, .9], [-7, 6, 1.1], [2, -9, .85], [-9, -5, .95], [10, -8, 1.05], [4, 11, 1.0], [-3, 13, .8]], 5, 2), plain)
+	_many(many, _spruce(CLUMP, 5, 2), plain)
 
 ## Whether open ground is near by, so that you may see single trees there.
 func _edge(x: float, z: float) -> bool:
@@ -350,6 +356,7 @@ static func _spruce(at: Array, sides: int, skirts: int) -> ArrayMesh:
 				for v: Array in [[Vector3(0, high, 0), a + .5 * TAU / sides, 1.0], [out.call(a), a, 0.0], [out.call(b), b, 0.0]]:
 					st.set_normal(Vector3(cos(v[1]), .55, sin(v[1])).normalized())
 					st.set_color(Color(v[2], (low + (high - low) * v[2]) / 14.5, rng.randf()))
+					st.set_uv2(Vector2(q[0], q[1]))
 					st.add_vertex((v[0] as Vector3) * q[2] + Vector3(q[0], 0, q[1]))
 	return st.commit()
 
@@ -376,7 +383,12 @@ func _jungle(world: World) -> void:
 	var mat := world.on_land("canopy", {})
 	var leafy := world.on_land("canopy_near", {leaves = world.tex("leaf_oak")})
 	const SWAP := 170.0
+	_plain.append_array([mat, leafy])
 	for k in 2:
+		for key: Vector2i in all[k]: for t: Transform3D in all[k][key]:
+			for n in 3: # two or three trees carry all those tops
+				var at := Vector3.ZERO if not n else Vector3(cos(n * PI + k), 0, sin(n * PI + k)) * 6.0
+				_stands("oak", Transform3D(t.basis * Basis.from_scale(Vector3.ONE * (1.25 if not n else 1.05)), t * at), t.origin)
 		_many(all[k], _canopy(k), leafy, 0.0, SWAP)
 		_many(all[k], _canopy(k, 3, 6, 3), mat, SWAP, 620.0)
 		_many(all[k], _canopy(k, 2, 5, 2), mat, 620.0)
@@ -404,6 +416,7 @@ static func _canopy(which: int, tops := 5, ROUND := 8, RISE := 4) -> ArrayMesh:
 					var p: Vector3 = at.call(i + q[0], j + q[1])
 					st.set_normal((p - c + Vector3(0, 1.5, 0)).normalized())
 					st.set_color(Color(shade, clampf(p.y / 13, 0, 1), 0))
+					st.set_uv2(Vector2(0, 0))
 					st.add_vertex(p)
 	return st.commit()
 
@@ -450,11 +463,93 @@ func _boulder_banks(world: World) -> void:
 		for k in range(1, q.pts.size() - 1):
 			var out: Vector2 = (q.pts[k + 1] - q.pts[k - 1]).normalized().orthogonal()
 			var drop: float = q.y[k - 1] - q.y[k + 1]
-			for i in 2 if drop < .5 else 7:
+			var put := func(at: Vector2, y: float, s: float, tall: float) -> void:
+				if Course.deck(at.x, at.y) > -1e2: return
+				_sort(all[rng.randi() % 3], Transform3D(Basis.from_euler(Vector3(rng.randf_range(-.3, .3), rng.randf() * TAU, rng.randf_range(-.3, .3))).scaled(Vector3(s * rng.randf_range(.9, 1.3), s * tall, s * rng.randf_range(.9, 1.2))), Vector3(at.x, y, at.y)))
+			if drop > .5 or q.y[k] - q.y[k + 1] > .5: # a fall: rock on both sides of it, set well into the banks, and some in the water at its foot
+				if q.y[k] - q.y[k + 1] <= .5: continue
+				var high: float = q.y[k] - q.y[k + 1]
+				var on := -out.orthogonal() if (-out.orthogonal()).dot(q.pts[k + 1] - q.pts[k]) > 0 else out.orthogonal()
+				for side: float in [-1, 1]:
+					var from: Vector2 = q.pts[k] + out * side * (q.half[k] - 1.15)
+					put.call(from + on * rng.randf_range(-.5, .3), q.y[k] - .15, rng.randf_range(.8, 1.15), .75)
+					put.call(from + on * Course.STEP * .6 + out * side * rng.randf_range(.1, .6), q.y[k] - high * rng.randf_range(.55, .75), rng.randf_range(1.2, 1.6), minf(1.15, high * .4))
+					put.call(q.pts[k + 1] + out * side * (q.half[k] - rng.randf_range(1.3, 1.9)) + on * rng.randf_range(.3, 1.4), q.y[k + 1] - .15, rng.randf_range(.45, .85), .8)
+				if rng.randf() < .6: put.call(q.pts[k] + out * rng.randf_range(-.6, .6), q.y[k] - .12, rng.randf_range(.3, .5), .8)
+				continue
+			for i in 2:
 				var side := -1.0 if rng.randf() < .5 else 1.0
-				var s := (.22 + .75 * rng.randf() ** 2.5) * (1.0 if drop < .5 else 1.7)
-				var at: Vector2 = q.pts[k] + out * side * (q.half[k] - rng.randf_range(-.3, 1.5)) + out.orthogonal() * rng.randf_range(-1.2, 1.2)
-				if Course.deck(at.x, at.y) > -1e2 or Course.d_fair(at.x, at.y) < 2: continue
-				_sort(all[rng.randi() % 3], Transform3D(Basis.from_euler(Vector3(rng.randf_range(-.4, .4), rng.randf() * TAU, rng.randf_range(-.4, .4))).scaled(Vector3(s * rng.randf_range(.8, 1.5), s * rng.randf_range(.6, 1.0), s * rng.randf_range(.8, 1.3))), Vector3(at.x, Course.ground(at.x, at.y) - s * .28, at.y)))
+				var s := .22 + .75 * rng.randf() ** 2.5
+				var at: Vector2 = q.pts[k] + out * side * (q.half[k] - rng.randf_range(1.0, 2.0)) + out.orthogonal() * rng.randf_range(-1.2, 1.2)
+				if Course.d_fair(at.x, at.y) < 2: continue
+				put.call(at, Course.ground(at.x, at.y) - s * .2, s, rng.randf_range(.6, 1.0))
 	var mat := world.on_land("rock", {stones = world.tex("gravel"), lift = 1.0})
 	for v in 3: _many(all[v], _rock(v), mat, 0.0, 420.0)
+
+# ---------- the forest from close by ----------
+## You can walk into the woods, and there the simple trees would show for what they are: no trunk, and ragged paper for branches.
+## So round the camera real ones stand in their place, and the shaders leave the simple ones out (HERE in course.gdshaderinc).
+const REAL := 46.0 ## how near a tree is a real one
+const MOVE := 5.0 ## how far the camera goes before it is looked at again
+var _world: World
+var _plain: Array[ShaderMaterial] = [] ## what the simple ones are drawn with
+var _spots := {} ## for each square of REAL metres: the real tree's kind, where it stands, and the middle of the clump the shader goes by
+var _real: Array[MultiMeshInstance3D] = []
+var _here := Vector2(1e6, 1e6)
+
+func _stands(kind: String, t: Transform3D, mid := Vector3.INF) -> void:
+	if t.origin.x < Course.X0 - 60 or t.origin.x > Course.X1 + 60 or t.origin.z < Course.Z0 - 60 or t.origin.z > Course.Z1 + 60: return # nobody gets there
+	var by := t.origin if mid == Vector3.INF else mid
+	t.origin.y = Town._ground(t.origin.x, t.origin.z) - .1
+	_spots.get_or_add(Vector2i(floori(by.x / REAL), floori(by.z / REAL)), []).append([kind, t, Vector2(by.x, by.z)])
+
+func _process(_dt: float) -> void:
+	if not _spots: return
+	var cam := get_viewport().get_camera_3d()
+	if not cam: return
+	var at := Vector2(cam.global_position.x, cam.global_position.z)
+	if at.distance_to(_here) < MOVE: return
+	_here = at
+	for m in _plain: m.set_shader_parameter("here", at)
+	var now := {}
+	var key := Vector2i((at / REAL).floor())
+	for j in range(-1, 2):
+		for i in range(-1, 2):
+			for q: Array in _spots.get(key + Vector2i(i, j), []):
+				if at.distance_to(q[2]) >= REAL: continue
+				var names: Array = _world.grown.keys().filter(func(n: String) -> bool: return n.begins_with(q[0]))
+				if names: now.get_or_add(names[int(absf(q[1].origin.x * 7)) % names.size()], []).append(q[1])
+	for o in _real: o.visible = false
+	var n := 0
+	for name_: String in now:
+		for part: Array in _world.grown[name_]: # mesh, material, colours
+			if n == _real.size():
+				var o := MultiMeshInstance3D.new()
+				add_child(o)
+				_real.append(o)
+			var mm := MultiMesh.new()
+			mm.transform_format = MultiMesh.TRANSFORM_3D
+			mm.use_colors = part[2].size() > 0
+			mm.mesh = part[0]
+			mm.instance_count = now[name_].size()
+			for i in mm.instance_count:
+				var t: Transform3D = now[name_][i]
+				mm.set_instance_transform(i, t)
+				if part[2]:
+					var c: int = int(absf(t.origin.z * 11)) % (part[2].size() / 3) * 3
+					mm.set_instance_color(i, Color(part[2][c], part[2][c + 1], part[2][c + 2]))
+			_real[n].multimesh = mm
+			_real[n].material_override = part[1]
+			_real[n].visible = true
+			n += 1
+
+## The trunks near a place that a walker cannot go through: where, and how thick.
+func trunks(x: float, z: float) -> Array[Vector3]:
+	var out: Array[Vector3] = []
+	var key := Vector2i(floori(x / REAL), floori(z / REAL))
+	for j in range(-1, 2):
+		for i in range(-1, 2):
+			for q: Array in _spots.get(key + Vector2i(i, j), []):
+				var o: Vector3 = q[1].origin
+				if absf(o.x - x) < 3 and absf(o.z - z) < 3: out.append(Vector3(o.x, .24 * q[1].basis.y.length(), o.z))
+	return out

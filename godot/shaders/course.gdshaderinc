@@ -87,3 +87,8 @@ float divot(vec2 q, float wob, out float sandy) {
 	}
 	return o;
 }
+
+#ifdef STANDIN
+uniform vec2 here = vec2(1e6); // round this place real trees stand instead of the simple ones (scripts/far.gd)
+bool real(mat4 m, vec2 tree) { return distance((m * vec4(tree.x, 0.0, tree.y, 1.0)).xz, here) < 46.0; }
+#endif

@@ -71,6 +71,7 @@ void vertex() {
 		float gust = ns(root * 0.09 - wind * TIME * 0.35) * 0.8 + 0.25 * sin(TIME * 2.6 + root.x * 1.7 + root.y * 1.3 + ins.w * 6.0);
 		vec2 bend = fd * (0.28 + 0.5 * fract(ins.w * 7.3)) + wind * gust * 0.16;
 		float tall = smoothstep(0.02, 0.3, hgt), w = wide * (0.45 + 0.55 * smoothstep(0.02, 0.12, hgt)) * step(0.002, hgt);
+		if (kind > 0) w *= mix(kind == 1 ? 0.45 : 0.14, 1.0, smoothstep(kind == 1 ? 1.5 : 5.0, kind == 1 ? 7.0 : 26.0, distance(vec3(root.x, m.x, root.y), CAMERA_POSITION_WORLD))); // the broad blades are for further off
 		VERTEX = vec3(root.x, m.x - 0.006, root.y);
 		VERTEX.xz += vec2(-fd.y, fd.x) * bl.z * w + bend * h * h * hgt * mix(0.75, 1.0, tall);
 		VERTEX.y += h * hgt * (1.0 - 0.22 * h * length(bend));
@@ -102,6 +103,8 @@ void vertex() {
 void fragment() {
 	vec3 c = gc * (1.0 + 0.26 * clamp(sd, -1.0, 1.0)) * (1.0 - 0.22 * smoothstep(0.16, 0.0, abs(sd)));
 	ALBEDO = clamp(c, vec3(0.045, 0.06, 0.02), vec3(1.0)); // values run past the ends of a blade at its very edge
-	NORMAL = normalize(vn + vec3(0.0, 0.001, 0.0));
+	float whole = dot(vn, vn) + dot(c, c); // so do these, and one dot without a proper value would glow white
+	if (!(whole > 0.01 && whole < 100.0)) ALBEDO = vec3(0.12, 0.17, 0.08);
+	NORMAL = whole > 0.01 && whole < 100.0 ? normalize(vn + vec3(0.0, 0.001, 0.0)) : vec3(0.0, 0.0, 1.0);
 	ROUGHNESS = 1.0;
 }

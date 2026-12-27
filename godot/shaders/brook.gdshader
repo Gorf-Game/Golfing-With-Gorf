@@ -8,9 +8,13 @@ uniform sampler2D stones : repeat_enable, filter_linear_mipmap_anisotropic;
 uniform float deep = 0.5;
 varying vec3 w;
 varying vec2 way; // which way it runs here
+varying float falling; // 1 where it drops
+varying float froth; // 1 at the foot of a fall
 void vertex() {
 	w = (MODEL_MATRIX * vec4(VERTEX, 1.0)).xyz;
 	way = COLOR.rg * 2.0 - 1.0;
+	froth = COLOR.b;
+	falling = 1.0 - COLOR.a;
 }
 
 // The ripples carried along: x downstream, y across.
@@ -46,11 +50,18 @@ void fragment() {
 	// flecks that ride along, which show how it runs
 	vec2 r = vec2(p.x - pace * 0.92 * TIME, p.y) / vec2(0.55, 0.22), c = floor(r), o = fract(r) - 0.5 - (vec2(hs(c), hs(c + 9.0)) - 0.5) * 0.6;
 	lines = max(lines, step(0.90, hs(c + 3.0)) * (1.0 - smoothstep(0.03, 0.10, length(o * vec2(0.55, 0.22)) * 2.6)) * 0.7 * exp(-ds * 0.05));
-	float drop = smoothstep(0.22, 0.60, 1.0 - normalize(cross(dFdy(w), dFdx(w))).y * sign(normalize(cross(dFdy(w), dFdx(w))).y)); // over a little fall it is white
-	if (drop > 0.0) lines = max(lines, drop * smoothstep(0.20, 0.60, ns(vec2(p.y * 3.4, p.x * 0.9 - TIME * 3.6)) * 0.5 + ns(vec2(p.y * 9.0, p.x * 2.2 - TIME * 7.0)) * 0.5));
+	vec3 geo = normalize(cross(dFdy(w), dFdx(w)));
+	geo *= sign(geo.y);
+	float drop = falling > 0.001 ? falling : smoothstep(0.22, 0.60, 1.0 - geo.y), veil = 1.0; // over a little fall it is white, in strands
+	if (drop > 0.0) {
+		veil = ns(vec2(UV.y * 5.0, UV.x * 0.45 - TIME * 2.6)) * 0.45 + ns(vec2(UV.y * 13.0 + 4.0, UV.x * 0.9 - TIME * 4.4)) * 0.35 + ns(vec2(UV.y * 29.0, UV.x * 2.0 - TIME * 6.0)) * 0.20;
+		lines = max(lines, drop * mix(0.30, 1.0, smoothstep(0.28, 0.58, veil)));
+		veil = mix(1.0, 0.62 + 0.62 * veil, drop);
+	}
+	if (froth > 0.0) lines = max(lines, froth * smoothstep(0.75 - 0.6 * froth, 1.0 - 0.45 * froth, ns(vec2(p.x * 2.2 - TIME * 1.5, p.y * 2.6)) * 0.55 + ns(vec2(p.x * 5.5 - TIME * 2.6, p.y * 6.5 + TIME * 0.4)) * 0.45));
 	float foam = clamp(max(lines, hit.z), 0.0, 0.9);
-	ALBEDO = mix(under * (1.0 - f), vec3(0.72, 0.77, 0.78), foam) * cloud(q);
-	NORMAL = normalize((VIEW_MATRIX * vec4(up, 0.0)).xyz);
+	ALBEDO = mix(under * (1.0 - f), vec3(0.72, 0.77, 0.78) * veil, foam) * cloud(q);
+	NORMAL = normalize((VIEW_MATRIX * vec4(mix(up, vec3(way.x, 0.5, way.y), drop * 0.6), 0.0)).xyz);
 	ROUGHNESS = mix(0.07, 0.8, foam);
 	SPECULAR = 0.5;
 }

@@ -1476,6 +1476,12 @@ func _stride(dt: float, face: float) -> void:
 			o = o.normalized() * q
 			x = t.x + o.x
 			z = t.z + o.y
+	for t in world.trunks(x, z):
+		var o := Vector2(x - t.x, z - t.z)
+		if o.length() < t.y + .3 and o != Vector2.ZERO:
+			o = o.normalized() * (t.y + .3)
+			x = t.x + o.x
+			z = t.z + o.y
 	if Course.decks:
 		var on := Course.railed(Vector2(P.x, P.z), Vector2(x, z), .3)
 		x = on.x; z = on.y
