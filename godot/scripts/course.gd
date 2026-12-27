@@ -106,7 +106,8 @@ func use(which: int) -> void:
 	X0 = land[0]; Z0 = land[1]; NX = land[2]; NZ = land[3]
 	X1 = X0 + NX * CELL; Z1 = Z0 + NZ * CELL
 	TX = ceili(NX * CELL / TILE) + 1; TZ = ceili(NZ * CELL / TILE)
-	_was = Vector2.INF
+	_forget()
+	loaded = false
 	for a: Array in [paths, links, holes, bunkers, trees, _near, pots, streams]: a.clear()
 	drawn = about.has("twins")
 	_outside.clear()
@@ -130,6 +131,16 @@ func use(which: int) -> void:
 			for k in p.size(): o.append(p[k].lerp(p[(k + 1) % p.size()], .25)); o.append(p[k].lerp(p[(k + 1) % p.size()], .75))
 			p = o
 		seas.append(p)
+	_shores.clear()
+	for j in TZ if seas else 0:
+		var row := PackedVector2Array()
+		var top_ := Z0 + j * TILE - .1
+		for a in seas:
+			var from := a[-1]
+			for to in a:
+				if minf(from.y, to.y) < top_ + TILE + .2 and maxf(from.y, to.y) > top_: row.append_array([from, to])
+				from = to
+		_shores.append(row)
 	relief.clear()
 	if about.has("relief"):
 		var f := FileAccess.open(file("relief", "bin"), FileAccess.READ)
@@ -245,7 +256,7 @@ func _plan() -> void:
 				if hyp(p.x - x, p.z - z) < 26 + 12 + p.r * 1.2 * p.long: n.p.append(p)
 			for q in streams:
 				for k in q.pts.size() - 1:
-					if Geometry2D.get_closest_point_to_segment(Vector2(x, z), q.pts[k], q.pts[k + 1]).distance_to(Vector2(x, z)) < 26 + 3 + q.reach + q.half[k]: n.s.append([q, k])
+					if Geometry2D.get_closest_point_to_segment(Vector2(x, z), q.pts[k], q.pts[k + 1]).distance_to(Vector2(x, z)) < 26 + 3 + q.reach + q.half[k]: n.s.append(_reach(q, k))
 			if about.has("houses"): n.w = about.houses.filter(func(h: Array) -> bool: return hyp(h[0] - x, h[1] - z) < 26 + 8 + hyp(h[2], h[3]))
 			for h in holes:
 				if mats: # only what is near its green or the mats: the field between them is no hole's own
@@ -271,6 +282,7 @@ func _plan() -> void:
 					q.over[e] = maxf(0, land - q.y[e])
 				while q.meets > q.pts.size() or q.meets > 1 and range(r.pts.size()).any(func(o: int) -> bool: return r.pts[o].distance_to(q.pts[q.meets - 1]) < r.half[o]): q.meets = mini(q.meets, q.pts.size()) - 1
 				break
+	_forget() # the levels of the streams have only now been settled
 	_yard = _wide(house[0], house[1]) - .4 if id else 0.0
 	_bridges()
 	# the level each green and tee sits at
@@ -291,8 +303,17 @@ func _plan() -> void:
 # ---------- the sea ----------
 const COAST := 110.0 ## further from the shore than this, it makes no difference
 
+var _shores: Array[PackedVector2Array] = [] ## for each row of tiles the bits of shore at its height, by twos: from, to. A coast has hundreds of others
+
 func at_sea(p: Vector2) -> bool:
 	var wet := false
+	if p.y >= Z0 and p.y < Z1: # the same sum as within, without the bits that cannot count
+		var row := _shores[int((p.y - Z0) / TILE)]
+		for k in range(0, row.size(), 2):
+			var a := row[k]
+			var b := row[k + 1]
+			if (a.y > p.y) != (b.y > p.y) and p.x < a.x + (b.x - a.x) * (p.y - a.y) / (b.y - a.y): wet = not wet
+		return wet
 	for a in seas: if within(p, a): wet = not wet # a ring inside another is an island
 	return wet
 
@@ -414,6 +435,34 @@ func _cut_out() -> void:
 				q.half[k] = lerpf(a.broad[e], a.broad[e + 1], ss(0, 1, at - e)) * (1 + .10 * sin(q.s[k] * .13) * (1 - absf(q.s[k] / q.s[-1] * 2 - 1)))
 		streams.append(q)
 	cuts = not pots.is_empty() or not streams.is_empty()
+	_cut_near.clear()
+	if not cuts: return
+	_cut_w = ceili((X1 - X0) / PATCH)
+	_cut_near.resize(_cut_w * ceili((Z1 - Z0) / PATCH))
+	for p in pots: _mark_cut(Rect2(p.x, p.z, 0, 0).grow(p.r * 1.2 * maxf(p.long, 1) + .5))
+	for q in streams:
+		for k in q.pts.size() - 1: _mark_cut(Rect2(q.pts[k], Vector2.ZERO).expand(q.pts[k + 1]).grow(maxf(q.half[k], q.half[k + 1]) + .5), _reach(q, k))
+const PATCH := 4.0
+var _cut_near := [] ## for every patch of the land the stretches of stream that reach into it, or null where there is no pot either. That is most of it, which is then quickly known
+var _cut_w := 0
+
+func _mark_cut(r: Rect2, stretch := []) -> void:
+	var rows := _cut_near.size() / _cut_w
+	for j in range(maxi(0, floori((r.position.y - Z0) / PATCH)), mini(rows - 1, floori((r.end.y - Z0) / PATCH)) + 1):
+		for i in range(maxi(0, floori((r.position.x - X0) / PATCH)), mini(_cut_w - 1, floori((r.end.x - X0) / PATCH)) + 1):
+			var k := j * _cut_w + i
+			if _cut_near[k] == null: _cut_near[k] = []
+			if stretch: _cut_near[k].append(stretch)
+
+func _cuts_near(x: float, z: float) -> Variant:
+	if x < X0 or x >= X1 or z < Z0 or z >= Z1: return near(x, z).s
+	return _cut_near[int((z - Z0) / PATCH) * _cut_w + int((x - X0) / PATCH)]
+
+## What was last worked out is only right for the course it was worked out on.
+func _forget() -> void:
+	_was_x = INF
+	_beside_x = INF
+	_leans_x = INF
 const STEP := 2.5
 
 ## Water only runs down: each point lies as low as the land there allows, and never higher than the one before it.
@@ -444,18 +493,37 @@ var _dry := false
 static func _pot(p: Dictionary, x: float, z: float) -> float:
 	return blob(((x - p.x) * p.c + (z - p.z) * p.s) / p.long, (z - p.z) * p.c - (x - p.x) * p.s, 0, 0, p.r)
 
+## One stretch of a stream, with what it takes to tell how far off it is.
+static func _reach(q: Dictionary, k: int) -> Array:
+	var ab: Vector2 = q.pts[k + 1] - q.pts[k]
+	return [q, k, q.pts[k].x, q.pts[k].y, ab.x, ab.y, ab.length_squared(), q.half[k], q.half[k + 1]]
+
 ## The nearest stream: how far outside it a point is, the stream, its level, how far along, and how much higher than usual its banks are. Only for places near one.
 func _stream(x: float, z: float) -> Array:
-	var best := [1e3, null, WATER, 0.0, 0.0]
-	for e: Array in near(x, z).s:
-		var q: Dictionary = e[0]
-		var k: int = e[1]
-		var a: Vector2 = q.pts[k]
-		var ab: Vector2 = q.pts[k + 1] - a
-		var t := clampf((x - a.x) * ab.x / ab.length_squared() + (z - a.y) * ab.y / ab.length_squared(), 0, 1)
-		var d := hyp(a.x + ab.x * t - x, a.y + ab.y * t - z) - lerpf(q.half[k], q.half[k + 1], t)
-		if d < best[0]: best = [d, q, lerpf(q.y[k], q.y[k + 1], t), lerpf(q.s[k], q.s[k + 1], t), lerpf(q.over[k], q.over[k + 1], t)]
-	return best
+	if _beside_x == x and _beside_z == z: return _beside
+	_beside_x = x; _beside_z = z
+	_beside = _nearest(near(x, z).s, x, z)
+	return _beside
+var _beside := [] ## the last answer, and where it was for: the same place is asked about several times over
+var _beside_x := INF
+var _beside_z := INF
+
+static func _nearest(all: Array, x: float, z: float) -> Array:
+	var least := 1e3
+	var on := []
+	var part := 0.0
+	for e: Array in all:
+		var ax: float = e[2]
+		var az: float = e[3]
+		var bx: float = e[4]
+		var bz: float = e[5]
+		var t := clampf((x - ax) * bx / e[6] + (z - az) * bz / e[6], 0, 1)
+		var d := hyp(ax + bx * t - x, az + bz * t - z) - lerpf(e[7], e[8], t)
+		if d < least: least = d; on = e; part = t
+	if not on: return [1e3, null, WATER, 0.0, 0.0]
+	var q: Dictionary = on[0]
+	var k: int = on[1]
+	return [least, q, lerpf(q.y[k], q.y[k + 1], part), lerpf(q.s[k], q.s[k + 1], part), lerpf(q.over[k], q.over[k + 1], part)]
 
 func d_stream(x: float, z: float) -> float:
 	return _stream(x, z)[0] if streams else 1e3
@@ -480,19 +548,22 @@ func d_pot(x: float, z: float) -> float:
 	for p: Dictionary in near(x, z).p: d = minf(d, _pot(p, x, z))
 	return d
 
-var _was := Vector2.INF
+var _was_x := INF ## the place cut_at was last asked about. Kept apart, as a Vector2 would round them and never match a ball
+var _was_z := INF
 var _cut := []
 ## The pot or stream a point is in: how far inside (less than 0), which one, its floor or water level, and "pot" or "stream". Empty on ordinary ground.
 func cut_at(x: float, z: float) -> Array:
 	if not cuts: return []
-	if _was.x == x and _was.y == z: return _cut
-	_was = Vector2(x, z)
+	var here: Variant = _cuts_near(x, z)
+	if here == null: return []
+	if _was_x == x and _was_z == z: return _cut
+	_was_x = x; _was_z = z
 	_cut = []
 	for p: Dictionary in near(x, z).p:
 		var d := _pot(p, x, z)
 		if d < 0: _cut = [d, p, p.y, "pot"]; return _cut
 	if streams:
-		var q := _stream(x, z)
+		var q := _nearest(here, x, z)
 		if q[0] < 0: _cut = [q[0], q[1], q[2], "stream", q[4]]
 	return _cut
 
@@ -622,6 +693,8 @@ func _load() -> void:
 	var d: Dictionary = JSON.parse_string(FileAccess.get_file_as_string(file("plants", "json")))
 	plants = d.inst
 	for t: Array in d.trees: add_tree({x = float(t[0]), z = float(t[1]), y = float(t[2]), s = float(t[3]), k = int(t[4]), tr = float(t[5]), quiet = 0.0})
+	_forget()
+	loaded = true
 
 func add_tree(t: Dictionary) -> void:
 	trees.append(t)
@@ -960,11 +1033,19 @@ func railed(from: Vector2, to: Vector2, room: float) -> Vector2:
 		to = q.a + q.dir * t + n * s
 	return to
 
+var loaded := false ## the stored ground is there, and belongs to this course as it is planned. The bake cannot rely on it
+
+## Whether the stored ground all round a place is so far above the lakes and the sea that it cannot be in them. Quickly told, unlike how far off they are.
+func _high(x: float, z: float) -> bool:
+	if not loaded or x < X0 or x >= X1 or z < Z0 or z >= Z1: return false
+	var k := int((z - Z0) / CELL) * (NX + 1) + int((x - X0) / CELL)
+	return minf(minf(grid[k], grid[k + 1]), minf(grid[k + NX + 1], grid[k + NX + 2])) > WATER + 1.5
+
 func surface(x: float, z: float) -> String:
 	if decks and deck(x, z) > -1e2: return "path"
 	var c := cut_at(x, z)
 	if c: return "sand" if c[3] == "pot" else "water" if _floor(c, c[0]) < c[2] - .03 else "rough"
-	if d_lake(x, z) < 11 and height(x, z) < WATER:
+	if not _high(x, z) and d_lake(x, z) < 11 and height(x, z) < WATER:
 		return "water"
 	if d_bunker(x, z) < 0:
 		return "sand"
@@ -1008,6 +1089,15 @@ func _mesh(x: float, z: float) -> float:
 	return p + (q - p) * a + (r - p) * b if a + b < 1 else s + (r - s) * (1 - a) + (q - s) * (1 - b)
 
 func slope(x: float, z: float) -> Vector2:
+	if _leans_x == x and _leans_z == z: return _leans
+	_leans = _slope(x, z)
+	_leans_x = x; _leans_z = z
+	return _leans
+var _leans := Vector2.ZERO ## the last answer, and where it was for: a ball at rest is asked about in every frame
+var _leans_x := INF
+var _leans_z := INF
+
+func _slope(x: float, z: float) -> Vector2:
 	if decks and deck(x, z) > -1e2: return Vector2(ground(x + .15, z) - ground(x - .15, z), ground(x, z + .15) - ground(x, z - .15)) / .3
 	if not cuts: return Vector2((height(x + .3, z) - height(x - .3, z)) / .6, (height(x, z + .3) - height(x, z - .3)) / .6)
 	var c := cut_at(x, z) # never across the edge of a pot or stream
@@ -1019,7 +1109,7 @@ func slope(x: float, z: float) -> Vector2:
 func is_wet(x: float, z: float) -> bool:
 	var c := cut_at(x, z)
 	if c: return c[3] == "stream" and _floor(c, c[0]) < c[2] - .05 and (not decks or deck(x, z) < -1e2)
-	return d_lake(x, z) < 11 and height(x, z) < WATER - .15 and (not decks or deck(x, z) < -1e2)
+	return not _high(x, z) and d_lake(x, z) < 11 and height(x, z) < WATER - .15 and (not decks or deck(x, z) < -1e2)
 
 func is_out(x: float, z: float) -> bool:
 	return past_end(x, z) or _outside and within(Vector2(x, z), _outside)
