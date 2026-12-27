@@ -21,7 +21,7 @@ const ON := {
 		[[false, Vector3(.143, .050, -.004), Vector3(1, .25, 0), Vector3.UP, .018], [false, Vector3(-.143, .050, -.004), Vector3(-1, .25, 0), Vector3.UP, .018]],
 		[[true, Vector3(.138, .052, -.004), Vector3(1, .25, 0), Vector3.UP, .027], [true, Vector3(-.138, .052, -.004), Vector3(-1, .25, 0), Vector3.UP, .036]]]} ## a golf shoe has a band across the middle, so they go behind it
 ## On the back of the hand, for each way it is held: middle, the way it faces, towards the fingers.
-const HAND := {"grip": [Vector3(-.0431, .0144, .0105), Vector3(-.974, -.05, .222), Vector3(-.191, -.623, -.759)], "rest": [Vector3(-.0431, .0144, .0105), Vector3(-.974, -.05, .222), Vector3(-.191, -.623, -.759)], "pinch": [Vector3(.0705, -.0423, -.0037), Vector3(.868, -.133, -.478), Vector3(-.32, .48, -.817)], "hold": [Vector3(.0771, -.0001, -.0003), Vector3(.968, .244, .066), Vector3(-.203, .97, .131)]} ## printed by tools/hands.py
+const HAND := {"grip": [Vector3(-.0431, .0144, .0105), Vector3(-.974, -.05, .222), Vector3(-.191, -.623, -.759)], "rest": [Vector3(-.0431, .0144, .0105), Vector3(-.974, -.05, .222), Vector3(-.191, -.623, -.759)], "carry": [Vector3(-.0431, .0144, .0105), Vector3(-.974, -.05, .222), Vector3(-.191, -.623, -.759)], "pinch": [Vector3(.0705, -.0423, -.0037), Vector3(.868, -.133, -.478), Vector3(-.32, .48, -.817)], "hold": [Vector3(.0771, -.0001, -.0003), Vector3(.968, .244, .066), Vector3(-.203, .97, .131)]} ## printed by tools/hands.py
 
 static func put(m: ShaderMaterial, what: String, which: int, cloth: Color) -> void:
 	if which > 0: _lay(m, ON[what][which], which, cloth)
