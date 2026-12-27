@@ -90,6 +90,10 @@ void fragment() {
 		float d = (length(e) - 1.0) * 0.05, w = fwidth(d) + 0.0001;
 		second = smoothstep(w, -w, d);
 	}
+	if ((made == 1 || made == 8 || made == 9) && at.z > 0.02 && at.y > 1.38 && abs(at.x) < 0.12) { // at the back a collar goes on down inside the shirt: only what stands above it is the collar
+		float d = at.y - 1.477 - (at.z - 0.014) * 0.30, w = fwidth(d) + 0.0001;
+		second *= smoothstep(-w, w, d);
+	}
 	if (made == 10 && at.z < -0.06 && abs(at.x) < 0.06 && at.y < 1.47) { // and the strings of a hood
 		float d = abs(abs(at.x) - 0.0235) - 0.0030, w = fwidth(d) + 0.0001;
 		second = smoothstep(w, -w, d) * step(1.300, at.y) * step(at.y, 1.450);
