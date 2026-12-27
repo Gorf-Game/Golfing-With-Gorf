@@ -20,7 +20,9 @@ func _ready() -> void:
 	for i in [1, 0]: # New round, then a course
 		await press.call(g.hud._start_b.fresh); check("New round asks for the course", g.hud.picker.visible and g.phase == "menu")
 		if i == 1: await key(KEY_ESCAPE); await key(KEY_ESCAPE, false); check("Esc goes back", not g.hud.picker.visible); await press.call(g.hud._start_b.fresh)
-		await press.call(g.hud.pick_list.cards[i]); await press.call(g.hud.pick_fresh)
+		await press.call(g.hud.course_list.cards[i])
+		for w in 200: if g._moving or Course.id != i: await get_tree().process_frame
+		await press.call(g.hud.pick_fresh)
 		for w in 200: if g._moving or g.phase == "menu": await get_tree().process_frame
 		check("a new round on " + Courses.ALL[i].name, Course.id == i and g.phase == "aim" and not g.hud.picker.visible and g.hole == 0)
 		if i == 1: g.phase = "menu"; g.hud.start.visible = true; g.hud.play.visible = false; g._capture(false); g.scores.assign([4, 5]); g.hole = 2; g.new_hole()

@@ -267,9 +267,7 @@ func _left_at() -> Array:
 ## Chosen on the course screen.
 func _play_course(i: int, fresh: bool) -> void:
 	if phase != "menu" or _moving: return
-	if i != Course.id:
-		hud.going_to(i)
-		await change_course(i)
+	if i != Course.id: await change_course(i)
 	if Course.id != i: return
 	hud.close_courses()
 	_menu("fresh" if fresh else "go")
