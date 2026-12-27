@@ -212,6 +212,7 @@ func _plant() -> Array:
 		if c.first_share(x, z) > .99: continue
 		var f: float = c.d_fair(x, z)
 		if c.about.season == "coast" and c.d_sea(x, z) < 55 and r.randf() > .06: continue # few stand up to the sea wind
+		if c.about.season == "mountain" and Vector2(x - c.about.houses[0][0], z - c.about.houses[0][1]).length() < 170 and r.randf() < .9: continue # the hotel shows
 		var rim: bool = c.about.has("fall") and minf(minf(x - c.X0, c.X1 - x), minf(z - c.Z0, c.Z1 - z)) < 26 # and hide where the land ends
 		if c.about.has("desert") and f < c.about.rough + 1.5: continue # nothing but grass is watered
 		if c.id and (f < 11 or f > 60 and not rim and r.randf() < (.7 if c.about.season != "mountain" else .97)): continue # the woods stand along the holes

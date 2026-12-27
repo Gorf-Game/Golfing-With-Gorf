@@ -54,6 +54,21 @@ func _country() -> ArrayMesh:
 			if maxf(maxf(pts[k].y, pts[k + 1].y), maxf(pts[k + w].y, pts[k + w + 1].y)) < Course.WATER - 4: continue # deep under the sea
 			idx.append_array([k, k + 1, k + w, k + 1, k + w + 1, k + w])
 	for k in nrm.size(): if nrm[k].y < .4: nrm[k] = Vector3.UP
+	if Course.relief: # a hem hanging from the inner edge: the land has finer steps than this ring, and the sky would show between
+		var x0 := xs.find(Course.X0)
+		var x1 := xs.find(Course.X1)
+		var z0 := zs.find(Course.Z0)
+		var z1 := zs.find(Course.Z1)
+		var round_ := []
+		for i in range(x0, x1): round_.append_array([[z0 * w + i, z0 * w + i + 1], [z1 * w + i, z1 * w + i + 1]])
+		for j in range(z0, z1): round_.append_array([[j * w + x0, j * w + w + x0], [j * w + x1, j * w + w + x1]])
+		for e: Array in round_:
+			var n := pts.size()
+			for k: int in [e[0], e[1], e[0], e[1]]:
+				pts.append(pts[k] - Vector3(0, 3.0 if pts.size() - n > 1 else 0.0, 0))
+				nrm.append(nrm[k])
+				tint.append(tint[k])
+			idx.append_array([n, n + 1, n + 2, n + 1, n + 3, n + 2, n, n + 2, n + 1, n + 1, n + 2, n + 3])
 	var arr := []
 	arr.resize(Mesh.ARRAY_MAX)
 	arr[Mesh.ARRAY_VERTEX] = pts
@@ -96,7 +111,7 @@ func _sea() -> ArrayMesh:
 			if d < -108:
 				_square(st, c - Vector2.ONE * 48, 96, [1.0, 1.0, 1.0, 1.0])
 				continue
-			_flows = _runs(c) if Course.about.has("river") else []
+			if Course.about.has("river"): _flows = _runs(c)
 			var e := []
 			for b in N + 1: for a in N + 1: e.append(clampf(-Course.d_sea(c.x - 48 + a * 96.0 / N, c.y - 48 + b * 96.0 / N) / 100, 0, 1) if near else 1.0)
 			for b in N: for a in N: _square(st, c + Vector2(a * 96.0 / N - 48, b * 96.0 / N - 48), 96.0 / N, [e[b * (N + 1) + a], e[b * (N + 1) + a + 1], e[(b + 1) * (N + 1) + a], e[(b + 1) * (N + 1) + a + 1]])
@@ -134,7 +149,7 @@ func _rocks(world: World) -> void:
 			var p: Vector2 = a[k]
 			var q: Vector2 = a[(k + 1) % a.size()]
 			if maxf(p.x, q.x) < Course.X0 - 200 or minf(p.x, q.x) > Course.X1 + 200 or maxf(p.y, q.y) < Course.Z0 - 200 or minf(p.y, q.y) > Course.Z1 + 200 or p.distance_to(q) > 200: continue
-			for i in int(p.distance_to(q) / 1.2 + rng.randf()):
+			for i in int(p.distance_to(q) / (1.2 if not Course.about.has("river") else 2.6) + rng.randf()):
 				var at := p.lerp(q, rng.randf())
 				if sin(at.x * .037 + 1) + sin(at.y * .043 + at.x * .02) + rng.randf_range(-.9, .9) < -.35: continue # here and there none
 				at += Vector2.from_angle(rng.randf() * TAU) * rng.randf() ** 2 * 26
@@ -152,15 +167,31 @@ func _rocks(world: World) -> void:
 func _strew(world: World, all: Array[Array]) -> void:
 	var mat := world.on_land("rock", {stones = world.tex("gravel"), lift = 1.0 if Course.relief and not Course.seas else 0.0})
 	for v in 3:
+		var tiles := {}
+		for t: Transform3D in all[v]: _sort(tiles, t)
+		_many(tiles, _rock(v), mat)
+
+const TILE := 400.0
+## Things of one kind are drawn a square at a time, so that those out of sight cost nothing.
+func _sort(into: Dictionary, t: Transform3D) -> void:
+	var key := Vector2i(floori(t.origin.x / TILE), floori(t.origin.z / TILE))
+	if not into.has(key): into[key] = []
+	into[key].append(t)
+
+## near and far: seen only from as many metres away as that, 0 for no limit.
+func _many(tiles: Dictionary, mesh: Mesh, mat: Material, near := 0.0, far := 0.0) -> void:
+	for key: Vector2i in tiles:
 		var m := MultiMesh.new()
 		m.transform_format = MultiMesh.TRANSFORM_3D
-		m.mesh = _rock(v)
-		m.instance_count = all[v].size()
-		for i: int in all[v].size(): m.set_instance_transform(i, all[v][i])
+		m.mesh = mesh
+		m.instance_count = tiles[key].size()
+		for i: int in tiles[key].size(): m.set_instance_transform(i, tiles[key][i])
 		var o := MultiMeshInstance3D.new()
 		o.multimesh = m
 		o.material_override = mat
 		o.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
+		o.visibility_range_begin = near
+		o.visibility_range_end = far
 		add_child(o)
 
 ## A lump about a metre in radius, chipped flat here and there.
@@ -253,15 +284,12 @@ func _falls(world: World) -> void:
 func _wood(world: World) -> void:
 	var rng := RandomNumberGenerator.new()
 	rng.seed = 33
-	const TILE := 400.0
 	var one := {}
 	var many := {}
 	var put := func(into: Dictionary, x: float, z: float, s: float) -> void:
 		var y := Town._ground(x, z)
-		if y > 560 + 60 * sin(x * .01) or y < Course.WATER + 1.2: return
-		var key := Vector2i(floori(x / TILE), floori(z / TILE))
-		if not into.has(key): into[key] = []
-		into[key].append(Transform3D(Basis(Vector3.UP, rng.randf() * TAU).scaled(Vector3(s, s * rng.randf_range(.85, 1.2), s)), Vector3(x, y - .3, z)))
+		if y > 560 + 60 * sin(x * .01) or y < Course.WATER + 1.2 or _by_castle(x, z): return
+		_sort(into, Transform3D(Basis(Vector3.UP, rng.randf() * TAU).scaled(Vector3(s, s * rng.randf_range(.85, 1.2), s)), Vector3(x, y - .3, z)))
 	var clear := func(x: float, z: float) -> bool: return Course.d_path(x, z) > 7 and Course.d_lake(x, z) > 9 and Course.d_house(x, z) > 24 and Course.d_tee(x, z) > 26 and Course.d_green(x, z) > 40
 	const NEAR := 8.6
 	for j in int((Course.Z1 - Course.Z0) / NEAR):
@@ -280,21 +308,14 @@ func _wood(world: World) -> void:
 			var z := Course.Z0 + (j + .5 + rng.randf_range(-.3, .3)) * WIDE
 			var inside := x > Course.X0 and x < Course.X1 and z > Course.Z0 and z < Course.Z1
 			if inside and (Course.d_fair(x, z) < 60 or _edge(x, z) or not clear.call(x, z) or Course.d_lake(x, z) < 22 or Course.d_path(x, z) < 20): continue
-			if not inside and (Course.d_sea(x, z) < 26 or _by_castle(x, z)): continue
+			if not inside and Course.d_sea(x, z) < 26: continue
 			put.call(many, x, z, rng.randf_range(.85, 1.25))
 	var mat := world.on_land("wood", {})
-	for e: Array in [[one, _spruce([[0, 0, 1.0]], 7, 8), 0.0], [many, _spruce([[0, 0, 1.0], [8, 3, .9], [-7, 6, 1.1], [2, -9, .85], [-9, -5, .95], [10, -8, 1.05], [4, 11, 1.0], [-3, 13, .8]], 5, 3), 1.0]]:
-		for key: Vector2i in e[0]:
-			var m := MultiMesh.new()
-			m.transform_format = MultiMesh.TRANSFORM_3D
-			m.mesh = e[1]
-			m.instance_count = e[0][key].size()
-			for i: int in e[0][key].size(): m.set_instance_transform(i, e[0][key][i])
-			var o := MultiMeshInstance3D.new()
-			o.multimesh = m
-			o.material_override = mat
-			o.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
-			add_child(o)
+	var plain := world.on_land("woods", {})
+	const SWAP := 300.0
+	_many(one, _spruce([[0, 0, 1.0]], 7, 6), mat, 0.0, SWAP)
+	_many(one, _spruce([[0, 0, 1.0]], 5, 3), plain, SWAP)
+	_many(many, _spruce([[0, 0, 1.0], [8, 3, .9], [-7, 6, 1.1], [2, -9, .85], [-9, -5, .95], [10, -8, 1.05], [4, 11, 1.0], [-3, 13, .8]], 5, 2), plain)
 
 ## Whether open ground is near by, so that you may see single trees there.
 func _edge(x: float, z: float) -> bool:
@@ -304,7 +325,7 @@ func _edge(x: float, z: float) -> bool:
 	return false
 
 func _by_castle(x: float, z: float) -> bool:
-	return Course.about.houses.any(func(h: Array) -> bool: return h.size() > 6 and h[6] == Town.CASTLE and Vector2(x - h[0], z - h[1]).length() < h[2] + 60 and (x > h[0] - 20 or Vector2(x - h[0], z - h[1]).length() < h[2] + 12))
+	return Course.about.houses.any(func(h: Array) -> bool: return h.size() > 6 and h[6] == Town.CASTLE and Vector2(x - h[0], z - h[1]).length() < (170 if x > h[0] else h[2] + 12))
 
 ## Spruces about 14 m high: a few ragged skirts, one over the other. at: where each stands and how large.
 static func _spruce(at: Array, sides: int, skirts: int) -> ArrayMesh:

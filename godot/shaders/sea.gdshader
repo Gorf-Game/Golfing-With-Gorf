@@ -20,7 +20,7 @@ void vertex() { w = (MODEL_MATRIX * vec4(VERTEX, 1.0)).xyz; }
 void fragment() {
 	vec2 q = w.xz, go = normalize(drift + vec2(0.001));
 	// what is carried along by a river goes with it for a while and then starts again, by two turns, so that bends do not tear it
-	float beat = 3.0, t1 = fract(TIME / beat), t2 = fract(TIME / beat + 0.5), turn = abs(t1 * 2.0 - 1.0), pace = 2.0 + 2.5 * COLOR.a;
+	float beat = 3.0, t1 = fract(TIME / beat), t2 = fract(TIME / beat + 0.5), turn = abs(t1 * 2.0 - 1.0), pace = 2.8 + 2.5 * COLOR.a;
 	vec2 run = normalize(COLOR.gb * 2.0 - 1.0 + vec2(0.0001));
 	vec2 q1 = q - run * pace * beat * (t1 - 0.5), q2 = q - run * pace * beat * (t2 - 0.5) + 31.7;
 	vec3 to = CAMERA_POSITION_WORLD - w;
@@ -31,7 +31,7 @@ void fragment() {
 		+ (texture(ripples, q / 5.3 - go * TIME * 0.12).xy - 0.5) * 0.30 * exp(-ds * 0.006);
 	if (river > 0.5) {
 		vec2 a = (texture(ripples, q1 / 9.0).xy - 0.5) * 0.22 + (texture(ripples, q1.yx / 3.1).xy - 0.5) * 0.34 * exp(-ds * 0.008), b = (texture(ripples, q2 / 9.0).xy - 0.5) * 0.22 + (texture(ripples, q2.yx / 3.1).xy - 0.5) * 0.34 * exp(-ds * 0.008);
-		s = mix(a, b, turn) * (1.1 + 1.2 * COLOR.a);
+		s = mix(a, b, turn) * (1.6 + 1.2 * COLOR.a);
 	} else
 	s *= mix(0.45, 1.0, smoothstep(0.0, 25.0, d));
 	vec3 hit = spread(q, 0.7 * (length(dFdx(q)) + length(dFdy(q))));
@@ -52,7 +52,7 @@ void fragment() {
 	foam = max(foam, (1.0 - smoothstep(1.0, 5.5 + 2.0 * sin(TIME * 0.5 + ns(q / 20.0) * 6.0), d)) * smoothstep(0.35, 0.62, lace) * 0.9);
 	foam = max(foam, smoothstep(0.80, 0.90, ns(q / vec2(4.0, 1.6) - go * TIME * 0.2) * 0.5 + ns(q * 1.1) * 0.3 + ns(q / 45.0) * 0.2) * 0.45 * smoothstep(40.0, 90.0, d) * exp(-ds * 0.004)); // white horses
 	if (river > 0.5) {
-		float quick = smoothstep(0.52, 0.72, ns(q / 60.0) * 0.7 + ns(q / 23.0 + 4.0) * 0.3) * 0.13 + 0.55 * COLOR.a + 0.10 * (1.0 - smoothstep(1.0, 6.0, d)); // here it breaks over stones
+		float quick = smoothstep(0.52, 0.72, ns(q / 60.0) * 0.7 + ns(q / 23.0 + 4.0) * 0.3) * 0.24 + 0.05 + 0.55 * COLOR.a + 0.10 * (1.0 - smoothstep(1.0, 6.0, d)); // here it breaks over stones
 		foam = smoothstep(0.80 - quick, 0.98 - quick, mix(threads(q1, run), threads(q2, run), turn) * 1.18) * (0.85 - 0.35 * smoothstep(60.0, 400.0, ds) * (1.0 - COLOR.a));
 		high = 0.0;
 	}

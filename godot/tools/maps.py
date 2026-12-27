@@ -30,7 +30,7 @@ SPEC = {
     # not_near: another course on the same land, left out. more: what the map leaves out, from descriptions of the holes: metres east and south of the middle, before the turn
     "greyspire": dict(at=(51.1705, -115.5395), turn=.2618, land=(-1608, -760, 1984, 832), course="The Fairmont Banff Springs Golf Course", number=9, up=1.0, round=11000, ref="{}/18", not_near="/9",
         mine=lambda t, inside: True, clubhouse="(none)", near=130, floors=(2, 1), sandy=True, fairways=95, joined=(), tracks=("path", "cartpath"), skip=[(94, -428)], pars=(4, 3, 5, 3, 4, 4, 5, 3, 5, 3, 4, 4, 3, 4, 4, 4, 4, 5),
-        castle=(-1560, 690, 62.0, 13.0, 9.0), river=((-2600, -2600, 3500, 1500), (-4000, -4000, -1440, -30), 9.0), lift=2.4, crags=430, grow=1.25,
+        tracks_more=[[(-1398.7, 362.7), (-1394, 384), (-1392, 400), (-1398, 409), (-1404, 410), (-1428, 408), (-1458, 406), (-1470, 405), (-1482, 403), (-1498, 396), (-1509, 383), (-1512, 368), (-1506, 354), (-1497, 347)]], spans=[[-1403, 410, -1458, 406, 1.2, .8, 1]], castle=(-1560, 690, 62.0, 13.0, 9.0), river=((-2600, -2600, 3500, 1500), (-4000, -4000, -1440, -30), 9.0), lift=2.4, crags=430, grow=1.25,
         # raise: the public heights go in steps of whole metres and miss the bluffs: x, z, x, z, how wide the top is, how far down to the foot, how high. Before the turn
         raise_=[(-1560, 690, -1420, 700, 62, 95, 23), (-1575, 690, -1560, 695, 70, 60, 10), (930, -45, 965, 2, 14, 62, 19), (820, -40, 900, -110, 40, 130, 12), (-1650, 420, -1640, 330, 60, 80, 17), (-1370, 300, -1180, 230, 70, 110, 20), (1160, 330, 900, 420, 60, 220, 16),
             (430, -300, 760, -250, 40, 130, 9), (-420, 130, -250, 60, 20, 90, 5), (-1000, 800, -700, 620, 40, 130, 8), (300, -330, 330, -340, 8, 50, 2.5), (900, -230, 930, -190, 10, 60, 4), (1130, -130, 1150, -60, 8, 55, 3), (1120, -430, 1130, -470, 8, 60, 3), (-420, -90, -380, -170, 10, 60, 3), (-700, 470, -640, 420, 10, 50, 3)],
@@ -128,6 +128,7 @@ def main(name):
         if not (t.get("golf") in s.get("tracks", ("cartpath",)) or t.get("name") in s.get("roads", ())) or e["type"] != "way" or t.get("building"): continue
         for l in getattr(LineString(line(e)).intersection(land.buffer(-8)), "geoms", [LineString(line(e)).intersection(land.buffer(-8))]):
             if l.length > 12 and l.distance(course) < 40: paths.append([[round(v, 1) for v in q] for q in l.simplify(.4).coords])
+    paths += s.get("tracks_more", [])
     if "joined" in s: streams = [sum((streams[k] for k in g), []) for g in s["joined"]]
     bridges = [] # where a path meets a stream: x, z, x, z, half width, hump
     for p in paths if "joined" in s else []:
@@ -137,6 +138,7 @@ def main(name):
                 if x.is_empty or m.geom_type != "Point" or any(math.hypot((b[0] + b[2]) / 2 - m.x, (b[1] + b[3]) / 2 - m.y) < 9 for b in bridges): continue
                 k = p_.project(m); a, b = p_.interpolate(max(0, k - 5)), p_.interpolate(min(p_.length, k + 5)); d = math.hypot(b.x - a.x, b.y - a.y)
                 if d > 8: bridges.append([round(v, 1) for v in (a.x, a.y, b.x, b.y)] + [.9, .25])
+    bridges += s.get("spans", [])
     print("bridges", bridges)
     houses = []
     for e in data:

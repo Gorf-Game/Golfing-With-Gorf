@@ -504,13 +504,14 @@ func _bridges() -> void:
 		while d_lake(b.x, b.y) < 15: b += side * .5
 		all.append({a = a, b = b, half = 1.4, ya = ISLE, yb = _wide(b.x, b.y), stone = false})
 	for q: Array in about.get("bridges", []):
-		all.append({a = Vector2(q[0], q[1]), b = Vector2(q[2], q[3]), half = q[4] if q.size() > 4 else 1.8, hump = q[5] if q.size() > 5 else 0.0, ya = _wide(q[0], q[1]) + .1, yb = _wide(q[2], q[3]) + .1, stone = true})
+		all.append({a = Vector2(q[0], q[1]), b = Vector2(q[2], q[3]), half = q[4] if q.size() > 4 else 1.8, hump = q[5] if q.size() > 5 else 0.0, ya = _wide(q[0], q[1]) + .1, yb = _wide(q[2], q[3]) + .1, stone = true, span = q.size() > 6})
 	links = all
 const ISLE := WATER + 1.15 ## how high an island lies
 
 ## The land with its islands and bridges.
 func _raised(x: float, z: float, h: float) -> float:
 	for q in links:
+		if q.get("span"): continue # it stands on piers, with the water running under it
 		var ab: Vector2 = q.b - q.a
 		var t: float = (Vector2(x, z) - q.a).dot(ab) / ab.length_squared()
 		if t < 0 or t > 1: continue
@@ -540,7 +541,7 @@ func _shape(h: Dictionary, which := -1) -> Dictionary:
 	return {back = rng.randf_range(.006, .014), side = rng.randf_range(-.014, .014), step = rng.randf_range(.20, .38), x = cos(way), z = sin(way), at = rng.randf_range(-3.0, 1.0), bumps = bumps}
 
 ## Greens (course times 100 and hole) whose first shape came out too steep or too flat, and which one they have instead.
-const ANOTHER := {1: 1, 2: 2, 3: 4, 5: 6, 12: 6, 104: 6, 105: 6, 109: 3, 113: 7, 204: 1, 206: 5, 208: 6, 211: 8, 302: 6, 303: 2, 309: 5, 310: 4, 312: 8, 314: 4, 406: 5, 417: 4, 602: 1, 604: 3, 605: 2, 611: 1, 613: 1, 616: 3, 617: 7, 702: 11, 703: 7, 705: 13, 707: 9, 708: 8, 709: 2, 710: 8, 711: 5, 712: 3, 713: 11, 714: 10, 715: 2, 716: 4, 717: 3, 718: 11, 804: 13, 806: 1, 809: 4, 810: 2, 814: 13, 815: 7, 816: 8}
+const ANOTHER := {1: 1, 2: 2, 3: 4, 5: 6, 12: 6, 104: 6, 105: 6, 109: 3, 113: 7, 204: 1, 206: 5, 208: 6, 211: 8, 302: 6, 303: 2, 309: 5, 310: 4, 312: 8, 314: 4, 406: 5, 417: 4, 602: 1, 604: 3, 605: 2, 611: 1, 613: 1, 616: 3, 617: 7, 702: 11, 703: 7, 705: 13, 707: 9, 708: 8, 709: 2, 710: 8, 711: 5, 712: 3, 713: 11, 714: 10, 715: 2, 716: 4, 717: 3, 718: 11, 804: 13, 806: 1, 809: 4, 810: 2, 814: 13, 815: 7, 816: 8, 902: 1, 904: 10, 906: 4, 909: 4, 910: 3, 914: 2, 917: 9, 918: 6}
 
 func humps(q: Dictionary, x: float, z: float, e: float) -> float:
 	var k := 1 - ss(-1.5, 3.0 if q.has("island") else 6.0, e)
