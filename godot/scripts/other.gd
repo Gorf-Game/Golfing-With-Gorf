@@ -158,7 +158,7 @@ func _pose(dt: float) -> void:
 	var yaw: float = v[YAW]
 	var tilt: float = v[PITCH]
 	var up := Vector3.UP
-	var ground := func(x: float, z: float) -> float: return Course.top(x, z)
+	var ground := func(x: float, z: float) -> float: return Course.tread(x, z)
 	var g0: float = ground.call(px, pz)
 	var moved := 0.0 if _was == Vector2.INF else Vector2(px, pz).distance_to(_was)
 	_was = Vector2(px, pz)

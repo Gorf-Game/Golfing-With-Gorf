@@ -27,8 +27,9 @@ func _ready() -> void:
 		secs += time
 	print("drove all paths in ", roundi(secs), " s")
 	var run: Dictionary = Course.holes[0]; var l: Array = Course.lakes[3] if Course.lakes.size() > 3 else []; var at_house := Vector2(Course.house[0], Course.house[1])
+	if Course.ponds: l = [Course.ponds[3][0].x, Course.ponds[3][0].y]
 	var shore := [] # from the last green to the nearest water, where there is a sea to drive into
-	if Course.relief:
+	if Course.seas and Course.relief:
 		var last: Dictionary = Course.holes[17]
 		for k in 720:
 			var p := Vector2(last.gx, last.gz) + Vector2.from_angle(k % 24 * TAU / 24) * (20 + k / 24 * 4)

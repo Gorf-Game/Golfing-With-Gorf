@@ -3,7 +3,7 @@ extends Node3D
 ## phase: menu, aim, swing (club in hand), back (putting it down), wait (ball moving or result showing), roam, drive, fading, done
 
 const PEG := .034
-const WHERE := {"green": "On the green", "fairway": "Fairway", "rough": "Rough", "deep": "Long grass", "sand": "Bunker", "path": "On the path"}
+const WHERE := {"green": "On the green", "fairway": "Fairway", "rough": "Rough", "deep": "Long grass", "desert": "Desert", "sand": "Bunker", "path": "On the path"}
 var phase := "menu"
 var world: World
 var hud: Hud
@@ -907,7 +907,7 @@ func aids() -> void:
 	var lie := Course.surface(ball.x, ball.z)
 	var tee := Course.d_tee(ball.x, ball.z) < 0
 	var text := "Shot %d. %s" % [strokes + 1, "On the tee" if tee else WHERE.get(lie, "")]
-	if lie in ["rough", "deep", "sand"] and not Ball.CLUBS[club].putt and Ball.share(bat(), lie) < 1: text += ", takes about %d%% off this club" % (roundi((1 - Ball.share(bat(), lie)) * 20) * 5)
+	if lie in ["rough", "deep", "sand", "desert"] and not Ball.CLUBS[club].putt and Ball.share(bat(), lie) < 1: text += ", takes about %d%% off this club" % (roundi((1 - Ball.share(bat(), lie)) * 20) * 5)
 	if not tee:
 		var s := lie_slope()
 		if absf(s.x) >= 1.5: text += ", %s %d°" % ["uphill" if s.x > 0 else "downhill", roundi(absf(s.x))]
@@ -947,7 +947,7 @@ func _impact() -> void:
 	var r := sw.strike(ball, aim, s.x, s.y, lie, randf() - .5)
 	pick = Vector2.ZERO # each shot starts from normal
 	eff = r.eff
-	sw.drag = 1.0 if c.putt else {"rough": .7, "deep": .3, "sand": .25}.get(lie, 1.0)
+	sw.drag = 1.0 if c.putt else {"rough": .7, "deep": .3, "sand": .25, "desert": .7}.get(lie, 1.0)
 	in_hand = false
 	note = r.note
 	hud.feedback.result(sw, r)
@@ -986,7 +986,8 @@ func _tear(c: Dictionary, lie: String, x: float, z: float, dir: float, power: fl
 		fx.burst("grass", 26, at, dir, 2.6, 1.8, .004)
 	else: # a good iron strikes the ball first, so the turf goes from just in front of it
 		world.scar(at.x + f.x * .012, at.z + f.z * .012, dir, (.12 + .12 * power) * (.8 if lie == "deep" else 1.0))
-		fx.burst("soil", int(46 * power + 10), at + f * .08, dir, 2.2 + 3.2 * power, 1.8 + 1.8 * power, .0068)
+		fx.burst("soil" if lie != "desert" else "dust", int(46 * power + 10), at + f * .08, dir, 2.2 + 3.2 * power, 1.8 + 1.8 * power, .0068)
+		if lie == "desert": return # no grass there
 		if lie in ["rough", "deep"]: fx.burst("grass", 60 if lie == "rough" else 130, at, dir, 2.2 + 3 * power, 2.4 + 2 * power, .0062)
 		fx.burst("grass", 34, at + f * .08, dir, 1.8 + 2.8 * power, 1.8 + 1.6 * power, .0042)
 
@@ -1419,17 +1420,28 @@ func _stroll(dt: float) -> void:
 	for i in n: _stride(dt / n, yaw - turned * (1 - float(i + 1) / n))
 	_where()
 
+## Whether there is water here that you cannot walk into: a lake or the sea, but not a stream.
+func _kept_out(x: float, z: float) -> bool:
+	return Course.is_wet(x, z) and not Course.wading(x, z)
+
+var _soaked := 0.0
+## Into the stream with both feet. how: 0 to 1.
+func _plunge(how: float) -> void:
+	dip = .10 + .10 * how
+	vel *= .5
+	splash_at(Vector2(P.x, P.z) + Vector2(sin(yaw), -cos(yaw)) * .35, vel * .3, how * .8)
+
 func _stride(dt: float, face: float) -> void:
 	var d := Vector2(Keys.pull("right", "left"), Keys.pull("forward", "back")).limit_length(1)
 	var v := 2.0 if duck > .5 else 7.2 if Keys.down("run") else 3.9
-	v *= {"sand": .6, "deep": .85}.get(Course.surface(P.x, P.z), 1.0)
+	v *= {"sand": .6, "deep": .85, "water": .55}.get(Course.surface(P.x, P.z), 1.0)
 	var s := sin(face)
 	var c := cos(face)
 	var to := Vector2(s * d.y + c * d.x, -c * d.y + s * d.x)
 	if hopping and not airborne:
 		airborne = true
 		sliding = false
-		feet = Course.top(P.x, P.z)
+		feet = Course.tread(P.x, P.z)
 		rise = HOP
 		Sfx.play("step", .12, 1.2)
 	if airborne:
@@ -1467,9 +1479,9 @@ func _stride(dt: float, face: float) -> void:
 	if Course.decks:
 		var on := Course.railed(Vector2(P.x, P.z), Vector2(x, z), .3)
 		x = on.x; z = on.y
-	if Course.is_wet(x, z):
-		if not Course.is_wet(x, P.z): z = P.z
-		elif not Course.is_wet(P.x, z): x = P.x
+	if _kept_out(x, z):
+		if not _kept_out(x, P.z): z = P.z
+		elif not _kept_out(P.x, z): x = P.x
 		else:
 			x = P.x
 			z = P.z
@@ -1477,18 +1489,31 @@ func _stride(dt: float, face: float) -> void:
 	if not free.is_equal_approx(Vector2(x, z)): vel = (went / maxf(dt, .0001)).limit_length(vel.length()) # whatever you ran into takes your speed
 	P.x = x
 	P.z = z
+	if not airborne and Course.streams:
+		var low := Course.tread(x, z)
+		if P.y - 1.66 - low > .45 and Course.wading(x, z): # off the edge and down into the stream
+			airborne = true
+			sliding = false
+			feet = P.y - 1.66
+			rise = 0
+		elif low - (P.y - 1.66) > .45: vel *= exp(-dt * 9) # up over its wall, which takes a moment
 	if airborne:
 		rise -= FALL * dt
 		feet += rise * dt
-		var ground := Course.top(x, z)
+		var ground := Course.tread(x, z)
 		if feet <= ground:
 			feet = ground
 			airborne = false
-			if not hopping:
+			if Course.wading(x, z): _plunge(clampf(-rise / 7, .12, 1))
+			elif not hopping:
 				dip = clampf(-rise * .016, 0, .16)
 				_footstep(1.8, .85)
 		return
 	if sliding: return
+	if _soaked > 0: _soaked -= dt
+	if went.length() > .0001 and _soaked <= 0 and Course.wading(x, z): # wading leaves rings behind you
+		_soaked = .22
+		world.ring(Vector2(x, z), .32)
 	var b := bob
 	bob += went.length() / (1.25 if v > 6 else .8)
 	if floorf(b) != floorf(bob): _footstep(1, 1)
@@ -1499,6 +1524,7 @@ var _swish := 0.0
 func _slide(dt: float, face: Vector2) -> bool:
 	var speed := vel.length()
 	var down := Vector2(Course.ground(P.x - .4, P.z) - Course.ground(P.x + .4, P.z), Course.ground(P.x, P.z - .4) - Course.ground(P.x, P.z + .4)) / .8
+	if Course.wading(P.x, P.z): sliding = false; return false
 	if not sliding:
 		sliding = _low() and (speed > 5.5 or speed > 1.2 and vel.dot(down) > .2 * speed)
 		if not sliding: return false
@@ -1514,7 +1540,7 @@ func _slide(dt: float, face: Vector2) -> bool:
 	if _swish <= 0 and speed > 2:
 		_swish = .11
 		Sfx.play("stepsand", clampf(speed * .008, .02, .14), .75 + speed * .02)
-		fx.burst("sand" if ground == "sand" else "grass", 5, Vector3(P.x, Course.ground(P.x, P.z), P.z) + Vector3(vel.x, 0, vel.y) * .06, atan2(vel.x, -vel.y), speed * .4, 1.3, .006)
+		fx.burst("sand" if ground == "sand" else "dust" if ground == "desert" else "grass", 5, Vector3(P.x, Course.ground(P.x, P.z), P.z) + Vector3(vel.x, 0, vel.y) * .06, atan2(vel.x, -vel.y), speed * .4, 1.3, .006)
 	return true
 
 func _low() -> bool:
@@ -1527,6 +1553,11 @@ var duck := 0.0 ## how far down you are, 0 to 1
 
 func _footstep(vol: float, pitch: float) -> void:
 	var g := Course.surface(P.x, P.z)
+	if g == "water":
+		var at := Vector3(P.x, Course.level(P.x, P.z), P.z)
+		fx.burst("water", 14, at + Vector3(vel.x, 0, vel.y) * .06, atan2(vel.x, -vel.y), 1.2 + vel.length() * .25, 1.6, .005)
+		Sfx.play("splash", .09 * vol, 1.5 * pitch + randf() * .3)
+		return
 	Sfx.play("stepsand" if g == "sand" else "step", {"green": .05, "fairway": .08, "path": .07}.get(g, .15) * vol, pitch * (1.15 if g == "path" else 1.0))
 
 func _land() -> void:
@@ -1748,7 +1779,9 @@ func _view(dt: float) -> void:
 	var walking := phase in ["roam", "drive"]
 	if phase == "roam":
 		if airborne: P.y = feet + 1.66
-		else: P.y += (Course.top(P.x, P.z) + 1.66 - P.y) * (1 - exp(-dt * 12))
+		else:
+			var to_ := Course.tread(P.x, P.z) + 1.66
+			P.y += (to_ - P.y) * (1 - exp(-dt * (12 if to_ - P.y < .45 else 5))) # slower up a wall
 		dip *= exp(-dt * 8)
 		at = P + Vector3(0, absf(sin(bob * PI)) * .05 * clampf(vel.length() / 7, 0, 1) * (1 - bent) - dip - bent * (.95 if sliding else .72), 0)
 		want += clampf((vel.length() - 7.2) / 12, 0, 1) * 12

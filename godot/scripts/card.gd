@@ -36,7 +36,7 @@ func _draw() -> void:
 	draw_string(_b, Vector2(30, 50), Course.about.name, HORIZONTAL_ALIGNMENT_LEFT, -1, 36, Color("f5f0e1"))
 	var total := 0
 	for h: Dictionary in Course.holes: total += Course.yards(h.n - 1)
-	var top := "Par 72    %d yd" % total
+	var top := "Par %d    %d yd" % [Course.holes.reduce(func(n: int, h: Dictionary) -> int: return n + h.par, 0), total]
 	draw_string(_t, Vector2(SIZE.x - 30 - _t.get_string_size(top, HORIZONTAL_ALIGNMENT_LEFT, -1, 24).x, 48), top, HORIZONTAL_ALIGNMENT_LEFT, -1, 24, Color("f5f0e1"))
 	var y := 92.0
 	var many := players.size() > 2

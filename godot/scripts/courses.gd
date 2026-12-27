@@ -166,6 +166,11 @@ const LOOKS := {
 		wall = Color("e2dac8"), roof = Color("5b544c"), walls = [Color("b9a78a"), Color("d8cfbd"), Color("8d7a62"), Color("a59882"), Color("e4ddcf")], roofs = [Color("5f564c"), Color("4b4844"), Color("6d5a48"), Color("8a5a44")], pitch = .5, flag = Vector3(.72, .56, .04),
 		map = ["6f7748", "7b8350", "7f9150"], shoal = Vector3(.045, .17, .165), depths = Vector3(.008, .050, .085),
 		sky = {low = Vector3(.70, .76, .79), mid = Vector3(.28, .50, .74), top = Vector3(.06, .22, .52), glow = Vector3(.40, .30, .17), sunlit = Vector3(.88, .80, .66), earth = Vector3(.20, .27, .31), clouds = .70}},
+	"desert": {sun = Vector3(-.66, .42, .50), colour = Color(1.0, .87, .66), energy = 2.75, ambient = .70, haze = Color(.62, .60, .60), fog = .00012, rich = 1.08, hills = [Color("9a7f70"), Color("b09a90")], high = 0.0,
+		autumn = 0.0, bare = false, frost = 0.0, leaves = 0, falling = [Color("7f8a3a")], lush = .5, sand = Vector3(.78, .73, .63), rocky = 1.0, arid = 1.0, stone = Vector3(1.75, .98, .66), blooms = [],
+		wall = Color("d9bf98"), roof = Color("8a4a32"), walls = [Color("b9a083"), Color("c9b598"), Color("a08468"), Color("b0957a"), Color("d3c4aa")], roofs = [Color("80543f"), Color("74493a"), Color("8a6150"), Color("6a5146")], pitch = .45, flag = Vector3(.72, .56, .04),
+		map = ["a5805c", "b28d68", "7f9150"],
+		sky = {low = Vector3(.80, .78, .73), mid = Vector3(.30, .52, .78), top = Vector3(.06, .22, .54), glow = Vector3(.50, .33, .16), sunlit = Vector3(.92, .80, .62), earth = Vector3(.30, .21, .15), clouds = .76}},
 }
 
 ## The places in ALL of the courses you play a round on: all but the driving range.
@@ -191,5 +196,7 @@ const ALL := [
 		house = [84.4, 1158.4, 13.0, 6.0, .945, 8.6], at = Vector2(1730, -860), rolls = .62, hills = .30, rim = 3.0, trees = 0, bushes = 3600, rough = 9},
 	{name = "Saltcliff", time = "Above the ocean", season = "coast", plan = Saltcliff.PLAN, twins = [], land = Saltcliff.LAND, relief = true, sandy = true, sea = Saltcliff.SEA, islets = Saltcliff.ISLETS, shore = {cliff = 7.0, bed = .22}, roads = Saltcliff.PATHS, houses = Saltcliff.HOUSES, lakes = [],
 		bridges = Saltcliff.BRIDGES,
-		streams = [{at = Saltcliff.BURNS[0], wide = 1.9, bank = .7, reach = 9.0}, {at = Saltcliff.BURNS[1], wide = 1.7, bank = .7, reach = 9.0}, {at = Saltcliff.BURNS[2], wide = 1.5, bank = .6, reach = 8.0}], house = [-664.0, -116.0, 13.0, 6.0, 1.45, 8.6], at = Vector2(1210, 2460), rolls = .22, hills = .5, trees = 2300, woods = 1.15, bushes = 700, rough = 11},
+		streams = [{at = Saltcliff.BURNS[0], wide = 5.0, bank = .7, reach = 9.0}, {at = Saltcliff.BURNS[1], wide = 4.7, bank = .7, reach = 9.0}, {at = Saltcliff.BURNS[2], wide = 4.2, bank = .6, reach = 8.0}], house = [-664.0, -116.0, 13.0, 6.0, 1.45, 8.6], at = Vector2(1210, 2460), rolls = .22, hills = .5, trees = 2300, woods = 1.15, bushes = 700, rough = 11},
+	{name = "Emberrock", time = "In the desert", season = "desert", plan = Emberrock.PLAN, twins = [], land = Emberrock.LAND, relief = true, sandy = true, desert = true, ponds = Emberrock.PONDS, roads = Emberrock.PATHS, houses = Emberrock.HOUSES, lakes = [], seen = 7400.0, hollow = 30.0,
+		house = [614.0, -79.0, 13.0, 6.0, 0.0, 8.6], at = Vector2(-1890, 1340), rolls = .30, hills = .5, trees = 1500, woods = .7, bushes = 2200, rough = 12},
 ]

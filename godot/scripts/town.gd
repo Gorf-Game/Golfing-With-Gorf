@@ -1,7 +1,7 @@
 class_name Town extends Node3D
 ## Stone houses beside a course: Course.about.houses, each its middle, half width, half depth, turn, floors and kind.
 ## Nobody can get to them, so they are only walls and roofs, in one piece. town.gdshader draws the windows.
-enum {HOUSE, FLAT, SPIRE}
+enum {HOUSE, FLAT, SPIRE, STAND}
 const FLOOR := 3.1
 const WALLS := [Color("a89a80"), Color("b5a78c"), Color("9d937f"), Color("beb399"), Color("8f8778"), Color("c4bcab")]
 const ROOFS := [Color("4a4e54"), Color("565a5e"), Color("5e5650"), Color("70564a")]
@@ -13,7 +13,37 @@ var rng := RandomNumberGenerator.new()
 
 ## How high a ball has to be to pass over a house: over the middle of its roof.
 static func tall(h: Array) -> float:
+	if h.size() > 6 and h[6] == STAND: return h[5] * STEP + 1.5
 	return h[5] * FLOOR + .5 + (0.0 if h.size() > 6 or minf(h[2], h[3]) > 12 else minf(h[2], h[3]) * .6)
+
+const STEP := .62 ## how much higher each row of a stand is than the one before it
+
+## A grandstand full of people. Its rows look along its own +z. h[5]: how many rows.
+func _stand(at: Transform3D, w: float, d: float, rows: int) -> void:
+	var deep := (2 * d - 1.4) / rows
+	var steel := Color("cfd2d2")
+	var cloth: Color = [Color("1f4f3a"), Color("20395e"), Color("8c3b24")][rng.randi() % 3]
+	var face := func(a: Vector3, b: Vector3, up: Vector3, c: Color, uv := Vector2.ZERO) -> void:
+		_face(at, [a, a + up, b + up, b], [Vector2.ZERO, Vector2(0, up.length()), Vector2(a.distance_to(b), up.length()), Vector2(a.distance_to(b), 0)], c, uv)
+	face.call(Vector3(-w, -4, d), Vector3(w, -4, d), Vector3(0, 5.6, 0), Color(cloth, 0)) # the board in front
+	for i in rows:
+		var z := d - .8 - i * deep
+		var y := 1.0 + i * STEP
+		face.call(Vector3(-w, y - STEP, z), Vector3(w, y - STEP, z), Vector3(0, STEP, 0), Color(steel.darkened(.35), 0))
+		_face(at, [Vector3(-w, y, z), Vector3(-w, y, z - deep), Vector3(w, y, z - deep), Vector3(w, y, z)], [Vector2.ZERO, Vector2.ZERO, Vector2.ZERO, Vector2.ZERO], Color(steel.darkened(.25), 0))
+		face.call(Vector3(-w + .3, y, z - deep * .6), Vector3(w - .3, y, z - deep * .6), Vector3(0, 1.25, 0), Color(cloth, .2), Vector2(rng.randf() * 90 + 1, 0))
+	var top := 1.0 + rows * STEP
+	face.call(Vector3(w, -4, -d), Vector3(-w, -4, -d), Vector3(0, top + 5, 0), Color(cloth, 0)) # its back and its sides
+	for s: float in [-1, 1]:
+		for i in rows:
+			var z := d - .8 - i * deep
+			var a := Vector3(s * w, -4, z)
+			var b := Vector3(s * w, -4, z - deep)
+			face.call(a if s > 0 else b, b if s > 0 else a, Vector3(0, 5.0 + i * STEP + .9, 0), Color(steel.darkened(.12 + .05 * (i % 2)), 0))
+	for i in 5: # flags along the back
+		var pole := at * Transform3D(Basis.IDENTITY, Vector3((i - 2) * w * .45, 0, -d + .2))
+		_stack(pole, .04, .04, top, top + 3.2, steel)
+		_stack(pole * Transform3D(Basis.IDENTITY, Vector3(.55, 0, 0)), .5, .02, top + 2.4, top + 3.1, [Color("c9a227"), Color("e9e6da"), cloth.lightened(.2)][i % 3])
 
 ## The clubhouse, of dressed stone: a long front with a gabled wing at either end, and a balcony between them.
 func _club(world: World) -> void:
@@ -75,6 +105,9 @@ func _house(h: Array, kind: int) -> void:
 	var w: float = h[2]
 	var d: float = h[3]
 	var turn: float = h[4]
+	if kind == STAND:
+		_stand(Transform3D(Basis(Vector3.UP, turn), Vector3(h[0], _ground(h[0], h[1]), h[1])), w, d, int(h[5]))
+		return
 	if d > w: # the roof runs along the longer side
 		var t := w; w = d; d = t
 		turn += PI / 2

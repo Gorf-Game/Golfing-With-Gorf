@@ -36,7 +36,7 @@ var spin := Vector2.ZERO ## what you chose, within the limits: x bends the shot 
 ## How much of each kind of spin a club can give from a lie: x for bend, y for backspin, and a third number for run.
 static func limits(c: Dictionary, lie: String) -> Vector3:
 	if c.putt: return Vector3.ZERO
-	var clean: float = {"rough": .4, "deep": .12, "sand": .3, "path": .7}.get(lie, 1.0) # grass or sand between the face and the ball
+	var clean: float = {"rough": .4, "deep": .12, "sand": .3, "desert": .5, "path": .7}.get(lie, 1.0) # grass or sand between the face and the ball
 	var k := clampf((float(c.l) - 12.5) / 18.5, 0, 1) # 0 for a driver, 1 from a gap wedge up
 	return Vector3(1 - .35 * k, .35 + .65 * k, 1) * clean
 
@@ -166,7 +166,7 @@ func strike(ball: Ball, aim: float, uphill: float, across: float, lie: String, m
 	var eff := pred(top) / pred(max_back()) * clampf(pow(rate, .8), .04, 1.3 if putt else 1.08)
 	var late := 0.0 if putt else clampf((rate - 1.1) * 15, 0, 1.5) # past 110% the hands begin to outrun the club and the face stays a little open
 	# grass and sand: some power goes, how much is never certain, and long grass grabs the club and turns the face shut
-	var bad: float = {"rough": 1.0, "deep": 2.0, "sand": 1.3}.get(lie, 0.0) if not putt else 0.0
+	var bad: float = {"rough": 1.0, "deep": 2.0, "sand": 1.3, "desert": .8}.get(lie, 0.0) if not putt else 0.0
 	if club.get("shot") == "splash":
 		bad *= .4
 		mess *= .5
@@ -195,7 +195,7 @@ func strike(ball: Ball, aim: float, uphill: float, across: float, lie: String, m
 	ball.vx = sin(dir) * cos(la) * sp
 	ball.vy = sin(la) * sp
 	ball.vz = -cos(dir) * cos(la) * sp
-	var s: float = club.s * PI / 30 * (.65 if lie == "rough" else .4 if lie == "deep" else .8 if lie == "sand" else 1.0) * sqrt(eff) * chosen.x
+	var s: float = club.s * PI / 30 * (.65 if lie == "rough" else .4 if lie == "deep" else .8 if lie in ["sand", "desert"] else 1.0) * sqrt(eff) * chosen.x
 	ball.wx = cos(dir) * cos(tilt) * s
 	ball.wy = -sin(tilt) * s
 	ball.curl = 0.0 if putt else way * q * pow(absf(q), .4) * CURL * lerpf(1, .5, clampf((float(club.l) - 12.5) / 18.5, 0, 1))
@@ -220,6 +220,6 @@ func strike(ball: Ball, aim: float, uphill: float, across: float, lie: String, m
 		if absf(spin.y) > .12: note += (" and " if absf(spin.x) > .12 else ", with ") + ("extra run" if spin.y > 0 else "backspin")
 		if bad > 0:
 			var gone := roundi((1 - Ball.share(club, lie) * lost) * 100)
-			note = {"rough": "The rough took %d%%", "deep": "The long grass grabbed the club and took %d%%", "sand": "The sand took %d%%"}[lie] % gone + ("" if note == "Square face" else ". " + note)
+			note = {"rough": "The rough took %d%%", "deep": "The long grass grabbed the club and took %d%%", "desert": "The desert floor took %d%%", "sand": "The sand took %d%%"}[lie] % gone + ("" if note == "Square face" else ". " + note)
 		note = "Swing speed %d%%. %s" % [roundi(rate * 100), note]
 	return {eff = eff, u = u, note = note, start = rad_to_deg(dir - to.x - aim), tilt = lean, path_tilt = path_tilt, hard_tilt = hard_tilt, slope_tilt = slope_tilt, pushed = pushed, lie_tilt = grab, spin_tilt = chosen.y}

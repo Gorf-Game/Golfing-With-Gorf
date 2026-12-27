@@ -100,7 +100,7 @@ func strike(club: Dictionary, power: float, lie: String, miss: float, vol := 1.0
 		play("hitputt", (.35 + 1.2 * power) * vol, .97 + power * .06)
 		return
 	var hard := _hard(power) * vol
-	var deadened: float = {"rough": .75, "deep": .45, "sand": .25}.get(lie, 1.0) # grass or sand gets between the club and the ball
+	var deadened: float = {"rough": .75, "deep": .45, "sand": .25, "desert": .85}.get(lie, 1.0) # grass or sand gets between the club and the ball
 	var kind := kind_of(club)
 	play("hit" + kind, hard * deadened * (1 - miss * .55), (.93 + .09 * power) * (1 - miss * .05))
 	hard *= QUIET
