@@ -65,7 +65,7 @@ var _lobby_who: VBoxContainer
 var _lobby_who2: VBoxContainer ## the second team
 var _why: Label
 var _solo_row: Control
-var course_list: CourseList ## for the host of a group, beside the lobby
+var course_list: CourseList ## for the host of a group beside the lobby, and for a round of your own
 var _course_box: PanelContainer
 var _group: VBoxContainer
 var _group_box: PanelContainer
@@ -230,7 +230,6 @@ func _ready() -> void:
 	_cheat = _label(15, 500, PALE)
 	_start(); _menu(); _chart()
 	options = Options.new(self); _full(options, self)
-	_picker()
 	options.closed.connect(func() -> void:
 		(menu.get_child(0) as Control).visible = true
 		if menu.visible: _menu_b.options.grab_focus()
@@ -283,18 +282,23 @@ func _start() -> void:
 
 	_solo_row = row
 	_play_together(v)
+	_picker(v)
 	_course_side()
 
-## The courses to choose from while you host, to the right of the lobby and as high as the window.
+## The courses to choose from while you host or start a round of your own, to the right of the panel for that and as high as the window.
 func _course_side() -> void:
 	_course_box = PanelContainer.new(); _course_box.size_flags_horizontal = Control.SIZE_SHRINK_END; _course_box.visible = false; start.add_child(_course_box)
 	var st := StyleBoxFlat.new(); st.bg_color = Color(INK, .84); st.set_corner_radius_all(14); st.set_content_margin_all(18); st.content_margin_right = 10; _course_box.add_theme_stylebox_override("panel", st)
 	var c := VBoxContainer.new(); c.add_theme_constant_override("separation", 12); _course_box.add_child(c)
 	var head := _label(24, 600, PALE); head.text = "Choose the course"; c.add_child(head)
 	course_list = CourseList.new(self); course_list.size_flags_vertical = Control.SIZE_EXPAND_FILL; c.add_child(course_list)
-	course_list.chosen.connect(func(i: int) -> void: course.emit(i))
-	var fit := func() -> void: _course_box.custom_minimum_size.x = clampf(start.size.x - 120 - _lobby.size.x - 20, 360, 880)
-	start.resized.connect(fit); _lobby.resized.connect(fit)
+	course_list.chosen.connect(func(i: int) -> void:
+		if i == Course.id and picker.visible and _coming < 0: (pick_on if pick_on.visible else pick_fresh).grab_focus() # so Enter chooses, and then starts
+		course.emit(i))
+	for x: Control in [start, _lobby, picker]: x.resized.connect(_fit_courses)
+
+func _fit_courses() -> void:
+	_course_box.custom_minimum_size.x = clampf(start.size.x - 120 - (picker if picker.visible else _lobby).size.x - 20, 360, 880)
 
 func _entry(hint: String, width: float, most: int) -> LineEdit:
 	var e := LineEdit.new()
@@ -383,6 +387,7 @@ func show_course(coming := -1) -> void:
 	var q: Dictionary = Courses.ALL[Course.id if coming < 0 else coming]
 	(start.get_child(0).get_child(1) as Label).text = "Driving range. Endless balls, and greens from 50 to 250 yards." if coming < 0 and q.has("mats") else "%s, %s. Eighteen holes, par %d, %s yards." % [q.name, q.time.to_lower(), Course.holes.reduce(func(n: int, h: Dictionary) -> int: return n + h.par, 0), "%d,%03d" % [yards / 1000, yards % 1000]] if coming < 0 else "Going to %s..." % q.name
 	course_list.show_chosen(Course.id if coming < 0 else coming, coming >= 0)
+	_show_pick()
 
 func why(text: String) -> void:
 	_why.text = text
@@ -425,13 +430,7 @@ func show_group(lines: Array, team := false) -> void:
 const GAMES := ["", "Alternate shot: partners share a ball and take turns to hit it. The first in each team tees off on the odd holes.\n", "Scramble: everyone hits, the team picks the best ball, and all play on from there.\n", "Scramble: you are all one team against par. Everyone hits, you pick the best ball, and all play on from there.\n"]
 func lobby(p: Party) -> void:
 	var inside := p.net != null
-	_lobby.visible = inside
-	_friends.visible = not inside
-	_solo_row.visible = not inside
-	_corner.visible = not inside
-	if (inside and p.host) != _course_box.visible:
-		_course_box.visible = inside and p.host
-		if _course_box.visible: course_list.go_to_chosen()
+	_page(inside, inside and p.host)
 	if not inside: return
 	why("")
 	var ready := p.net.up and not p.g.is_empty()
@@ -661,58 +660,63 @@ func show_keys() -> void:
 	_how.text = Keys.fill(HOW)
 	_cheat.text = Keys.fill(CHEAT)
 
-## Where you choose the course for a new round, or carry on with one you left.
-var picker: Control
-var pick_list: CourseList
+## Playing on your own: the same page as the host of a group sees, with this in place of the lobby.
+var picker: PanelContainer
 var pick_fresh: Button ## a new round on the chosen course
 var pick_on: Button ## or the one you left there
+var _pick_text: Label
 var _left: Array = [] ## for each course the hole you left it at, from 0, or -1
-var _going: Label
-func _picker() -> void:
-	picker = _full(ColorRect.new(), self); (picker as ColorRect).color = Color(INK, .55); picker.visible = false
-	var middle: CenterContainer = _full(CenterContainer.new(), picker)
-	var v := card(middle, 0)
-	v.add_theme_constant_override("separation", 16)
-	var head := _label(34, 600, PALE); head.text = "Choose a course"; v.add_child(head)
-	pick_list = CourseList.new(self, false); v.add_child(pick_list) # the range has a button of its own
-	pick_list.chosen.connect(func(i: int) -> void:
-		_pick(i)
-		(pick_on if pick_on.visible else pick_fresh).grab_focus())
-	var low := HBoxContainer.new(); low.add_theme_constant_override("separation", 12); v.add_child(low)
-	_going = _label(17, 500, PALE); _going.size_flags_horizontal = Control.SIZE_EXPAND_FILL; _going.size_flags_vertical = Control.SIZE_SHRINK_CENTER; low.add_child(_going)
-	pick_on = _button("", MAIN); pick_on.pressed.connect(func() -> void: play_course.emit(pick_list.now, false)); low.add_child(pick_on)
-	pick_fresh = _button("New round", MAIN); pick_fresh.pressed.connect(func() -> void: play_course.emit(pick_list.now, true)); low.add_child(pick_fresh)
+func _picker(v: VBoxContainer) -> void:
+	picker = PanelContainer.new(); picker.visible = false; picker.size_flags_horizontal = Control.SIZE_SHRINK_BEGIN; picker.custom_minimum_size.x = 600; v.add_child(picker)
+	picker.add_theme_stylebox_override("panel", _lobby.get_theme_stylebox("panel"))
+	var l := VBoxContainer.new(); l.add_theme_constant_override("separation", 12); picker.add_child(l)
+	var head := _label(44, 700, PALE); head.text = "New round"; l.add_child(head)
+	_pick_text = _label(17, 500, PALE); l.add_child(_pick_text)
+	var low := HBoxContainer.new(); low.add_theme_constant_override("separation", 12); l.add_child(low)
+	pick_on = _button("", MAIN); pick_on.pressed.connect(func() -> void: play_course.emit(course_list.now, false)); low.add_child(pick_on)
+	pick_fresh = _button("", MAIN); pick_fresh.pressed.connect(func() -> void: play_course.emit(course_list.now, true)); low.add_child(pick_fresh)
 	var back := _button("Back"); back.pressed.connect(close_courses); low.add_child(back)
-	picker.resized.connect(func() -> void:
-		pick_list.custom_minimum_size = Vector2(minf(picker.size.x - 120, 800), clampf(picker.size.y - 235, 200, 860))
-		await get_tree().process_frame
-		middle.set_anchors_and_offsets_preset(Control.PRESET_FULL_RECT)) # or it stays as high as it was in a taller window
 
-func _pick(i: int) -> void:
-	pick_list.show_chosen(i)
-	var on: bool = _left[i] >= 0
+## What you can do on the chosen course.
+func _show_pick() -> void:
+	if not picker.visible: return
+	var i := course_list.now
+	var range_: bool = Courses.ALL[i].has("mats")
+	var on: bool = _left[i] >= 0 and not range_
 	pick_on.visible = on
 	pick_on.text = "Carry on at hole %d" % (_left[i] + 1)
+	pick_fresh.text = "Start" if range_ else "New round"
 	paint(pick_fresh, PLAIN if on else MAIN)
-	_going.text = "%s, %s%s" % [Courses.ALL[i].name, Courses.setting(i).to_lower(), "\nA new round replaces the one you left." if on else ""]
+	for b: Button in [pick_on, pick_fresh]: b.disabled = _coming >= 0
+	_pick_text.text = "Going to %s..." % Courses.ALL[i].name if _coming >= 0 else "Driving range. Hit as many balls as you like." if range_ else "Course: %s, %s.%s" % [Courses.ALL[i].name, Courses.setting(i).to_lower(), "\nYou left it at hole %d. A new round replaces that one." % (_left[i] + 1) if on else ""]
 
 ## left: for each course the hole you left it at, from 0, or -1 if there is nothing to carry on.
 func open_courses(left: Array) -> void:
 	_left = left
 	var notes := {}
-	for i in left.size(): if left[i] >= 0: notes[i] = "At hole %d" % (left[i] + 1)
-	pick_list.note(notes)
-	_pick(Course.id if Courses.played().has(Course.id) else 0)
+	for i in left.size(): if left[i] >= 0 and not Courses.ALL[i].has("mats"): notes[i] = "At hole %d" % (left[i] + 1)
+	course_list.note(notes)
+	why("")
 	picker.visible = true
-	pick_list.go_to_chosen()
-
-func going_to(i: int) -> void:
-	pick_list.show_chosen(i, true)
-	_going.text = "Going to %s..." % Courses.ALL[i].name
+	_page(false, false)
+	_show_pick()
 
 func close_courses() -> void:
 	picker.visible = false
+	_page(false, false)
 	if start.visible: _start_b.fresh.grab_focus()
+
+## What there is on the title screen: its buttons, or the courses with the lobby or the new round beside them.
+func _page(inside: bool, host: bool) -> void:
+	if inside and picker.visible: picker.visible = false
+	if inside: course_list.note({})
+	_lobby.visible = inside
+	for c: Control in [_friends, _solo_row, _corner]: c.visible = not inside and not picker.visible
+	var list: bool = host or picker.visible
+	if list == _course_box.visible: return
+	_course_box.visible = list
+	_fit_courses()
+	if list: course_list.go_to_chosen()
 
 ## The Options screen, at one of its groups. The Esc menu steps aside for it.
 func open_options(tab := "") -> void:

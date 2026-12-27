@@ -6,7 +6,7 @@ const COLUMNS := 3
 const GAP := 12
 const EDGE := 8 ## between a card's rim and what is in it
 
-var cards: Array[Button] = [] ## one for each course in Courses.ALL. Those that are not offered are hidden.
+var cards: Array[Button] = [] ## one for each course in Courses.ALL
 var now := -1 ## the chosen one
 var _hud: Hud
 var _grid: GridContainer
@@ -15,7 +15,7 @@ var _notes := {} ## course: what the word says while nothing more pressing does
 var _coming := false
 static var _pictures := {}
 
-func _init(hud: Hud, ranges := true) -> void:
+func _init(hud: Hud) -> void:
 	_hud = hud
 	horizontal_scroll_mode = SCROLL_MODE_DISABLED
 	vertical_scroll_mode = SCROLL_MODE_RESERVE
@@ -30,7 +30,6 @@ func _init(hud: Hud, ranges := true) -> void:
 	for s: String in ["h_separation", "v_separation"]: _grid.add_theme_constant_override(s, GAP)
 	for i in Courses.ALL.size():
 		cards.append(_card(i))
-		cards[i].visible = ranges or not Courses.ALL[i].has("mats")
 	_grid.resized.connect(_fit)
 
 func _card(i: int) -> Button:

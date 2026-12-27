@@ -33,8 +33,11 @@ func _ready() -> void:
 	for i: int in Courses.played().slice(1): g.hud.course_list.cards[i].pressed.emit(); await wait(2); fail(g.scores == [3 + i], "so is the one on " + Course.about.name)
 	g.hud.course_list.cards[1].pressed.emit(); g.hud.course_list.cards[0].pressed.emit(); await wait(3); fail(Course.id == 1 and g.hud.course_list.cards[1].button_pressed, "a second press while one is being put up changes nothing")
 	g._menu("courses"); var offers := []
-	for i: int in Courses.played(): g.hud.pick_list.cards[i].pressed.emit(); offers.append(g.hud.pick_on.text if g.hud.pick_on.visible else "")
+	for i: int in Courses.played():
+		g.hud.course_list.cards[i].pressed.emit(); await wait(.3)
+		while g._moving: await wait(.1)
+		offers.append(g.hud.pick_on.text if g.hud.pick_on.visible else "")
 	fail(g.hud.picker.visible and offers == ["Carry on at hole 5"] + Courses.played().slice(1).map(func(_i: int) -> String: return "Carry on at hole 2"), "the course screen offers every round")
-	g.hud.pick_list.cards[2].pressed.emit(); g.hud.pick_on.pressed.emit(); await wait(3); fail(Course.id == 2 and g.phase == "aim" and g.hole == 1 and g.scores == [5], "carries on with the third")
+	g.hud.course_list.cards[2].pressed.emit(); await wait(3); g.hud.pick_on.pressed.emit(); await wait(3); fail(Course.id == 2 and g.phase == "aim" and g.hole == 1 and g.scores == [5], "carries on with the third")
 	DirAccess.remove_absolute(ProjectSettings.globalize_path("user://settings.cfg"))
 	print("problems: ", bad); get_tree().quit()
