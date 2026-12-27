@@ -32,17 +32,21 @@ float plump(float a, float y) {
 	return cheeks * (0.0075 * exp(-dot(side, side)) + (cheeks > 0.0 ? 0.010 : 0.002) * exp(-dot(under_, under_)));
 }
 
+// How far round the head a point is, from the middle of the face. Not from UV: at the back that runs through the whole face from one side to the other.
+float round_(vec3 p) { return atan(p.x, 0.012 - p.z); }
+
 void vertex() {
 	rest = vec3(UV.x * 0.27, UV.y * -0.24, UV2.x); // not VERTEX, which moves as the golfer does
 	at = vec3(UV2.y, -UV.y * 0.24, UV2.x);
 	up = NORMAL.y;
 	way_out = vec3(at.x, max(at.y - 0.03, 0.0) * 1.2, at.z - 0.012); // near enough: a head is round
-	if (COLOR.r < 0.2) VERTEX += NORMAL * plump((UV.x - 0.5) * 3.5, 0.08 - UV.y * 0.24);
+	if (COLOR.r < 0.2) VERTEX += NORMAL * plump(round_(at), 0.08 - UV.y * 0.24);
 }
 
 void fragment() {
-	vec4 m = texture(map, UV);
-	vec3 grow = texture(hairs, UV).rgb;
+	float front = smoothstep(1.74, 1.60, abs(round_(at))); // the maps stop behind the ears
+	vec4 m = texture(map, UV) * front;
+	vec3 grow = texture(hairs, UV).rgb * front;
 	float dark = 1.0 - clamp(dot(tone, vec3(0.3, 0.6, 0.1)) * 1.6, 0.0, 1.0);
 	vec3 c = tone;
 	vec3 n = normalize(way_out);
@@ -56,7 +60,7 @@ void fragment() {
 	float spot = ns(at * 330.0 + 3.0) * ns(at * 90.0); // a few freckles
 	c = mix(c, c * vec3(0.72, 0.55, 0.45), smoothstep(0.62, 0.74, spot) * 0.7);
 	vec3 line = texture(lines, UV).rgb;
-	if (COLOR.r < 0.02) c *= mix(1.0, line.b * 1.1, 0.30 + 0.70 * age);
+	if (COLOR.r < 0.02) c *= mix(1.0, line.b * 1.1, (0.30 + 0.70 * age) * front);
 	vec3 lip = mix(tone * vec3(0.93, 0.56, 0.54), vec3(0.42, 0.15, 0.13), 0.18);
 	c = mix(c, lip * (0.90 + 0.16 * ns(vec3(rest.x * 900.0, rest.y * 160.0, 0.0))), m.r * 0.80);
 	c = mix(c, tone * vec3(0.20, 0.10, 0.09), m.a * 0.75);
@@ -69,7 +73,7 @@ void fragment() {
 	c = mix(c, vec3(0.10, 0.02, 0.02), smoothstep(0.15, 0.55, COLOR.r)); // inside the mouth
 	ALBEDO = c;
 	vec3 rise = fine.xyz * (0.9 + 1.2 * m.b) * (1.0 - m.r) + wide.xyz * 0.3;
-	vec2 slope = (line.rg * 2.0 - 1.0) * (0.35 + 0.65 * age) * step(0.01, line.b);
+	vec2 slope = (line.rg * 2.0 - 1.0) * (0.35 + 0.65 * age) * step(0.01, line.b) * front;
 	vec2 d = vec2(dot(rise, dFdx(at)), dot(rise, dFdy(at)));
 	d += vec2(dot(slope, dFdx(UV) * vec2(0.27, -0.24)), dot(slope, dFdy(UV) * vec2(0.27, -0.24)));
 	d *= 1.0 - smoothstep(0.01, 0.08, COLOR.r); // the maps stop at the lips

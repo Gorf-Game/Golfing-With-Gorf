@@ -25,6 +25,7 @@ varying vec3 way_out;
 #include "weave.gdshaderinc"
 uniform float belly = 0.0; // for tops and trousers: -1 slim, 1 heavy
 uniform vec3 lean = vec3(0.0, 1.0, 0.0); // which way the trunk goes
+uniform vec3 across = vec3(1.0, 0.0, 0.0); // and its right side
 
 void vertex() {
 	at = vec3(UV, UV2.x);
@@ -32,7 +33,8 @@ void vertex() {
 	if (belly != 0.0) { // rounder at the waist, most of all in front
 		float wide = at.y > 1.09 ? 0.125 : 0.080, up = (at.y - 1.09) / wide; // it hangs a little over the belt
 		float out_ = belly * (1.0 - smoothstep(0.17, 0.23, abs(at.x))) * exp(-up * up) * (belly > 0.0 ? mix(0.020, 0.085, smoothstep(0.03, -0.10, at.z)) : 0.008);
-		VERTEX += NORMAL * out_;
+		vec2 d = at.xz / max(length(at.xz), 0.02); // away from the middle, not along NORMAL: that pulls pockets and hems apart
+		VERTEX += (across * d.x + cross(across, lean) * d.y) * out_;
 		NORMAL = normalize(NORMAL + lean * out_ * 2.0 * up / wide);
 	}
 }

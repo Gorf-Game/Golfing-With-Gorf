@@ -29,8 +29,46 @@ var _worn: Array[Node] = []
 static var _meshes := {}
 
 static func part(name: String) -> Mesh:
-	if not _meshes.has(name): _meshes[name] = load("res://assets/figure/%s.res" % name)
+	if not _meshes.has(name):
+		var m: ArrayMesh = load("res://assets/figure/%s.res" % name)
+		_meshes[name] = _thinner(m) if name.begins_with("beard") or name.begins_with("hair") and name != "hair_buzz" else _plainer(m)
 	return _meshes[name]
+
+## With simpler versions for further away, which the engine changes to by itself.
+static func _plainer(mesh: ArrayMesh) -> ArrayMesh:
+	var a := mesh.surface_get_arrays(0)
+	var how := mesh.surface_get_format(0) & (Mesh.ARRAY_FORMAT_CUSTOM_MASK << Mesh.ARRAY_FORMAT_CUSTOM0_SHIFT | Mesh.ARRAY_FLAG_COMPRESS_ATTRIBUTES)
+	var m := ImporterMesh.new()
+	m.add_surface(Mesh.PRIMITIVE_TRIANGLES, a, [], {}, null, "", how)
+	m.generate_lods(60, 25, [])
+	var lods := {}
+	for i in m.get_surface_lod_count(0): lods[m.get_surface_lod_size(0, i)] = m.get_surface_lod_indices(0, i)
+	var o := ArrayMesh.new()
+	o.add_surface_from_arrays(Mesh.PRIMITIVE_TRIANGLES, a, [], lods, how)
+	return o
+
+## Hair, with fewer and fewer of its ribbons further away. shaders/strands.gdshader makes those that are left wider: the distances are there too.
+static func _thinner(mesh: ArrayMesh) -> ArrayMesh:
+	var a := mesh.surface_get_arrays(0)
+	var idx: PackedInt32Array = a[Mesh.ARRAY_INDEX]
+	var starts := PackedInt32Array() # where each ribbon begins: they share no points
+	var top := -1
+	for i in range(0, idx.size(), 3):
+		if idx[i] > top and idx[i + 1] > top and idx[i + 2] > top: starts.append(i)
+		top = maxi(top, maxi(idx[i], maxi(idx[i + 1], idx[i + 2])))
+	starts.append(idx.size())
+	var rng := RandomNumberGenerator.new()
+	rng.seed = 5
+	var lods := {}
+	for q: Array in [[2, 5.0], [4, 11.0], [8, 24.0]]:
+		var few := PackedInt32Array()
+		for n in (starts.size() - 1) / int(q[0]): # one of every few that follow each other, so no part goes bare
+			var c: int = n * q[0] + rng.randi_range(0, q[0] - 1)
+			few.append_array(idx.slice(starts[c], starts[c + 1]))
+		lods[q[1] / World.LOOKS_SAME] = few
+	var o := ArrayMesh.new()
+	o.add_surface_from_arrays(Mesh.PRIMITIVE_TRIANGLES, a, [], lods, mesh.surface_get_format(0) & Mesh.ARRAY_FLAG_COMPRESS_ATTRIBUTES)
+	return o
 
 static func skin(l: Look, nails := false) -> ShaderMaterial:
 	return World.shader_mat("skin", {tone = l.shade("skin"), nails = 1.0 if nails else 0.0, pores = load("res://assets/textures/skin.png")})
@@ -213,7 +251,10 @@ func wear(l: Look) -> void:
 		for c in h.get_children(): c.queue_free()
 	_add("face_%d" % l.v.face, World.shader_mat("face", {tone = l.shade("skin"), beard = l.shade("hair_c"), brow = l.shade("hair_c").lerp(Color("2a1d15"), .4), stubble = 1.0 if l.v.beard == 1 else 0.0, brows = BROWS[l.v.face], map = load("res://assets/textures/face.png"), hairs = load("res://assets/textures/beard.png"),
 		age = AGE[l.v.face], grown = maxi(0, 5 - l.v.beard) if l.v.beard > 1 else 0, lines = load("res://assets/textures/lines.png"), pores = load("res://assets/textures/skin.png")}))
-	if not l.long(): _add("arms", skin(l))
+	if not l.long():
+		var bare := skin(l)
+		bare.set_shader_parameter("sleeve", .155)
+		_add("arms", bare)
 	if l.v.hair:
 		var under := 0.0 if not l.v.hat else .5 if l.mesh("hat") == "visor" else 1.0
 		var loose := l.mesh("hair") != "buzz"
@@ -260,6 +301,7 @@ func wear(l: Look) -> void:
 	Brand.put(shoes.material_override, "saddles" if l.mesh("shoes") == "golf" else "shoes", l.v.shoes_b, l.shade("shoes_c"))
 	for i in 2:
 		make_hand(hands[i], "grip", l, i == 0, false)
+		make_hand(hands[i], "carry", l, i == 0, false)
 		make_hand(hands[i], "rest", l, i == 0, false)
 		if l.gloved(i): make_cuff(_cuffs[i], l)
 	holding(true, true)
@@ -285,11 +327,11 @@ static func frame(x: Vector3, u: Vector3) -> Basis:
 	var z := x.cross(u).normalized()
 	return Basis(u.cross(z), u, z).orthonormalized()
 
-## Whether each hand (left, right) holds something, or hangs loose.
-func holding(l: bool, r: bool) -> void:
+## Whether each hand (left, right) holds something, or hangs loose. how: "grip" with the thumb down the shaft, "carry" closed round it.
+func holding(l: bool, r: bool, how := "grip") -> void:
 	for i in 2:
 		for h: Node3D in hands[i].get_children():
-			if h.has_meta("pose"): h.visible = (h.get_meta("pose") == "grip") == [l, r][i]
+			if h.has_meta("pose"): h.visible = h.get_meta("pose") == (how if [l, r][i] else "rest")
 
 ## A loose hand at the end of an arm that comes from up, with its back to one side. e: -1 the left, 1 the right.
 static func hang(up: Vector3, side: Vector3, e: float, at: Vector3) -> Transform3D:
@@ -299,6 +341,18 @@ static func hang(up: Vector3, side: Vector3, e: float, at: Vector3) -> Transform
 	up = up.normalized()
 	side = (side - up * up.dot(side)).normalized()
 	return Transform3D(Basis(up, side, up.cross(side)) * Basis(a, b, a.cross(b)).transposed(), at)
+
+## Which way an elbow goes so that the wrist of a hand that holds something is as straight as it can be. or_: where it goes otherwise.
+func elbow(hold: Transform3D, i: int, from: Vector3, or_: Vector3) -> Vector3:
+	var m := Vector3(-1 if i == 0 else 1, 1, 1)
+	var wrist := hold * (WRIST * m * look.hand())
+	var line := (wrist - from).normalized()
+	var usual := (or_ - line * or_.dot(line)).normalized()
+	var best := wrist + hold.basis * (UP_ARM * m).normalized() * FORE - from
+	best = (best - line * best.dot(line)).normalized()
+	# no further round than a shoulder turns, and hardly at all with a straight arm, where it would only twist the sleeve
+	var most := deg_to_rad(30) * smoothstep(0, .12, 1 - from.distance_to(wrist) / (UPPER + FORE))
+	return usual.rotated(line, clampf(usual.signed_angle_to(best, line), -most, most))
 
 ## A hand whose grip lies along y (the thumb is at the lower end), with the forearm coming from a.
 static func grip(y: Vector3, a: Vector3, at: Vector3) -> Transform3D:
@@ -332,7 +386,9 @@ func put(hip: Vector3, lean: Vector3, x: Vector3, gaze: Vector3, feet: Array[Vec
 			hip += want * .5 if mode == HOLD else Vector3(want.x, 0, want.z) * .5 # sitting, further forward on the seat
 			lean = (lean * .485 * tall + want * .5).normalized()
 			x = (x - lean * x.dot(lean)).normalized() if absf(x.dot(lean)) > .3 else x
-	for m in _round: m.set_shader_parameter("lean", lean)
+	for m in _round:
+		m.set_shader_parameter("lean", lean)
+		m.set_shader_parameter("across", frame(x, lean).x)
 	_bones.position = hip # the bones are kept close to it: far from it, the smallest error in how a point is shared between bones pulls it out into a spike
 	_bone(TRUNK, frame(x, lean) * Basis.from_scale(Vector3(tall * wide, tall, tall * deep)), hip)
 	var s := hip + lean * .485 * tall
@@ -367,10 +423,10 @@ func ease(t: float, gaze := Vector3.FORWARD) -> Transform3D:
 	var up := Vector3.UP
 	var c := 0 if look.lefty() else 1
 	var e := 1.0 if c == 1 else -1.0
-	var club := Vector3(.10 * e, -1, -.56).normalized()
-	var held := hip + Vector3(.285 * e, -.050, -.105)
+	var club := Vector3(.10 * e, -1, -1.1).normalized() # a wrist that is straight holds a club about 50 degrees from the arm
+	var held := hip + Vector3(.285 * e, -.080, -.045)
 	var holds: Array[Transform3D] = [hang(Vector3(.10 * e, 1, .10), Vector3(-e, 0, -.25), -e, hip + Vector3(-.262 * e, -.075, -.035)), grip(-club, Vector3.FORWARD, held)]
-	holding(c == 0, c == 1)
+	holding(c == 0, c == 1, "carry")
 	if c == 0: holds.reverse()
 	var feet: Array[Vector3] = [Vector3(-.125, .075, .01), Vector3(.125, .075, -.01)]
 	var elbows: Array[Vector3] = [Vector3(-.45, -.1, 1), Vector3(.55, -.1, 1)]

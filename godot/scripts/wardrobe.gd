@@ -149,6 +149,7 @@ func open(l: Look) -> void:
 	look = Look.from(l.pack())
 	visible = true
 	_view.render_target_update_mode = SubViewport.UPDATE_ALWAYS
+	get_viewport().disable_3d = true # the course behind it is covered, and is most of the work
 	turn = .45
 	near = 1
 	_eye = Vector3(0, .95, 4.4)
@@ -159,6 +160,7 @@ func open(l: Look) -> void:
 func close() -> void:
 	visible = false
 	_view.render_target_update_mode = SubViewport.UPDATE_DISABLED
+	get_viewport().disable_3d = false
 	done.emit(look)
 
 func _changed() -> void:

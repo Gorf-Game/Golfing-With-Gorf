@@ -184,6 +184,34 @@ def rest(grip):
     return x
 
 
+def carry(grip):
+    """A club carried at your side in one hand: as "grip", but the thumb closes over the front to meet the fingers."""
+    J = [joints(pose(grip), i) for i in (2, 3)]
+    y = (J[0][3] + J[1][3])[1] / 2
+
+    def whole(a):
+        x = grip.copy()
+        x[23:28] = a
+        return x
+
+    def cost(a):
+        x = whole(a)
+        M = pose(x)
+        t = joints(M, 1)
+        tip, last = t[3], t[2]
+        e = [(tip - [0.0265, y, 0.0225]) * [1, 0.8, 1] * 1000, (last - [0.004, y - 0.004, 0.0310]) * [0.5, 0.4, 0.9] * 1000]
+        v = skin(M, P0, WE)
+        me = WE[:, BONES.index("finger1-3.R")] + WE[:, BONES.index("finger1-2.R")] > 0.5
+        e.append(np.maximum(RAD + 0.0003 - np.hypot(v[me, 0], v[me, 2]), 0) * 700)
+        for i in (0, 1):  # and it lies on the fingers, not in them
+            for q in (J[i][3], (J[i][3] + J[i][2]) / 2):
+                e.append(np.maximum(0.0078 - np.linalg.norm(v[me] - q, axis=1), 0) * 500)
+        return np.concatenate([*e, a[:3] * 1.5, a[3:] * 1.0])
+    best = min((least_squares(cost, s, bounds=(LO[23:28], HI[23:28]), max_nfev=200) for s in ([0, 0, 0, .3, .5], [.5, 0, .4, .4, .6], [-.5, .3, 0, .3, .6], [0, -.5, .5, .5, .5])), key=lambda r: r.cost)
+    print("carry", round(best.cost, 2), best.x.round(2), joints(pose(whole(best.x)), 1).round(4).tolist())
+    return whole(best.x)
+
+
 def write(name, x, folder):
     M = pose(x)
     v = skin(M, P0, WE)
@@ -262,6 +290,7 @@ if __name__ == "__main__":
     print(g.x)
     write("grip", g.x, sys.argv[2])
     write("rest", rest(g.x), sys.argv[2])
+    write("carry", carry(g.x), sys.argv[2])
     for name, h, fr in (("pinch", F.PINCH, [[-0.3, 0.9, 0], [-0.6, 0.7, 0], [0.5, 0.3, -0.8]]), ("hold", F.HOLD, [[0, 0.1, 0.95], [0, 0.9, -0.3], [0.95, 0, 0.1]])):
         g = solve(points_cost(h), [begin(fr, h["wrist"], b) for b in (0.4, 0.8)])
         print(name, round(g.cost, 2))

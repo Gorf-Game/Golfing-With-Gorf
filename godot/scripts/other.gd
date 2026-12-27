@@ -202,13 +202,13 @@ func _pose(dt: float) -> void:
 		var rc := 1.0 if Ball.CLUBS[club].h == "wood" else .62 if putt else .82
 		var s := o - R * (rc - .17) + up * (1.33 if putt else 1.37)
 		f_flat = R
-		hip = o - R * (rc + .13) + up * .90 + F * clampf(-a, -1, 2) * .03
+		hip = o - R * (rc + .13) + up * .90 + F * (clampf(-a, -1, 2) * .03 - .055) # behind the ball
 		lean = (s - hip).normalized()
 		var tr := clampf(hand, -3, 3.4) * (.18 if putt else .42)
 		f = R * cos(tr) - F * sin(tr)
-		x = f.cross(up)
+		x = (f.cross(up) - up * .20).normalized() # the hand further down the club has its shoulder lower
 		for k: float in [1, -1]:
-			var p := o - R * (rc + .02) + F * k * (.15 if putt else .23)
+			var p := o - R * (rc + .02) + F * (k * (.15 if putt else .23) - .055)
 			var there := m * p
 			p.y = Course.ground(there.x, there.z) + .075
 			feet.append(p)
@@ -218,13 +218,13 @@ func _pose(dt: float) -> void:
 		r0 = r0.normalized()
 		var back: Vector3 = (-F + r0 * r0.dot(F)).normalized()
 		var at := func(t: float) -> Vector3: return r0 * cos(t) + back * sin(t)
-		var hn: Vector3 = s + at.call(clampf(lerpf(a, hand, .35) * (.95 if putt else .62), -2.3, 2.2)) * .50
-		_dir = at.call(a)
+		var hn: Vector3 = s + at.call(clampf(lerpf(a, hand, .35) * (.95 if putt else .62), -2.3, 2.2)) * (.55 if putt else .58) - back.cross(r0).normalized() * (.07 if putt else .11) # the arms hang, so the hands are below the line from the shoulders to the ball
+		tip = s + at.call(a) * length
+		_dir = (tip - hn).normalized()
 		_right = R
 		held = hn
-		tip = hn + _dir * (length - .50)
 		var turn := Golfer.on_club(_dir, r0, back, a, putt)
-		hands = [Transform3D(turn, hn - _dir * .035), Transform3D(turn, hn + _dir * .045)]
+		hands = [Transform3D(Basis(_dir, -Golfer.SPREAD) * turn, hn - _dir * .035), Transform3D(Basis(_dir, Golfer.SPREAD) * turn, hn + _dir * .045)]
 		gaze = F if a < -1.2 else (o - s).normalized()
 	else:
 		f = Vector3(sin(yaw), 0, -cos(yaw))
@@ -250,8 +250,10 @@ func _pose(dt: float) -> void:
 			feet.append(p)
 			var sw := -sin(w) * (.24 + run * .1) * k
 			hang.append(s + x * e * .27 + up * (-.50 + run * .2 + absf(sw) * .12) + f * (.07 + sw + run * .1))
+		hang[c] += up * (-.05 * (1 - run)) - f * .03
 		held = hang[c]
-		_dir = (f * .62 - up).normalized()
+		var slope := lerpf(.83, 1.5, run) # about 50 degrees in front of the arm, wherever that swings
+		_dir = f * sin(slope) - up * cos(slope)
 		_right = x
 		var loose := -1.0 if c == 1 else 1.0
 		hands = [Figure.hang(up - f * (.25 + run * .8), x * loose + f * .25, loose, hang[1 - c]), Figure.grip(-_dir, up, held)]
@@ -266,10 +268,13 @@ func _pose(dt: float) -> void:
 		feet = [m * feet[1], m * feet[0]]
 		hands = Golfer.swapped(m, hands)
 	var elbows: Array[Vector3] = []
-	for e: float in [-1, 1]: elbows.append(-up + x * e * .5 if how == 1 else -up * .5 - f + x * e * .4)
+	for i in 2:
+		var e := -1.0 if i == 0 else 1.0
+		elbows.append(-up + x * e * .5 if how == 1 else -up * .5 - f + x * e * .4)
+		if how == 1: elbows[i] = body.elbow(hands[i], i, hip + lean * .485 + x * e * .185, elbows[i])
 	body.put(hip, lean, x, gaze, feet, x.cross(up) * -1 if how != 1 else f_flat, hands, up if how == 3 else f, elbows, Figure.SEAT if how == 3 else Figure.HOLD if how == 1 else Figure.FREE)
 	var on := held != Vector3.INF
-	body.holding(how == 1 or how == 3 and news.q == "" or on and lefty, how == 1 or how == 3 and news.q == "" or on and not lefty)
+	body.holding(how == 1 or how == 3 and news.q == "" or on and lefty, how == 1 or how == 3 and news.q == "" or on and not lefty, "grip" if how == 1 or how == 3 else "carry")
 	if on and how != 1: # the club goes where the hand is
 		held = hands[c].origin
 		tip = held + _dir * minf(.92, (held.y - g0 - clampf(v[LIFT], 0, 6) - .03) / -_dir.y)

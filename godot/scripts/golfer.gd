@@ -105,6 +105,8 @@ func sit(b: Buggy, steering: bool) -> void:
 		hands[i].global_transform = w * Transform3D(Basis(Vector3.LEFT, Vector3.DOWN, Vector3.BACK), Vector3(e * .165, .02, .012))
 		_reach(i, b.transform * Vector3(-.27 + e * .27, 1.0, .62), Vector3.DOWN)
 
+const SPREAD := .5 ## how far each hand is turned outwards round the grip, as the arms come from both sides
+
 ## How a hand sits on the club: the club points along dir, and swings in the plane of r0 and back. The forearms turn as the club goes round.
 static func on_club(dir: Vector3, r0: Vector3, back: Vector3, a: float, putt: bool) -> Basis:
 	var n := back.cross(r0).normalized() # out of the plane, up and away from you
@@ -139,15 +141,15 @@ func pose(club: int, sw: Swing, org: Vector3, eye: Vector3, F: Vector3, R: Vecto
 	# the hands turn less than the club, so the wrists hinge
 	var hg := lerpf(sw.a, sw.hand, .35)
 	c.y -= (1 - e) * .7
-	var hp: Vector3 = c + at.call(clampf(hg * (.95 if putt else .6), -2.1, 2.15)) * ARM
-	var dir: Vector3 = at.call(sw.a)
-	var tip := hp + dir * (length - ARM)
+	var hp: Vector3 = c + at.call(clampf(hg * (.95 if putt else .6), -2.1, 2.15)) * ARM - back.cross(r0).normalized() * (.07 if putt else .15) # the arms hang: the hands are nearer to you than the line from the shoulders to the ball, and in sight past the forearms
+	var tip: Vector3 = c + at.call(sw.a) * length
+	var dir := (tip - hp).normalized()
 	between(shaft, tip - dir * NECK if putt else tip, hp - dir * .12)
 	var turned := along(-dir)
 	grip.transform = Transform3D(turned, hp + dir * .015)
 	var turn := on_club(dir, r0, back, sw.a, putt)
-	hands[0].transform = Transform3D(turn, hp - dir * .038)
-	hands[1].transform = Transform3D(turn, hp + dir * .046)
+	hands[0].transform = Transform3D(Basis(dir, -SPREAD) * turn, hp - dir * .038)
+	hands[1].transform = Transform3D(Basis(dir, SPREAD) * turn, hp + dir * .046)
 	var tr := clampf(hg, -2.2, 2.6) * .2
 	var drop := Vector3(0, .03, 0)
 	var sl := c + F * .17 * cos(tr) + R * (-.12 + .17 * sin(tr)) - drop
