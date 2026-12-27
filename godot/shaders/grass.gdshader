@@ -53,6 +53,7 @@ void vertex() {
 		if (m.z < 0.0 || m.w < 0.0 || m.x < -1.25) hgt = 0.0;
 		if (rocky > 0.0) hgt *= 1.0 - smoothstep(0.65, 0.95, length(sl));
 		hgt *= 1.0 + 0.35 * dry * dp;
+		if (alp > 0.0) hgt *= 1.0 - 0.8 * smoothstep(24.0, 46.0, m.y + (ns(root * 0.08) - 0.5) * 22.0);
 		if (arid > 0.0) hgt *= mix(1.0, 0.75 * step(0.80, ns(root * 0.55)) * step(0.45, ins.w), arid * smoothstep(first - 0.4, first + 0.2, m.y)); // a dry tuft here and there
 		hgt *= ed * (0.6 + 0.8 * ins.w);
 		if (autumn > 0.0) hgt *= 1.0 - 0.82 * under(root); // pressed down by the fallen leaves

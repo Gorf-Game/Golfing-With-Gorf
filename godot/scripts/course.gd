@@ -277,8 +277,9 @@ func _plan() -> void:
 const COAST := 110.0 ## further from the shore than this, it makes no difference
 
 func at_sea(p: Vector2) -> bool:
-	for a in seas: if within(p, a): return true
-	return false
+	var wet := false
+	for a in seas: if within(p, a): wet = not wet # a ring inside another is an island
+	return wet
 
 ## Whether a point is in an outline. (Geometry2D's own now and then gives a wrong answer for a point level with a corner.)
 static func within(p: Vector2, outline: PackedVector2Array) -> bool:
@@ -437,6 +438,11 @@ func heard(ear: Vector3) -> float:
 			var p: Vector2 = q.pts[k]
 			if absf(p.x - ear.x) > 40 or absf(p.y - ear.z) > 40: continue
 			best = maxf(best, (1 - Vector3(p.x, q.y[k], p.y).distance_to(ear) / 40) * minf(1.3, .7 + q.pace * .3))
+	if about.has("river") and best < .6: # a big one murmurs, and its falls roar
+		var d := d_sea(ear.x, ear.z)
+		if d < 45: best = maxf(best, .6 * (1 - maxf(d, 0) / 45))
+		var f: Array = about.get("falls", [])
+		if f: best = maxf(best, 1.3 * (1 - Vector2((f[0] + f[2]) / 2, f[1]).distance_to(Vector2(ear.x, ear.z)) / 260))
 	return minf(best, 1)
 
 func d_pot(x: float, z: float) -> float:

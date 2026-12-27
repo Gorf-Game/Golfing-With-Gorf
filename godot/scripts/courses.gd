@@ -171,6 +171,11 @@ const LOOKS := {
 		wall = Color("d9bf98"), roof = Color("8a4a32"), walls = [Color("b9a083"), Color("c9b598"), Color("a08468"), Color("b0957a"), Color("d3c4aa")], roofs = [Color("80543f"), Color("74493a"), Color("8a6150"), Color("6a5146")], pitch = .45, flag = Vector3(.72, .56, .04),
 		map = ["a5805c", "b28d68", "7f9150"],
 		sky = {low = Vector3(.80, .78, .73), mid = Vector3(.30, .52, .78), top = Vector3(.06, .22, .54), glow = Vector3(.50, .33, .16), sunlit = Vector3(.92, .80, .62), earth = Vector3(.30, .21, .15), clouds = .76}},
+	# alp: over a wooded valley the trees thin out, then bare rock, then snow
+	"mountain": {sun = Vector3(-.62, .50, .46), colour = Color(1.0, .93, .82), energy = 2.5, ambient = .74, haze = Color(.52, .62, .74), fog = .00013, rich = 1.08, hills = [Color("6f7f86"), Color("93a3ad")], high = 0.0,
+		autumn = 0.0, bare = false, frost = 0.0, leaves = 0, falling = [Color("7f8a3a")], lush = .75, sand = Vector3(.80, .77, .70), rocky = 1.0, forest = 1.0, alp = 1.0, stone = Vector3(.86, .98, 1.26), blooms = [],
+		wall = Color("b8a98f"), roof = Color("4c5650"), flag = Vector3(.72, .10, .06), map = ["46573a", "4d6040", "6d8a4a"], shoal = Vector3(.115, .270, .250), depths = Vector3(.020, .105, .115),
+		sky = {low = Vector3(.72, .79, .85), mid = Vector3(.24, .49, .80), top = Vector3(.04, .18, .52), glow = Vector3(.38, .29, .17), sunlit = Vector3(.90, .83, .70), earth = Vector3(.12, .17, .14), clouds = .68}},
 }
 
 ## The places in ALL of the courses you play a round on: all but the driving range.
@@ -199,4 +204,6 @@ const ALL := [
 		streams = [{at = Saltcliff.BURNS[0], wide = 5.0, bank = .7, reach = 9.0}, {at = Saltcliff.BURNS[1], wide = 4.7, bank = .7, reach = 9.0}, {at = Saltcliff.BURNS[2], wide = 4.2, bank = .6, reach = 8.0}], house = [-664.0, -116.0, 13.0, 6.0, 1.45, 8.6], at = Vector2(1210, 2460), rolls = .22, hills = .5, trees = 2300, woods = 1.15, bushes = 700, rough = 11},
 	{name = "Emberrock", time = "In the desert", season = "desert", plan = Emberrock.PLAN, twins = [], land = Emberrock.LAND, relief = true, sandy = true, desert = true, ponds = Emberrock.PONDS, roads = Emberrock.PATHS, houses = Emberrock.HOUSES, lakes = [], seen = 7400.0, hollow = 30.0,
 		house = [614.0, -79.0, 13.0, 6.0, 0.0, 8.6], at = Vector2(-1890, 1340), rolls = .30, hills = .5, trees = 1500, woods = .7, bushes = 2200, rough = 12},
+	{name = "Greyspire", time = "Under the peaks", season = "mountain", plan = Greyspire.PLAN, twins = [], land = Greyspire.LAND, relief = true, sandy = true, sea = Greyspire.SEA, river = Greyspire.FLOW, falls = Greyspire.FALLS, upper = Greyspire.UPPER, shore = {cliff = 3.4, bed = .16}, ponds = Greyspire.PONDS, roads = Greyspire.PATHS, houses = Greyspire.HOUSES, lakes = [], seen = 7600.0,
+		house = [202.0, -389.0, 13.0, 6.0, 0.0, 8.6], at = Vector2(2670, -1980), rolls = .6, hills = .5, mix = [.35, .5, .10, .05], trees = 5200, woods = 1.5, bushes = 900, rough = 11},
 ]

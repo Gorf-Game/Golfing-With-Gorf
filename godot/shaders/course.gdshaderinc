@@ -12,6 +12,7 @@ uniform float straw = 0.0; // 1 where the ground under the pines is deep in need
 uniform float lush = 0.0; // 1 for watered, deep green grass
 uniform float dry = 0.0; // 1 on links by the sea: long grass gone to straw, and pale, thirsty turf
 uniform float rocky = 0.0; // 1 where steep ground is bare rock
+uniform float alp = 0.0; // 1 for a mountain valley: dark forest floor beyond the holes, and where the trees stop on the way up, bare rock and snow
 uniform float arid = 0.0; // 1 where the ground beyond the watered grass is desert
 uniform vec3 stone_c = vec3(1.0); // what the rocks are tinted with
 uniform float first = 13.0; // how far the shorter rough reaches

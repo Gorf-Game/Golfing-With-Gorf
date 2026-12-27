@@ -1,7 +1,7 @@
 class_name Town extends Node3D
 ## Stone houses beside a course: Course.about.houses, each its middle, half width, half depth, turn, floors and kind.
 ## Nobody can get to them, so they are only walls and roofs, in one piece. town.gdshader draws the windows.
-enum {HOUSE, FLAT, SPIRE, STAND}
+enum {HOUSE, FLAT, SPIRE, STAND, CASTLE}
 const FLOOR := 3.1
 const WALLS := [Color("a89a80"), Color("b5a78c"), Color("9d937f"), Color("beb399"), Color("8f8778"), Color("c4bcab")]
 const ROOFS := [Color("4a4e54"), Color("565a5e"), Color("5e5650"), Color("70564a")]
@@ -14,6 +14,7 @@ var rng := RandomNumberGenerator.new()
 ## How high a ball has to be to pass over a house: over the middle of its roof.
 static func tall(h: Array) -> float:
 	if h.size() > 6 and h[6] == STAND: return h[5] * STEP + 1.5
+	if h.size() > 6 and h[6] == CASTLE: return h[5] * FLOOR + 12
 	return h[5] * FLOOR + .5 + (0.0 if h.size() > 6 or minf(h[2], h[3]) > 12 else minf(h[2], h[3]) * .6)
 
 const STEP := .62 ## how much higher each row of a stand is than the one before it
@@ -91,15 +92,14 @@ func _face(at: Transform3D, p: Array, uv: Array, c: Color, size := Vector2.ZERO)
 		st.add_vertex(at * (p[k] as Vector3))
 
 ## A block with windows, from this far down to its eaves.
-func _block(at: Transform3D, w: float, d: float, high: float, c: Color, windows := true) -> void:
-	const DOWN := 5.0
+func _block(at: Transform3D, w: float, d: float, high: float, c: Color, windows := true, down := 5.0) -> void:
 	for s: Array in [[Vector3(-w, 0, d), Vector3(w, 0, d)], [Vector3(w, 0, d), Vector3(w, 0, -d)], [Vector3(w, 0, -d), Vector3(-w, 0, -d)], [Vector3(-w, 0, -d), Vector3(-w, 0, d)]]:
 		var a: Vector3 = s[0]
 		var b: Vector3 = s[1]
 		var long := a.distance_to(b)
 		var up := Vector3(0, high, 0)
-		var low := Vector3(0, -DOWN, 0)
-		_face(at, [a + low, a + up, b + up, b + low], [Vector2(0, -DOWN), Vector2(0, high), Vector2(long, high), Vector2(long, -DOWN)], Color(c, 1), Vector2(long, high) if windows else Vector2.ZERO)
+		var low := Vector3(0, -down, 0)
+		_face(at, [a + low, a + up, b + up, b + low], [Vector2(0, -down), Vector2(0, high), Vector2(long, high), Vector2(long, -down)], Color(c, 1), Vector2(long, high) if windows else Vector2.ZERO)
 
 func _house(h: Array, kind: int) -> void:
 	var w: float = h[2]
@@ -107,6 +107,9 @@ func _house(h: Array, kind: int) -> void:
 	var turn: float = h[4]
 	if kind == STAND:
 		_stand(Transform3D(Basis(Vector3.UP, turn), Vector3(h[0], _ground(h[0], h[1]), h[1])), w, d, int(h[5]))
+		return
+	if kind == CASTLE:
+		_castle(Transform3D(Basis(Vector3.UP, turn), Vector3(h[0], _ground(h[0], h[1]) - .5, h[1])), w, d, int(h[5]))
 		return
 	if d > w: # the roof runs along the longer side
 		var t := w; w = d; d = t
@@ -153,6 +156,69 @@ func _roof(at: Transform3D, w: float, d: float, high: float, rise: float, wall: 
 		_face(at, [Vector3(-w * s, low, (d + e) * s), Vector3(-w * s, ridge, 0), Vector3(w * s, ridge, 0), Vector3(w * s, low, (d + e) * s)],
 			[Vector2.ZERO, Vector2(0, rise * 1.35), Vector2(2 * w, rise * 1.35), Vector2(2 * w, 0)], Color(slate, .5))
 		_face(at, [Vector3(w * s, high, d * s), Vector3(w * s, ridge - .02, 0), Vector3(w * s, high, -d * s)], [Vector2(0, high), Vector2(d, ridge), Vector2(2 * d, high)], Color(wall, 1))
+
+## A grand hotel like a castle: a great tower in the middle, two long wings, a lesser tower at either end, and turrets at the corners, all with steep roofs. Its front looks along its own +z.
+func _castle(at: Transform3D, w: float, d: float, floors: int) -> void:
+	var wall := Color("c9b99b")
+	var slate := Color("4a5a50")
+	var place := func(x: float, z: float) -> Transform3D: return at * Transform3D(Basis.IDENTITY, Vector3(x, 0, z))
+	var tower := func(x: float, z: float, half: float, deep: float, storeys: int, rise: float) -> void:
+		var c: Transform3D = place.call(x, z)
+		var high := storeys * FLOOR + .5
+		_block(c, half, deep, high, wall, true, 24)
+		_hip(c, half + .4, deep + .4, high, rise, slate)
+		for sx: float in [-1, 1]:
+			for sz: float in [-1, 1]:
+				var t: Transform3D = place.call(x + sx * half, z + sz * deep)
+				_round(t, 1.9, high - 10, high + 2.2, wall, slate, 6.5)
+			_stack(place.call(x + sx * half * .55, z), .8, 1.3, high + rise * .4, high + rise + 2.2, wall.darkened(.1)) # chimneys
+	for s: float in [-1, 1]:
+		var from := w * .19
+		var to := w * .84
+		var mid: Transform3D = place.call(s * (from + to) / 2, -d * .08)
+		var half := (to - from) / 2
+		var high := (floors - 3) * FLOOR + .5
+		_block(mid, half, d * .62, high, wall, true, 24)
+		_roof(mid, half, d * .62, high, d * .95, wall, slate)
+		for i in int(half * 2 / 7.0): # gabled bays that break through the roof, and dormers between them
+			var x := -half + 3.6 + i * 7.0
+			for z: float in [-1, 1]:
+				var bay := mid * Transform3D(Basis(Vector3.UP, 0.0 if z > 0 else PI), Vector3(x, 0, z * d * .60))
+				if i % 2 == 0:
+					var side := bay * Transform3D(Basis(Vector3.UP, PI / 2), Vector3(0, 0, -1.2))
+					_block(side, 2.6, 2.1, high + 2.8, wall, true, 24)
+					_roof(side, 2.6, 2.1, high + 2.8, 3.6, wall, slate)
+				else:
+					_stack(bay * Transform3D(Basis.IDENTITY, Vector3(0, 0, -2.6)), .8, 1.4, high + 1.5, high + 3.6, Color("2a3034"))
+					_hip(bay * Transform3D(Basis.IDENTITY, Vector3(0, 0, -2.6)), 1.1, 1.7, high + 3.6, 1.8, slate)
+		tower.call(s * w * .91, 0.0, w * .10, d * .80, floors - 1, 9.0)
+	tower.call(0.0, 0.0, w * .20, d * .95, floors + 2, 13.0)
+	_block(place.call(0, d * 1.15), w * .30, d * .55, FLOOR + 1.2, wall, true, 24) # the terrace
+	_stack(place.call(0, d * 1.15), w * .30 + .3, d * .55 + .3, FLOOR + 1.2, FLOOR + 2.1, wall.darkened(.08))
+
+## A roof that slopes up from all four sides, to a short ridge.
+func _hip(at: Transform3D, w: float, d: float, high: float, rise: float, slate: Color) -> void:
+	var r := maxf(w - d, 0) + minf(w, d) * .18
+	var e := maxf(d - w, 0) + minf(w, d) * .10
+	var c := [Vector3(-w, high, d), Vector3(w, high, d), Vector3(w, high, -d), Vector3(-w, high, -d)]
+	var t := [Vector3(-r, high + rise, e), Vector3(r, high + rise, e), Vector3(r, high + rise, -e), Vector3(-r, high + rise, -e)]
+	for k in 4:
+		var n := (k + 1) % 4
+		var long: float = c[k].distance_to(c[n])
+		_face(at, [c[k], t[k], t[n], c[n]], [Vector2.ZERO, Vector2(long * .4, rise * 1.2), Vector2(long * .6, rise * 1.2), Vector2(long, 0)], Color(slate, .5))
+	_face(at, [t[0], t[3], t[2], t[1]], [Vector2.ZERO, Vector2(0, 1), Vector2.ONE, Vector2(1, 0)], Color(slate, .5))
+
+## A round turret with a pointed roof.
+func _round(at: Transform3D, r: float, from: float, to: float, wall: Color, slate: Color, rise: float) -> void:
+	const N := 8
+	for k in N:
+		var a := Vector3(cos(-k * TAU / N), 0, sin(-k * TAU / N))
+		var b := Vector3(cos(-(k + 1) * TAU / N), 0, sin(-(k + 1) * TAU / N))
+		var y := Vector3(0, from, 0)
+		var z := Vector3(0, to, 0)
+		_face(at, [a * r + y, a * r + z, b * r + z, b * r + y], [Vector2(0, from), Vector2(0, to), Vector2(1.5, to), Vector2(1.5, from)], Color(wall, 1))
+		_face(at, [y - Vector3(0, 2.2, 0), a * r + y, b * r + y], [Vector2.ZERO, Vector2(0, 2), Vector2(1, 2)], Color(wall, 1))
+		_face(at, [a * (r + .35) + z, z + Vector3(0, rise, 0), b * (r + .35) + z], [Vector2.ZERO, Vector2(.8, rise), Vector2(1.6, 0)], Color(slate, .5))
 
 func _stack(at: Transform3D, w: float, d: float, from: float, to: float, c: Color) -> void:
 	var p := [Vector3(-w, 0, d), Vector3(w, 0, d), Vector3(w, 0, -d), Vector3(-w, 0, -d)]

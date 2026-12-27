@@ -122,6 +122,7 @@ func _ready() -> void:
 		m.set_shader_parameter("dry", look.get("dry", 0.0))
 		m.set_shader_parameter("rocky", look.get("rocky", 0.0))
 		m.set_shader_parameter("arid", look.get("arid", 0.0))
+		m.set_shader_parameter("alp", look.get("alp", 0.0))
 		if look.has("stone"): m.set_shader_parameter("stone_c", look.stone)
 		m.set_shader_parameter("first", float(Course.about.get("rough", 13)))
 		if look.has("sand"): m.set_shader_parameter("sand_c", look.sand)
