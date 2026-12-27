@@ -20,6 +20,9 @@ SPEC = {
         out=[(150, 1310), (100, 1262), (60, 1246), (30, 1226), (-2, 1206), (-91, 1149), (-168, 1099), (-192, 1104), (-216, 1080), (-245, 1052), (-271, 1026), (-298, 990), (-326, 954), (-347, 915), (-343, 904), (-324, 829), (-309, 777), (-294, 724), (-291, 707), (-300, 685), (-319, 643), (-338, 604), (-350, 600), (-410, 600), (-410, 1310)]),
     "saltcliff": dict(at=(36.565, -121.945), turn=-.7, land=(-735, -805, 1536, 640), course="Pebble Beach Golf Course", number=7, up=1.0, round=5000,
         mine=lambda t, inside: inside and not t.get("name"), clubhouse="Pebble Beach Golf Links", near=130, floors=(2, 1), sandy=True, fairways=95, joined=((3, 2, 1), (6, 7), (0,)), tracks=("cartpath", "path"), coast=[(9000, 6000), (-9000, 6000), (-9000, -2000)]),
+    # stands: x, z, half width, half depth, turn (they look along their own +z), rows. round_: bends of its own for a hole, round a lake. round: how far the hills beyond go. grow: how much higher they stand than they are
+    "emberrock": dict(at=(33.6398, -111.9155), turn=0.0, land=(-850, -566, 1088, 704), course="TPC Scottsdale Stadium Course", number=8, up=1.0, round=7600, grow=1.6, first=12.0,
+        mine=lambda t, inside: inside, clubhouse="(none)", near=130, floors=(2, 1), sandy=True, fairways=95, joined=(), tracks=("cartpath", "path"), skip=[(614, -79)], round_={13: [(-520, -22), (-592, -132)]}, around=16),
 }
 
 def main(name):
@@ -41,11 +44,13 @@ def main(name):
         shore = shore.simplify(s.get("fine", 2.5)); s["sea"] = [[(round(x, 1), round(z, 1)) for x, z in list(shore.coords) + s["coast"]]]
         s["islets"] = [[round(l.centroid.x, 1), round(l.centroid.y, 1), round(math.sqrt(Polygon(l).area / math.pi), 1)] for l in every if l.is_ring and l is not shore and Polygon(l).area < 3000]
     sea = unary_union([Polygon(q).buffer(0) for q in s.get("sea", [])])
+    ponds = [shape(e) for e in data if "first" in s and tag(e).get("natural") == "water" and shape(e).distance(course) < 5 and shape(e).area > 200] # lakes with the shape they have on the map
+    ponds = [p for w in ponds for p in getattr(w.simplify(.8), "geoms", [w.simplify(.8)]) if p.area > 200]
     greens = [shape(e) for e in data if tag(e).get("golf") == "green"]
     holes, used = [], {}
     for i in range(1, 19):
         e = next(e for e in data if tag(e).get("golf") == "hole" and tag(e).get("ref") == str(i) and s["mine"](tag(e), course.distance(Point(line(e)[0])) < 30))
-        at = line(e); g = min(range(len(greens)), key=lambda k: greens[k].distance(Point(at[-1]))); used.setdefault(g, []).append(i); holes.append([int(tag(e)["par"]), at, g])
+        at = line(e); at[1:-1] = s.get("round_", {}).get(i, at[1:-1]); g = min(range(len(greens)), key=lambda k: greens[k].distance(Point(at[-1]))); used.setdefault(g, []).append(i); holes.append([int(tag(e)["par"]), at, g])
     out = []
     for i, (par, at, g) in enumerate(holes): # its middle: well inside its own end of the green
         mine = greens[g]; others = [holes[k - 1][1][-1] for k in used[g] if k != i + 1]; end = Point(at[-1])
@@ -70,9 +75,9 @@ def main(name):
             l = LineString(at); wide = lambda d: 15 + 3 * math.sin(d * .03 + i)
             bits = [l.interpolate(d).buffer(wide(d)) for d in np.arange(s["fairways"], l.length - 14, 5) if fair.distance(l.interpolate(d)) > 14]
             if bits: fair = unary_union([fair] + bits)
-        fair = fair.buffer(5).buffer(-10).buffer(5).difference(sea.buffer(9))
+        fair = fair.buffer(5).buffer(-10).buffer(5).difference(sea.buffer(9)).difference(unary_union(ponds).buffer(4))
     pots = []; sand = Polygon()
-    if s.get("sandy"): sand = unary_union([shape(e).buffer(.6).buffer(-.3) for e in data if (tag(e).get("golf") == "bunker" or tag(e).get("natural") == "beach") and shape(e).distance(land) == 0]).difference(mown.buffer(.8)); fair = fair.difference(sand.buffer(1.2))
+    if s.get("sandy"): sand = unary_union([shape(e).buffer(.6).buffer(-.3) for e in data if (tag(e).get("golf") == "bunker" or tag(e).get("natural") == "beach") and shape(e).distance(land) == 0]).difference(mown.buffer(.8)).difference(unary_union(ponds).buffer(1)); fair = fair.difference(sand.buffer(1.2))
     for e in data:
         if tag(e).get("golf") != "bunker" or s.get("sandy"): continue
         p = shape(e)
@@ -109,7 +114,7 @@ def main(name):
         t = tag(e)
         if not t.get("building"): continue
         p = shape(e)
-        if p.is_empty or p.area < 45 or p.centroid.distance(land) > 25 or s["clubhouse"] in t.get("name", "") or sea.contains(p.centroid): continue
+        if p.is_empty or p.area < 45 or any(p.distance(Point(q)) < 9 for q in s.get("skip", ())) or p.centroid.distance(land) > 25 or s["clubhouse"] in t.get("name", "") or sea.contains(p.centroid): continue
         if "out" in s and not Polygon(s["out"]).buffer(-3).contains(p.centroid) or "out" not in s and (p.distance(course) > s["near"] or p.distance(unary_union([fair, mown] + [LineString(at) for _, at, _ in holes])) < 16): continue
         q = list(p.minimum_rotated_rectangle.exterior.coords); u, v = [np.subtract(q[k + 1], q[k]) for k in (0, 1)]
         m = p.minimum_rotated_rectangle.centroid; k = math.sqrt(max(p.area / p.minimum_rotated_rectangle.area, .6))
@@ -126,24 +131,35 @@ def main(name):
                 houses.append([round(x, 1), round(z, 1), round(w, 1), round(rng.uniform(3.8, 5.4), 1), round(t["turn"], 3), float(rng.choice([2, 2, 2, 3, 3])), ""])
         for x, z, r, floors in t["spires"]: houses.append([x, z, r, r, t["turn"], floors, "", 2])
     houses = [h[:6] + h[7:] for h in houses]
+    if "around" in s: # stands on either side of a short hole and behind its green, looking at it
+        at = holes[s["around"] - 1][1]; a, b = np.array(at[0]), np.array(at[-1]); d = (b - a) / np.hypot(*(b - a)); w = np.array([-d[1], d[0]]); long = np.hypot(*(b - a))
+        look = lambda v: round(math.atan2(v[0], v[1]), 3) # its own +z turned this way
+        for side in (1, -1):
+            for k in range(int(long // 25)): m = a + d * (20 + k * 25) + w * side * 32; houses.append([round(m[0], 1), round(m[1], 1), 12.3, 6.5, look(-w * side), 14.0, 3])
+        for t in np.radians((-62, -31, 0, 31, 62)): v = d * math.cos(t) + w * math.sin(t); m = b + v * 38; houses.append([round(m[0], 1), round(m[1], 1), 10.4, 6.5, look(-v), 14.0, 3])
     scrub = unary_union([shape(e) for e in data if tag(e).get("natural") == "scrub"]).intersection(land)
     X, Z = np.meshgrid(x0 + np.arange(nx + 1) * CELL, z0 + np.arange(nz + 1) * CELL); P = shapely.points(X.ravel(), Z.ravel())
     def far(area, most=60):
         shapely.prepare(area); edge = area.boundary; shapely.prepare(edge)
         return np.clip(np.where(shapely.contains(area, P), -1, 1) * shapely.distance(P, edge), -20, most)
-    np.stack([far(fair), far(mown), far(scrub), far(sand)], 1).astype("<f4").tofile(HERE / f"maps/{name}.shape")
+    short = far(fair)
+    if "first" in s: # beyond the watered grass it is desert: there the distance starts from "first", however near the fairway is
+        tees = unary_union([Point(at[0]).buffer(9) for _, at, _ in holes]); green = unary_union([shape(e) for e in data if tag(e).get("golf") in ("rough", "tee", "driving_range") or tag(e).get("landuse") == "grass"] + [fair.buffer(5), mown.buffer(6), tees]).buffer(2).buffer(-2); r = far(green)
+        short = np.where(r > 0, s["first"] + r, np.maximum(np.minimum(short, s["first"] - 4.5), s["first"] + 3 * r))
+    np.stack([short, far(mown), far(scrub), far(sand)], 1).astype("<f4").tofile(HERE / f"maps/{name}.shape")
     twins = [v for v in used.values() if len(v) > 1]
     rows = lambda a: "[\n\t" + ",\n\t".join(", ".join(json.dumps([float(u) for u in v]) for v in a[i:i + 6]) for i in range(0, len(a), 6)) + "]"
     text = f"class_name {name.capitalize()} extends RefCounted\n## Made by tools/maps.py from OpenStreetMap ((c) OpenStreetMap contributors, ODbL). Change it there.\nconst LAND := {list(s['land'])}\nconst PLAN := [\n" + ",\n".join(out) + "]\n"
     text += f"## Holes that share a green.\nconst TWINS := {twins}\nconst POTS := {rows(pots)}\nconst BURNS := {json.dumps(streams)}\nconst PATHS := {json.dumps(paths)}\nconst BRIDGES := {bridges}\n## Out of bounds: the town.\nconst OUT := {[[float(v) for v in q] for q in s.get('out', [])]}\n"
     if "sea" in s: text += f"const SEA := {[[[float(v) for v in q] for q in a] for a in s['sea']]}\n"
+    if ponds: text += f"const PONDS := {[[[round(v, 1) for v in q] for q in list(p.exterior.coords)[:-1]] for p in ponds]}\n"
     if s.get("islets"): text += f"const ISLETS := {s['islets']}\n"
-    if "up" in s: relief(name, s, place, sea, east)
+    if "up" in s: relief(name, s, place, sea, east, ponds)
     text += "## Beside the course: middle, half width, half depth, turn, floors, and 2 for a church spire.\nconst HOUSES := " + rows(houses) + "\n"
     (HERE.parent / f"scripts/{name}.gd").write_text(text)
     print(len(pots), "bunkers,", len(streams), "streams,", len(paths), "paths,", len(houses), "houses, scrub", round(scrub.area), "m2; par", sum(h[0] for h in holes))
 
-def relief(name, s, place, sea, east):
+def relief(name, s, place, sea, east, ponds=()):
     """assets/relief_<number>.bin: the real height of the land. Two nets, each: x, z, step, points across and down, then heights in twentieths of a metre over the game's water,
     and for the second, of the country all round, also how far from the sea each point is, in metres up to 127."""
     a = np.load(HERE / f"maps/{name}.heights.npz"); la, lo = s["at"]; c, n = math.cos(s["turn"]), math.sin(s["turn"]); WATER = -1.3
@@ -157,7 +173,12 @@ def relief(name, s, place, sea, east):
         for _ in range(2):
             for ax in (0, 1): k = np.cumsum(np.concatenate([np.repeat(np.take(h, [0], ax), r + 1, ax), h, np.repeat(np.take(h, [-1], ax), r, ax)], ax), ax); m = h.shape[ax]; h = (np.take(k, np.arange(2 * r + 1, m + 2 * r + 1), ax) - np.take(k, np.arange(0, m), ax)) / (2 * r + 1)
         return h
-    out = b""; x0, z0, nx, nz = s["land"]
+    out = b""; x0, z0, nx, nz = s["land"]; levels = []
+    for p in ponds: # in the game all water lies at one level, so the land is raised or lowered a little round each lake
+        q = np.array([p.exterior.interpolate(t, normalized=True).coords[0] for t in np.linspace(0, 1, 40)]); levels.append((p, float(np.percentile(real(q[:, 0], q[:, 1], "fine"), 30)))); print("lake", [round(v) for v in p.bounds], round(levels[-1][1], 1))
+    def off(X, Z):
+        if not levels: return 0
+        P = shapely.points(X.ravel(), Z.ravel()); w = [1 / (shapely.distance(P, p) + 25) ** 2 for p, _ in levels]; return (sum(a * l for a, (_, l) in zip(w, levels)) / sum(w)).reshape(X.shape)
     for part, step, lo_, hi in (("fine", 10.0, (x0 - 30, z0 - 30), (x0 + nx * CELL + 30, z0 + nz * CELL + 30)), ("wide", 60.0, (x0 - s["round"], z0 - s["round"]), (x0 + nx * CELL + s["round"], z0 + nz * CELL + s["round"]))):
         q = 5 if part == "fine" else 1; X, Z = np.meshgrid(np.arange(lo_[0], hi[0], step / q), np.arange(lo_[1], hi[1], step / q))
         h = real(X, Z, part)
@@ -168,7 +189,9 @@ def relief(name, s, place, sea, east):
                 miss = w < .02; bv, bw = blur(v, r), blur(w, r); v, w = np.where(miss, bv, v), np.where(miss, bw, w)
             h = np.where(w > 1e-5, v / w, 2)
         if part == "fine": h = blur(h, 2)
-        h = (h - s["up"]) + WATER
+        h = (h - s["up"]) + WATER - off(X, Z) + (2 * s["up"] + .2 if levels else 0)
+        if levels: h = np.where(h < 1.6, 1.6 - .7 * (1 - np.exp(np.minimum(h - 1.6, 0) / .7)), h) # no dry ground under the level of the lakes
+        if "grow" in s and part == "wide": m = np.hypot(X, Z); h = np.where(h > 0, h * (1 + (s["grow"] - 1) * np.clip((m - 1500) / 3000, 0, 1)), h)
         h = h[::q, ::q]; out += np.array([lo_[0], lo_[1], step, h.shape[1], h.shape[0]], "<f4").tobytes() + np.clip(np.round(h * 20), -32000, 32000).astype("<i2").tobytes()
         if part == "wide": out += (np.clip(np.round(d), -127, 127) if not sea.is_empty else np.full(h.shape, 127)).astype("i1").tobytes()
         print(part, h.shape, round(float(h.min()), 1), round(float(h.max()), 1))

@@ -70,7 +70,7 @@ func _ready() -> void:
 # ---------- who is about ----------
 func _names(kind: String) -> Array:
 	match kind:
-		"squirrel": return ["squirrel_grey" if Course.about.season in ["spring", "south"] else "squirrel"]
+		"squirrel": return ["squirrel_grey" if Course.about.season in ["spring", "south", "desert"] else "squirrel"]
 		"robin": return ["robin", "robin_fly"]
 		"crow": return ["crow", "crow_fly"]
 		"hawk": return ["hawk_fly"]
@@ -138,7 +138,7 @@ static func _tree_by(x: float, z: float, r: float) -> Dictionary:
 	var best := {}
 	for t: Dictionary in Course.trees_near(x, z):
 		var d := Vector2(t.x - x, t.z - z).length()
-		if d < r and not Course.SPECIES[t.k].cone:
+		if d < r and t.k != 5 and not Course.SPECIES[t.k].cone:
 			r = d
 			best = t
 	return best
@@ -149,8 +149,8 @@ func bring(kind: String, cam: Camera3D, me: Vector2, tries := 10) -> int:
 	for i in tries:
 		var p := me + Vector2.from_angle(randf() * TAU) * randf_range(k.from, k.to)
 		if kind == "duck": # on a lake, wherever there is one
-			if not Course.lakes: return 0
-			var l: Array = Course.lakes[randi() % Course.lakes.size()]
+			if not Course.waters: return 0
+			var l: Array = Course.waters[randi() % Course.waters.size()]
 			p = Vector2(l[0], l[1]) + (Vector2(randf_range(-.7, .7) * l[2], randf_range(-.7, .7) * l[3])).rotated(l[4])
 			var far := p.distance_to(me)
 			if far < k.from or far > k.to: continue
@@ -568,8 +568,8 @@ func _walk(b: Beast, basis: Basis) -> Basis:
 # ---------- fish ----------
 ## A place in deep water that you can see from the bank, or INF.
 func _water_by(me: Vector2, near: float, far: float) -> Vector2:
-	for i in 8 if Course.lakes else 0:
-		var l: Array = Course.lakes[randi() % Course.lakes.size()]
+	for i in 8 if Course.waters else 0:
+		var l: Array = Course.waters[randi() % Course.waters.size()]
 		if Vector2(l[0], l[1]).distance_to(me) - maxf(l[2], l[3]) > far: continue
 		var p := me + Vector2.from_angle(randf() * TAU) * randf_range(near, far)
 		if randf() < .5: p = Vector2(l[0], l[1]) + Vector2(randf_range(-.8, .8) * l[2], randf_range(-.8, .8) * l[3]).rotated(l[4])

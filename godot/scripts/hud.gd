@@ -359,7 +359,7 @@ func show_course(coming := -1) -> void:
 	var yards := 0
 	for i in Course.holes.size(): yards += Course.yards(i)
 	var q: Dictionary = Courses.ALL[Course.id if coming < 0 else coming]
-	(start.get_child(0).get_child(1) as Label).text = "Driving range. Endless balls, and greens from 50 to 250 yards." if coming < 0 and q.has("mats") else "%s, %s. Eighteen holes, par 72, %s yards." % [q.name, q.time.to_lower(), "%d,%03d" % [yards / 1000, yards % 1000]] if coming < 0 else "Going to %s..." % q.name
+	(start.get_child(0).get_child(1) as Label).text = "Driving range. Endless balls, and greens from 50 to 250 yards." if coming < 0 and q.has("mats") else "%s, %s. Eighteen holes, par %d, %s yards." % [q.name, q.time.to_lower(), Course.holes.reduce(func(n: int, h: Dictionary) -> int: return n + h.par, 0), "%d,%03d" % [yards / 1000, yards % 1000]] if coming < 0 else "Going to %s..." % q.name
 	for i in courses.size(): courses[i].set_pressed_no_signal(i == (Course.id if coming < 0 else coming))
 
 func why(text: String) -> void:
@@ -578,7 +578,7 @@ func _picker() -> void:
 	var v := card(_full(CenterContainer.new(), picker), 0)
 	v.add_theme_constant_override("separation", 18)
 	var head := _label(34, 600, PALE); head.text = "Choose a course"; v.add_child(head)
-	var all := _label(17, 500, PALE); all.text = "All of them are 18 holes, par 72."; all.modulate.a = .8; v.add_child(all)
+	var all := _label(17, 500, PALE); all.text = "All of them are 18 holes."; all.modulate.a = .8; v.add_child(all)
 	var row := GridContainer.new(); row.columns = 5; row.add_theme_constant_override("h_separation", 16); row.add_theme_constant_override("v_separation", 18); v.add_child(row)
 	for i in Courses.ALL.size():
 		if Courses.ALL[i].has("mats"): # it has a button of its own

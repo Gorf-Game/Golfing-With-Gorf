@@ -6,7 +6,7 @@ signal keep_off ## you tried to drive on a green
 signal bumped(v: float)
 signal stepped_out
 
-const TOP := {"path": 16.5, "fairway": 14.8, "rough": 13.0, "deep": 10.5, "sand": 6.5} ## metres a second. Running is 7.2.
+const TOP := {"path": 16.5, "fairway": 14.8, "rough": 13.0, "deep": 10.5, "desert": 11.5, "sand": 6.5} ## metres a second. Running is 7.2.
 const BOOST := [.6, 1.5] ## seconds of drift for a small and a big boost
 var x := 999.0
 var y := 0.0

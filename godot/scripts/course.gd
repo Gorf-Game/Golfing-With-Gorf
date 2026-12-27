@@ -22,9 +22,10 @@ const SURFACE := {
 	"green": {e = .92, mu = .37, dig = .80, hold = .11, a = .6, c = .34, prop = 0.0}, "fairway": {e = .97, mu = .35, dig = .66, hold = .13, a = 1.05, c = .6, prop = .3},
 	"rough": {e = .8, mu = .42, dig = .95, hold = .24, a = 2.0, c = 1.1, prop = .3}, "deep": {e = .45, mu = .6, dig = 1.2, hold = .5, a = 6.0, c = 2.0, prop = 3.0},
 	"sand": {e = .12, mu = .7, dig = 1.6, hold = .6, a = 12.0, c = 4.0, prop = 4.0}, "water": {e = 0.0, mu = 0.0, dig = 0.0, hold = 0.0, a = 9.0, c = 0.0, prop = 0.0},
+	"desert": {e = 1.05, mu = .42, dig = .55, hold = .22, a = 2.6, c = .9, prop = 1.0},
 	"path": {e = 1.5, mu = .3, dig = 0.0, hold = 0.0, a = 1.4, c = 0.0, prop = 0.0}}
 ## How much of a full shot you get from each lie.
-const LIE := {"green": 1.0, "fairway": 1.0, "rough": .88, "deep": .74, "sand": .72, "water": 1.0, "path": .94}
+const LIE := {"green": 1.0, "fairway": 1.0, "rough": .88, "deep": .74, "sand": .72, "water": 1.0, "path": .94, "desert": .86}
 
 ## What a club loses in long grass or sand: the less loft, the more the ground grabs it. k is 0 for a wedge, 1 for a driver.
 static func share(lie: String, loft: float) -> float:
@@ -33,6 +34,7 @@ static func share(lie: String, loft: float) -> float:
 		"rough": return .90 - .12 * k
 		"deep": return .76 - .34 * k
 		"sand": return .62 - .24 * k
+		"desert": return .90 - .16 * k
 	return LIE[lie]
 
 ## Trees. tr: trunk radius, th: height of bare trunk the ball can hit, y0 and y1: canopy, cr: canopy radius.
@@ -41,7 +43,8 @@ const SPECIES := [
 	{n = "spruce", tr = .2, th = 2.5, y0 = 1.2, y1 = 14.5, cr = 2.7, cone = true, cy = 4.6},
 	{n = "birch", tr = .13, th = 5.0, y0 = 3.4, y1 = 11.8, cr = 2.2, cone = false, cy = 7.6},
 	{n = "oak", tr = .36, th = 3.6, y0 = 2.8, y1 = 10.6, cr = 4.5, cone = false, cy = 6.7},
-	{n = "palm", tr = .17, th = 8.6, y0 = 7.4, y1 = 11.4, cr = 2.5, cone = false, cy = 9.4}]
+	{n = "palm", tr = .17, th = 8.6, y0 = 7.4, y1 = 11.4, cr = 2.5, cone = false, cy = 9.4},
+	{n = "saguaro", tr = .27, th = 6.4, y0 = 2.6, y1 = 5.6, cr = 1.0, cone = false, cy = 4.0}]
 
 const TILE := 36.0
 var TX := 33
@@ -50,6 +53,8 @@ var TZ := 30
 var id := 0 ## which course this is
 var about: Dictionary ## its entry in Courses.ALL
 var lakes: Array
+var ponds: Array[PackedVector2Array] = [] ## lakes with the outline they have on a map
+var waters: Array ## all of them, each about as an oval the way lakes has them: for finding water, not for its edge
 var mats: Array[Vector2] = [] ## where you hit from on the driving range. Empty on a course
 var marks: Array[Vector2] = [] ## flags out there without a green
 var bare := false ## the broad trees have no leaves to stop a ball
@@ -106,6 +111,15 @@ func use(which: int) -> void:
 	drawn = about.has("twins")
 	_outside.clear()
 	for q: Array in about.get("out", []): _outside.append(Vector2(q[0], q[1]))
+	ponds.clear()
+	waters = lakes
+	for a: Array in about.get("ponds", []):
+		var p := PackedVector2Array()
+		for q: Array in a: p.append(Vector2(q[0], q[1]))
+		ponds.append(p)
+		var r := Rect2(p[0], Vector2.ZERO)
+		for q in p: r = r.expand(q)
+		waters = waters + [[r.get_center().x, r.get_center().y, r.size.x / 2, r.size.y / 2, 0.0, minf(r.size.x, r.size.y) / 2]]
 	seas.clear()
 	shore = about.get("shore", {})
 	for a: Array in about.get("sea", []):
@@ -221,6 +235,11 @@ func _plan() -> void:
 					for k in a.size():
 						if Geometry2D.get_closest_point_to_segment(Vector2(x, z), a[k], a[(k + 1) % a.size()]).distance_to(Vector2(x, z)) < 26 + COAST: n.c.append_array([a[k], a[(k + 1) % a.size()]])
 				n.dry = -COAST if at_sea(Vector2(x, z)) else COAST
+			if ponds: # their banks near by, by twos: from, to
+				n.q = PackedVector2Array()
+				for a in ponds:
+					for k in a.size():
+						if Geometry2D.get_closest_point_to_segment(Vector2(x, z), a[k], a[(k + 1) % a.size()]).distance_to(Vector2(x, z)) < 26 + 70: n.q.append_array([a[k], a[(k + 1) % a.size()]])
 			for p in pots:
 				if hyp(p.x - x, p.z - z) < 26 + 12 + p.r * 1.2 * p.long: n.p.append(p)
 			for q in streams:
@@ -339,8 +358,9 @@ func beyond(x: float, z: float) -> float:
 	var out := hyp(x - u, z - v)
 	if relief:
 		var y := lerpf(_mesh(u, v), _real(relief[1], x, z), ss(0, 120, out))
+		if not seas: return y
 		var d := d_sea(x, z)
-		return lerpf(-9.0, maxf(y, WATER + 2), ss(-20, 12, d)) if seas and d < 20 and out > .5 else y
+		return lerpf(-9.0, maxf(y, WATER + 2), ss(-20, 12, d)) if d < 20 and out > .5 else y
 	var h := lerpf(_mesh(u, v), 7.0 + about.hills * 9 * (sin(x * .0061 + 1) * cos(z * .0052) + .5 * sin(x * .013 - z * .011)) + .004 * out, ss(0, 160, out))
 	return _coast(h, x, z) if seas and out > .5 else h
 
@@ -505,7 +525,7 @@ func _shape(h: Dictionary, which := -1) -> Dictionary:
 	return {back = rng.randf_range(.006, .014), side = rng.randf_range(-.014, .014), step = rng.randf_range(.20, .38), x = cos(way), z = sin(way), at = rng.randf_range(-3.0, 1.0), bumps = bumps}
 
 ## Greens (course times 100 and hole) whose first shape came out too steep or too flat, and which one they have instead.
-const ANOTHER := {1: 1, 2: 2, 3: 4, 5: 6, 12: 6, 104: 6, 105: 6, 109: 3, 113: 7, 204: 1, 206: 5, 208: 6, 211: 8, 302: 6, 303: 2, 309: 5, 310: 4, 312: 8, 314: 4, 406: 5, 417: 4, 602: 1, 604: 3, 605: 2, 611: 1, 613: 1, 616: 3, 617: 7, 702: 11, 703: 7, 705: 13, 707: 9, 708: 8, 709: 2, 710: 8, 711: 5, 712: 3, 713: 11, 714: 10, 715: 2, 716: 4, 717: 3, 718: 11}
+const ANOTHER := {1: 1, 2: 2, 3: 4, 5: 6, 12: 6, 104: 6, 105: 6, 109: 3, 113: 7, 204: 1, 206: 5, 208: 6, 211: 8, 302: 6, 303: 2, 309: 5, 310: 4, 312: 8, 314: 4, 406: 5, 417: 4, 602: 1, 604: 3, 605: 2, 611: 1, 613: 1, 616: 3, 617: 7, 702: 11, 703: 7, 705: 13, 707: 9, 708: 8, 709: 2, 710: 8, 711: 5, 712: 3, 713: 11, 714: 10, 715: 2, 716: 4, 717: 3, 718: 11, 804: 13, 806: 1, 809: 4, 810: 2, 814: 13, 815: 7, 816: 8}
 
 func humps(q: Dictionary, x: float, z: float, e: float) -> float:
 	var k := 1 - ss(-1.5, 3.0 if q.has("island") else 6.0, e)
@@ -679,8 +699,18 @@ static func _lake(l: Array, x: float, z: float) -> float:
 static func _off(l: Array, x: float, z: float) -> float:
 	return hyp(x - l[0], z - l[1]) * (1 - 1 / maxf(_lake(l, x, z) / l[5] + 1, .01))
 
+## How far outside a lake with an outline a point is. Less than 0 in it, never more than 70.
+func d_pond(x: float, z: float) -> float:
+	var near_: PackedVector2Array = near(x, z).q
+	var p := Vector2(x, z)
+	var d := 70.0
+	for k in range(0, near_.size(), 2): d = minf(d, Geometry2D.get_closest_point_to_segment(p, near_[k], near_[k + 1]).distance_to(p))
+	for a in ponds: if within(p, a): return -d
+	return d
+
 func d_lake(x: float, z: float) -> float:
 	var d := d_stream(x, z)
+	if ponds: d = minf(d, d_pond(x, z))
 	if seas: d = minf(d, d_sea(x, z))
 	for l: Array in near(x, z).l: d = minf(d, _lake(l, x, z))
 	return d
@@ -745,6 +775,9 @@ func _wide(x: float, z: float) -> float: # the land away from the first hole, be
 		for l: Array in near(x, z).l: out = minf(out, _off(l, x, z))
 	h = lerpf(minf(h, 2.2), h, ss(8, hollow, out)) # lakes lie in hollows
 	h = lerpf(-3.6, h, ss(-7, 17, d))
+	if ponds:
+		d = d_pond(x, z)
+		if d < 14: h = lerpf(-3.8, lerpf(minf(h, .5), h, ss(3, 14, d)), ss(-5.5, 4, d))
 	if streams and not _dry: # and comes down to its streams
 		var q := _stream(x, z)
 		if q[0] < 60 and q[0] < q[1].reach: h = lerpf(h, lerpf(q[2] + q[1].bank, h, ss(0, q[1].reach, q[0])), ss(2, 24, d_sea(x, z)) if seas else 1.0) # but not across the beach
@@ -883,7 +916,7 @@ func surface(x: float, z: float) -> String:
 	if d_path(x, z) < 0:
 		return "path"
 	var cut: float = about.get("rough", 13)
-	return "rough" if f < cut or g < cut else "deep"
+	return "rough" if f < cut or g < cut else "deep" if not about.has("desert") else "desert"
 
 ## Height of what you stand on: a bridge, or the ground mesh, triangle by triangle.
 func ground(x: float, z: float) -> float:

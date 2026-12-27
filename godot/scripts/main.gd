@@ -3,7 +3,7 @@ extends Node3D
 ## phase: menu, aim, swing (club in hand), back (putting it down), wait (ball moving or result showing), roam, drive, fading, done
 
 const PEG := .034
-const WHERE := {"green": "On the green", "fairway": "Fairway", "rough": "Rough", "deep": "Long grass", "sand": "Bunker", "path": "On the path"}
+const WHERE := {"green": "On the green", "fairway": "Fairway", "rough": "Rough", "deep": "Long grass", "desert": "Desert", "sand": "Bunker", "path": "On the path"}
 var phase := "menu"
 var world: World
 var hud: Hud
@@ -906,7 +906,7 @@ func aids() -> void:
 	var lie := Course.surface(ball.x, ball.z)
 	var tee := Course.d_tee(ball.x, ball.z) < 0
 	var text := "Shot %d. %s" % [strokes + 1, "On the tee" if tee else WHERE.get(lie, "")]
-	if lie in ["rough", "deep", "sand"] and not Ball.CLUBS[club].putt and Ball.share(bat(), lie) < 1: text += ", takes about %d%% off this club" % (roundi((1 - Ball.share(bat(), lie)) * 20) * 5)
+	if lie in ["rough", "deep", "sand", "desert"] and not Ball.CLUBS[club].putt and Ball.share(bat(), lie) < 1: text += ", takes about %d%% off this club" % (roundi((1 - Ball.share(bat(), lie)) * 20) * 5)
 	if not tee:
 		var s := lie_slope()
 		if absf(s.x) >= 1.5: text += ", %s %d°" % ["uphill" if s.x > 0 else "downhill", roundi(absf(s.x))]
@@ -946,7 +946,7 @@ func _impact() -> void:
 	var r := sw.strike(ball, aim, s.x, s.y, lie, randf() - .5)
 	pick = Vector2.ZERO # each shot starts from normal
 	eff = r.eff
-	sw.drag = 1.0 if c.putt else {"rough": .7, "deep": .3, "sand": .25}.get(lie, 1.0)
+	sw.drag = 1.0 if c.putt else {"rough": .7, "deep": .3, "sand": .25, "desert": .7}.get(lie, 1.0)
 	in_hand = false
 	note = r.note
 	hud.feedback.result(sw, r)
@@ -985,7 +985,8 @@ func _tear(c: Dictionary, lie: String, x: float, z: float, dir: float, power: fl
 		fx.burst("grass", 26, at, dir, 2.6, 1.8, .004)
 	else: # a good iron strikes the ball first, so the turf goes from just in front of it
 		world.scar(at.x + f.x * .012, at.z + f.z * .012, dir, (.12 + .12 * power) * (.8 if lie == "deep" else 1.0))
-		fx.burst("soil", int(46 * power + 10), at + f * .08, dir, 2.2 + 3.2 * power, 1.8 + 1.8 * power, .0068)
+		fx.burst("soil" if lie != "desert" else "dust", int(46 * power + 10), at + f * .08, dir, 2.2 + 3.2 * power, 1.8 + 1.8 * power, .0068)
+		if lie == "desert": return # no grass there
 		if lie in ["rough", "deep"]: fx.burst("grass", 60 if lie == "rough" else 130, at, dir, 2.2 + 3 * power, 2.4 + 2 * power, .0062)
 		fx.burst("grass", 34, at + f * .08, dir, 1.8 + 2.8 * power, 1.8 + 1.6 * power, .0042)
 
@@ -1513,7 +1514,7 @@ func _slide(dt: float, face: Vector2) -> bool:
 	if _swish <= 0 and speed > 2:
 		_swish = .11
 		Sfx.play("stepsand", clampf(speed * .008, .02, .14), .75 + speed * .02)
-		fx.burst("sand" if ground == "sand" else "grass", 5, Vector3(P.x, Course.ground(P.x, P.z), P.z) + Vector3(vel.x, 0, vel.y) * .06, atan2(vel.x, -vel.y), speed * .4, 1.3, .006)
+		fx.burst("sand" if ground == "sand" else "dust" if ground == "desert" else "grass", 5, Vector3(P.x, Course.ground(P.x, P.z), P.z) + Vector3(vel.x, 0, vel.y) * .06, atan2(vel.x, -vel.y), speed * .4, 1.3, .006)
 	return true
 
 func _low() -> bool:

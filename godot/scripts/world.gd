@@ -121,6 +121,8 @@ func _ready() -> void:
 		m.set_shader_parameter("lush", look.get("lush", 0.0))
 		m.set_shader_parameter("dry", look.get("dry", 0.0))
 		m.set_shader_parameter("rocky", look.get("rocky", 0.0))
+		m.set_shader_parameter("arid", look.get("arid", 0.0))
+		if look.has("stone"): m.set_shader_parameter("stone_c", look.stone)
 		m.set_shader_parameter("first", float(Course.about.get("rough", 13)))
 		if look.has("sand"): m.set_shader_parameter("sand_c", look.sand)
 		if _woods: m.set_shader_parameter("woods", _woods)
@@ -364,6 +366,13 @@ func _lakes() -> void:
 		o.rotation.y = -l[4]
 		o.scale = Vector3(l[2] * 1.46, 1, l[3] * 1.46)
 		o.layers = 2 # not in its own reflection
+	for p in Course.ponds:
+		var st := SurfaceTool.new()
+		st.begin(Mesh.PRIMITIVE_TRIANGLES)
+		st.set_normal(Vector3.UP)
+		for a in Geometry2D.offset_polygon(p, 5): # a little under the banks
+			for k in Geometry2D.triangulate_polygon(a): st.add_vertex(Vector3(a[k].x, 0, a[k].y))
+		put(st.commit(), _lake, Vector3(0, Course.WATER, 0), false).layers = 2
 
 ## The fish under the surface: x, z, which way, and how long.
 func lake_fish(f: PackedVector4Array) -> void:
@@ -423,7 +432,7 @@ func _reflect(cam: Camera3D) -> void:
 	if _look <= 0 or cam.position.distance_to(_from) > 3:
 		_look = 8
 		_from = cam.position
-		_wet = mirrors > 0 and cam.position.y > Course.WATER and Course.lakes.any(_lake_seen.bind(cam))
+		_wet = mirrors > 0 and cam.position.y > Course.WATER and Course.waters.any(_lake_seen.bind(cam))
 	var seen := _wet and mirrors > 0
 	mirror.render_target_update_mode = SubViewport.UPDATE_ALWAYS if seen else SubViewport.UPDATE_DISABLED
 	_lake.set_shader_parameter("mirrored", 1.0 if mirrors else 0.0)
@@ -551,7 +560,8 @@ func _plants() -> void:
 		for part: String in ["leaf", "wood"]:
 			var changes: bool = kind in ["oak", "birch", "gorse"] # sheds its leaves
 			var bare: bool = changes and look.bare
-			var mat := shader_mat("bark", {tex = tex("bark_" + kind)})
+			if not ResourceLoader.exists("res://assets/meshes/%s_%s.res" % [name, part]): continue # a cactus is all of a piece
+			var mat := shader_mat("bark", {tex = tex("bark_" + kind)}) if not kind in ["saguaro", "pear"] else on_land("cactus")
 			if part == "leaf":
 				if bare: mat = shader_mat("twigs", {tex = tex("twigs"), frost = look.frost})
 				else: mat = shader_mat("leaves", {tex = tex("leaf_" + kind), sun_dir = sun_dir, turned = 1.0 if changes and look.autumn > 0 else 0.0, bloom = 1.0 if kind in look.get("blooms", []) else 0.0, frost = look.frost})
@@ -572,7 +582,7 @@ func _plants() -> void:
 				var o := MultiMeshInstance3D.new()
 				o.multimesh = mm
 				o.material_override = mat
-				if kind == "gorse": o.visibility_range_end = 420
+				if kind in ["gorse", "pear"]: o.visibility_range_end = 420
 				add_child(o)
 
 ## The same leaves, with fewer and larger squares of them for trees further off: half at 70 m, a quarter at 150 m, an eighth at 300 m.

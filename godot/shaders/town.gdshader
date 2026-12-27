@@ -1,6 +1,6 @@
 shader_type spatial;
 render_mode diffuse_lambert;
-// Houses (scripts/town.gd). COLOR.a: 1 a wall, half a roof, 0 plain. UV: metres along and up it. UV2: how long and high a wall with windows is.
+// Houses (scripts/town.gd). COLOR.a: 1 a wall, half a roof, .2 a row of people, 0 plain. UV: metres along and up it. UV2: how long and high a wall with windows is.
 #include "course.gdshaderinc"
 uniform float stone = 1.0; // 0 for plaster and boards
 varying vec3 w;
@@ -41,6 +41,17 @@ void fragment() {
 		float row = floor(u.y / 0.24), x = u.x / 0.30 + hs(vec2(row, 2.0)) * 7.0;
 		c *= mix(1.0, (0.74 + 0.46 * hs(vec2(row, floor(x)))) * mix(0.66, 1.0, smoothstep(0.0, 0.05, fract(u.y / 0.24) * 0.24)), fine);
 		c *= 0.88 + 0.24 * ns(u * 0.6);
+	}
+	else if (COLOR.a > 0.1) { // people sitting side by side, in summer clothes
+		float k = floor(u.x / 0.52), a = hs(vec2(k, UV2.x)), b = hs(vec2(k + 3.0, UV2.x)), high = 1.02 + 0.16 * b;
+		vec2 p = vec2(fract(u.x / 0.52) * 0.52 - 0.26 + (b - 0.5) * 0.08, u.y + 0.03 * sin(TIME * (1.0 + a) + a * 40.0) * step(0.8, b));
+		float head = length((p - vec2(0.0, high - 0.13)) / vec2(0.095, 0.125)), body = max(abs(p.x) - 0.21 * smoothstep(high - 0.22, high - 0.36, p.y), p.y - high + 0.25);
+		if (a > 0.90 || min(head - 1.0, body * 5.0) > 0.0) discard;
+		vec3 shirt = b < 0.30 ? vec3(0.62, 0.62, 0.60) : b < 0.45 ? vec3(0.045, 0.10, 0.28) : b < 0.58 ? vec3(0.45, 0.05, 0.045) : b < 0.70 ? vec3(0.07, 0.27, 0.13) : b < 0.80 ? vec3(0.60, 0.42, 0.06) : b < 0.9 ? vec3(0.13, 0.36, 0.52) : vec3(0.05);
+		vec3 skin = mix(vec3(0.52, 0.31, 0.21), vec3(0.17, 0.085, 0.05), smoothstep(0.55, 0.95, fract(a * 7.3)));
+		vec3 cap = fract(a * 13.0) < 0.55 ? shirt.bgr * 0.9 + 0.05 : fract(a * 5.0) < 0.5 ? vec3(0.07, 0.045, 0.03) : vec3(0.28, 0.19, 0.09);
+		c = head < 1.0 ? (p.y > high - 0.10 ? cap : skin) : p.y < 0.30 ? vec3(0.16, 0.15, 0.14) : shirt;
+		c *= 0.75 + 0.25 * smoothstep(0.0, 0.5, p.y);
 	}
 	c *= mix(0.72, 1.0, smoothstep(0.0, 1.2, COLOR.a > 0.75 ? u.y : 9.0)); // damp stone low down
 	ALBEDO = c * cloud(w.xz);

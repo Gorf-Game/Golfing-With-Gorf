@@ -12,6 +12,8 @@ uniform float straw = 0.0; // 1 where the ground under the pines is deep in need
 uniform float lush = 0.0; // 1 for watered, deep green grass
 uniform float dry = 0.0; // 1 on links by the sea: long grass gone to straw, and pale, thirsty turf
 uniform float rocky = 0.0; // 1 where steep ground is bare rock
+uniform float arid = 0.0; // 1 where the ground beyond the watered grass is desert
+uniform vec3 stone_c = vec3(1.0); // what the rocks are tinted with
 uniform float first = 13.0; // how far the shorter rough reaches
 uniform sampler2D woods : filter_linear, repeat_disable; // how much of the ground is under trees
 uniform vec2 drift = vec2(3.0, 1.5); // how the clouds move, metres a second
@@ -32,7 +34,13 @@ vec3 rock(vec3 w, vec3 n, sampler2D grain) {
 	vec3 g = texture(grain, u / 2.9).rgb, h = texture(grain, u.yx / 11.0).rgb;
 	vec3 c = mix(vec3(0.120, 0.096, 0.070), vec3(0.250, 0.205, 0.150), band * 0.6 + 0.4 * ns(u * vec2(0.5, 1.3)));
 	c *= 0.30 + 0.80 * dot(g, vec3(1.0)) + 0.60 * dot(h, vec3(1.0));
-	return c * (0.62 + 0.38 * smoothstep(0.03, 0.22, abs(fract(layer * 0.8) - 0.5))); // cracks between the layers
+	return c * stone_c * (0.62 + 0.38 * smoothstep(0.03, 0.22, abs(fract(layer * 0.8) - 0.5))); // cracks between the layers
+}
+// The desert floor: baked earth and grit, paler where water has run.
+vec3 dirt(vec2 q, sampler2D grain) {
+	float l = dot(texture(grain, q / 2.3).rgb, vec3(0.33)), far_ = dot(texture(grain, q.yx / 9.7).rgb, vec3(0.33));
+	vec3 c = mix(vec3(0.215, 0.122, 0.070), vec3(0.300, 0.190, 0.118), smoothstep(0.25, 0.75, ns(q * 0.045) * 0.7 + ns(q * 0.31) * 0.3));
+	return c * (0.42 + 2.6 * l + 1.5 * far_);
 }
 float under(vec2 q) { return autumn + straw > 0.0 ? textureLod(woods, (q - CORNER) / (CELL * CELLS), 0.0).r : 0.0; }
 // Watered grass: greener, and most of all where it would be dry and yellow.

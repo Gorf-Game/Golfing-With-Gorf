@@ -2,7 +2,7 @@ class_name Fx extends MultiMeshInstance3D
 ## Turf, sand and water thrown up by the club and the ball.
 const N := 520
 signal touched(p: Vector3) ## a drop has fallen back in the water
-const COLORS := {"soil": ["4a3423", "6b4d34", "38281b"], "grass": ["6f8248", "8a9455", "5b6e3d"], "sand": ["d8c59c", "c9b388", "e4d5b2"], "water": ["dfe8ea", "a9bec4", "f4f8f8"]}
+const COLORS := {"soil": ["4a3423", "6b4d34", "38281b"], "grass": ["6f8248", "8a9455", "5b6e3d"], "dust": ["b98a62", "a8764f", "c79c74"], "sand": ["d8c59c", "c9b388", "e4d5b2"], "water": ["dfe8ea", "a9bec4", "f4f8f8"]}
 var _p: Array[Dictionary] = []
 var _next := 0
 var _live := 0.0

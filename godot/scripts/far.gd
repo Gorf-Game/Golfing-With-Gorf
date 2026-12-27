@@ -8,8 +8,9 @@ var sea: ShaderMaterial
 
 func _init(world: World) -> void:
 	name = "Far"
-	if Course.relief: OUT = 4900.0
+	if Course.relief: OUT = Course.about.get("seen", 4900.0)
 	world.put(_country(), world.on_land("far", {long_t = world.tex("turf_long"), plots = world.look.get("plots", 0.0), forest = world.look.get("forest", 0.0), stones = world.tex("gravel")}), Vector3.ZERO, false)
+	if world.look.get("arid", 0): _boulders(world)
 	if Course.seas:
 		var sky: Dictionary = world.look.sky
 		sea = world.on_land("sea", {ripples = world.ripples, sun_dir = world.sun_dir, low = sky.low, mid = sky.mid})
@@ -97,6 +98,25 @@ func _sea() -> ArrayMesh:
 	st.index()
 	return st.commit()
 
+## Red rocks lying about in the desert, a few big ones together, well away from the holes.
+func _boulders(world: World) -> void:
+	var rng := RandomNumberGenerator.new()
+	rng.seed = 21
+	var all: Array[Array] = [[], [], []]
+	for i in 2600:
+		var at := Vector2(rng.randf_range(Course.X0 - 500, Course.X1 + 500), rng.randf_range(Course.Z0 - 500, Course.Z1 + 500))
+		var inside := at.x > Course.X0 and at.x < Course.X1 and at.y > Course.Z0 and at.y < Course.Z1
+		if inside and (Course.d_fair(at.x, at.y) < 20 or Course.d_path(at.x, at.y) < 5 or Course.d_lake(at.x, at.y) < 8 or Course.d_house(at.x, at.y) < 9): continue
+		if not inside and rng.randf() < .4: continue
+		var many := 1 if rng.randf() < .7 else rng.randi_range(5, 11)
+		if many > 1 and inside and Course.d_fair(at.x, at.y) < 34: continue # nobody hits a ball through the big ones
+		var grand := rng.randf_range(.8, 2.2)
+		for k in many:
+			var s := .25 + 1.1 * rng.randf() ** 2 if many == 1 else rng.randf_range(.8, 2.4) * grand
+			var p := at + Vector2.from_angle(rng.randf() * TAU) * (rng.randf() * 4.5 * grand if many > 1 else 0.0)
+			all[rng.randi() % 3].append(Transform3D(Basis.from_euler(Vector3(rng.randf_range(-.4, .4), rng.randf() * TAU, rng.randf_range(-.4, .4))).scaled(Vector3(s * rng.randf_range(.8, 1.4), s * rng.randf_range(.6, 1.1), s)), Vector3(p.x, Town._ground(p.x, p.y) + s * .1, p.y)))
+	_strew(world, all)
+
 ## Rocks along the foot of the cliffs, thinning out into the sea, and the little islands.
 func _rocks(world: World) -> void:
 	var rng := RandomNumberGenerator.new()
@@ -121,7 +141,11 @@ func _rocks(world: World) -> void:
 			var at: Vector2 = Vector2(q[0], q[1]) + Vector2.from_angle(rng.randf() * TAU) * rng.randf() * q[2] * .8
 			var s: float = q[2] * rng.randf_range(.25, .7)
 			add.call(at.x, at.y, Course.WATER - .2, Vector3(s * 1.2, s * rng.randf_range(.4, .75), s))
-	var mat := world.on_land("rock", {stones = world.tex("gravel")})
+	_strew(world, all)
+
+## Puts rocks where all says, for each of three shapes.
+func _strew(world: World, all: Array[Array]) -> void:
+	var mat := world.on_land("rock", {stones = world.tex("gravel"), lift = 1.0 if Course.relief and not Course.seas else 0.0})
 	for v in 3:
 		var m := MultiMesh.new()
 		m.transform_format = MultiMesh.TRANSFORM_3D
