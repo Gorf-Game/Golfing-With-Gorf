@@ -31,7 +31,8 @@ uniform float cheeks = 0.0; // -1 thin, 1 round
 // How far the cheeks and what is under the chin stand out, going round the head by a and up by y.
 float plump(float a, float y) {
 	vec2 side = vec2((abs(a) - 0.85) / 0.42, (y + 0.050) / 0.030), under_ = vec2(a / 0.9, (y + 0.108) / 0.022);
-	return cheeks * (0.0075 * exp(-dot(side, side)) + (cheeks > 0.0 ? 0.010 : 0.002) * exp(-dot(under_, under_)));
+	float neck = smoothstep(-0.090, -0.130, y);
+	return cheeks * (cheeks > 0.0 ? 0.0115 * exp(-dot(side, side)) + 0.015 * exp(-dot(under_, under_)) * (1.0 - neck) + 0.011 * neck : 0.0060 * exp(-dot(side, side)) + 0.002 * exp(-dot(under_, under_)) + 0.005 * neck);
 }
 
 void vertex() {

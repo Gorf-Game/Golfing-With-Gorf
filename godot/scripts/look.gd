@@ -47,10 +47,14 @@ func fat() -> float:
 
 ## How thick the arms and legs are, against the standard golfer. The hands change less.
 func thick() -> float:
-	return 1 + fat() * (.26 if fat() > 0 else .18)
+	return 1 + fat() * (.32 if fat() > 0 else .18)
+
+## The legs: more at the top than below the knee.
+func thigh() -> float:
+	return 1 + fat() * (.42 if fat() > 0 else .16)
 
 func hand() -> float:
-	return 1 + (thick() - 1) * .35
+	return 1 + (thick() - 1) * .40
 
 func height_text() -> String:
 	var inches := roundi(TALL[v.height] / 2.54)

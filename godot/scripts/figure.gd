@@ -204,11 +204,10 @@ func _fur(name: String, how: Dictionary, layers := LAYERS) -> void:
 ## The arms of glasses, from the frame to the top of each ear and down behind it.
 func _arms_of_glasses(face: int) -> void:
 	var ear: Vector3 = EARS[face]
-	var side: float = WIDE[face] + .0022
 	var line := Curve3D.new()
 	line.bake_interval = .004
-	line.add_point(Vector3(.0700, .0068, -.0830), Vector3.ZERO, Vector3(.006, .0006, .006))
-	line.add_point(Vector3(maxf(side, .0745), .0075, -.0660), Vector3(-.0012, 0, -.008), Vector3(.0004, .0002, .02))
+	line.add_point(Vector3(.0625, .0068, -.0830), Vector3.ZERO, Vector3(.0022, .0002, .014))
+	line.add_point(Vector3(maxf(.0725, WIDE[face] - .0005), .0090, -.0250), Vector3(-.0028, -.0006, -.016), Vector3(.0018, .0008, .012))
 	line.add_point(ear, Vector3(0, -.0004, -.016), Vector3(-.0002, .0003, .007))
 	line.add_point(ear + Vector3(-.0010, -.0200, .0150), Vector3(.0002, .008, -.003), Vector3.ZERO)
 	var at := line.get_baked_points()
@@ -366,22 +365,23 @@ static func grip(y: Vector3, a: Vector3, at: Vector3) -> Transform3D:
 ## mode: FREE hands go along with the body, and holds is changed to where they really are; hands that HOLD stay where they are; SEATed, the hips do too.
 enum {FREE, HOLD, SEAT}
 func put(hip: Vector3, lean: Vector3, x: Vector3, gaze: Vector3, feet: Array[Vector3], toes: Vector3, holds: Array[Transform3D], knees: Vector3, elbows: Array[Vector3], mode := HOLD) -> void:
-	var wide := 1 + fat * (.09 if fat > 0 else .10)
-	var deep := 1 + fat * .12
+	var wide := 1 + fat * (.025 if fat > 0 else .06) # the bones. What a body gains between them is in shaders/cloth.gdshader
+	var deep := 1 + fat * .05
 	var shoulder := .185 * tall * wide
+	var high := .478 - maxf(fat, 0) * .014 # heavy shoulders slope more
 	if mode != SEAT:
 		var on := (feet[0] + feet[1]) / 2 - Vector3(0, .075, 0)
 		var was := hip
 		hip = on + (hip - on) * tall
 		feet = [on + (feet[0] - on) * tall, on + (feet[1] - on) * tall]
 		if mode == FREE:
-			for i in 2: holds[i].origin = hip + (holds[i].origin - was) * tall + x * (-1 if i == 0 else 1) * (shoulder - .185 * tall + maxf(fat, 0) * .035)
+			for i in 2: holds[i].origin = hip + (holds[i].origin - was) * tall + x * (-1 if i == 0 else 1) * (shoulder - .185 * tall + maxf(fat, 0) * .045)
 	if mode != FREE: # too far to reach? then bend to it, half from the hips and half with the knees
 		for k in 4:
 			var want := Vector3.ZERO
 			for i in 2:
 				var e := -1.0 if i == 0 else 1.0
-				var d := holds[i] * (WRIST * Vector3(e, 1, 1) * look.hand()) - (hip + lean * .485 * tall + x * e * shoulder)
+				var d := holds[i] * (WRIST * Vector3(e, 1, 1) * look.hand()) - (hip + lean * high * tall + x * e * shoulder)
 				want += d.normalized() * maxf(0, d.length() - (UPPER + FORE) * tall * .995) * .6
 			hip += want * .5 if mode == HOLD else Vector3(want.x, 0, want.z) * .5 # sitting, further forward on the seat
 			lean = (lean * .485 * tall + want * .5).normalized()
@@ -401,12 +401,13 @@ func put(hip: Vector3, lean: Vector3, x: Vector3, gaze: Vector3, feet: Array[Vec
 	_bone(HEAD, head.basis, head.position)
 	var thick := look.thick()
 	var fore := 1 + (thick - 1) * .6
+	var thigh := look.thigh()
 	for i in 2:
 		var e := -1.0 if i == 0 else 1.0
-		var foot := _limb(THIGH_L if i == 0 else THIGH_R, hip + (x * e * .088 * wide - lean * .03) * tall, feet[i], LEG * tall, LEG * tall, knees, -1, thick, fore)
+		var foot := _limb(THIGH_L if i == 0 else THIGH_R, hip + (x * e * (.088 * wide + maxf(fat, 0) * .014) - lean * .03) * tall, feet[i], LEG * tall, LEG * tall, knees, -1, thigh, 1 + (thigh - 1) * .6)
 		var tb := frame(toes.cross(Vector3.UP).normalized(), Vector3.UP)
 		_bone(FOOT_L if i == 0 else FOOT_R, tb * Basis(Vector3.UP, -e * .16) * Basis.from_scale(Vector3.ONE * tall), foot)
-		var a := s + x * e * shoulder
+		var a := hip + lean * high * tall + x * e * shoulder
 		var g := holds[i]
 		var w := WRIST * Vector3(e, 1, 1) * look.hand()
 		var end := _limb(UPPER_L if i == 0 else UPPER_R, a, g * w, UPPER * tall, FORE * tall, elbows[i], 1, thick, fore)

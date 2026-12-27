@@ -27,15 +27,30 @@ uniform float belly = 0.0; // for tops and trousers: -1 slim, 1 heavy
 uniform vec3 lean = vec3(0.0, 1.0, 0.0); // which way the trunk goes
 uniform vec3 across = vec3(1.0, 0.0, 0.0); // and its right side
 
+// How much a heavy body gains to the side, in front and behind, every 8 cm from the thighs at 0.80 m up to the neck at 1.52 m.
+const vec3 GIRTH[10] = {vec3(0.0), vec3(0.010, 0.024, 0.012), vec3(0.034, 0.066, 0.022), vec3(0.052, 0.106, 0.024), vec3(0.049, 0.106, 0.021), vec3(0.038, 0.080, 0.023), vec3(0.026, 0.052, 0.024), vec3(0.014, 0.026, 0.020), vec3(0.003, 0.008, 0.010), vec3(0.0)};
+
+vec3 girth(vec3 p) { // away from the middle, not along NORMAL: that pulls pockets and hems apart
+	float t = clamp((p.y - 0.80) / 0.08, 0.0, 8.999), f = fract(t);
+	int i = int(t);
+	vec3 a = GIRTH[max(i - 1, 0)], b = GIRTH[i], c = GIRTH[i + 1], d = GIRTH[min(i + 2, 9)];
+	vec3 g = b + 0.5 * f * (c - a + f * (2.0 * a - 5.0 * b + 4.0 * c - d + f * (3.0 * (b - c) + d - a)));
+	float r = length(p.xz), side = abs(p.x);
+	vec2 way = p.xz / max(r, 0.02), much = way * way;
+	float out_ = (much.x * g.x + much.y * (way.y < 0.0 ? g.y : g.z)) * (1.0 - smoothstep(0.17, 0.23, side)) * (belly > 0.0 ? belly : belly * 0.28);
+	out_ += belly * (belly > 0.0 ? 0.011 : 0.005) * smoothstep(1.43, 1.48, p.y) * (1.0 - smoothstep(0.09, 0.14, r)); // the neck: the same in shaders/face.gdshader
+	float off = (side - 0.105) / 0.050, slope = max(belly, 0.0) * 0.011 * smoothstep(1.36, 1.46, p.y) * exp(-off * off); // from the neck to the shoulder
+	return vec3(way.x * out_, slope, way.y * out_);
+}
+
 void vertex() {
 	at = vec3(UV, UV2.x);
 	way_out = CUSTOM0.xyz;
-	if (belly != 0.0) { // rounder at the waist, most of all in front
-		float wide = at.y > 1.09 ? 0.125 : 0.080, up = (at.y - 1.09) / wide; // it hangs a little over the belt
-		float out_ = belly * (1.0 - smoothstep(0.17, 0.23, abs(at.x))) * exp(-up * up) * (belly > 0.0 ? mix(0.020, 0.085, smoothstep(0.03, -0.10, at.z)) : 0.008);
-		vec2 d = at.xz / max(length(at.xz), 0.02); // away from the middle, not along NORMAL: that pulls pockets and hems apart
-		VERTEX += (across * d.x + cross(across, lean) * d.y) * out_;
-		NORMAL = normalize(NORMAL + lean * out_ * 2.0 * up / wide);
+	if (belly != 0.0) {
+		vec3 more = girth(at);
+		float slope = (dot(girth(at + vec3(0.0, 0.01, 0.0)) - girth(at - vec3(0.0, 0.01, 0.0)), vec3(at.x, 0.0, at.z)) / max(length(at.xz), 0.02)) / 0.02;
+		VERTEX += across * more.x + lean * more.y + cross(across, lean) * more.z;
+		NORMAL = normalize(NORMAL - lean * slope);
 	}
 }
 
