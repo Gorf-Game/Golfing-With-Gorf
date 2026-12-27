@@ -55,10 +55,10 @@ static func tell(m: ShaderMaterial, mid: Vector2, half: float) -> void:
 			if absf(q.pts[k].x - mid.x) > far or absf(q.pts[k].y - mid.y) > far: continue
 			seg.append(Vector4(q.pts[k].x, q.pts[k].y, q.pts[k + 1].x, q.pts[k + 1].y))
 			broad.append(Vector2(q.half[k], q.half[k + 1]))
-	if a.size() > 12 or seg.size() > 96: push_error("too many cuts in one square of the ground: %d pots, %d of stream" % [a.size(), seg.size()])
+	if a.size() > 12 or seg.size() > 128: push_error("too many cuts in one square of the ground: %d pots, %d of stream" % [a.size(), seg.size()])
 	m.set_shader_parameter("many_pots", mini(a.size(), 12))
-	m.set_shader_parameter("many_brook", mini(seg.size(), 96))
-	a.resize(12); turns.resize(12); seg.resize(96); broad.resize(96)
+	m.set_shader_parameter("many_brook", mini(seg.size(), 128))
+	a.resize(12); turns.resize(12); seg.resize(128); broad.resize(128)
 	m.set_shader_parameter("pots", a)
 	m.set_shader_parameter("turns", turns)
 	m.set_shader_parameter("brook", seg)
@@ -139,6 +139,7 @@ func _stream(q: Dictionary, stone: Material) -> void:
 		var s := SurfaceTool.new()
 		s.begin(Mesh.PRIMITIVE_TRIANGLES)
 		for k in range(from, to):
+			if k >= q.meets: continue
 			for v: Array in [[0, -1.0], [1, -1.0], [1, 1.0], [0, -1.0], [1, 1.0], [0, 1.0]]: # the water
 				var i: int = k + v[0]
 				var side := way[i].orthogonal() * -1

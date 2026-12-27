@@ -1,6 +1,6 @@
 extends Node
 ## Makes the palms: a trunk with a lean and a crown of fronds, each folded along its stem and hanging by its own weight.
-## Run: godot --headless tools/palm.tscn   Writes assets/meshes/palm_<n>_wood.res and _leaf.res.
+## Run: godot --headless tools/palm.tscn   Writes assets/meshes/palm_<n>_wood.res and _leaf.res, and the tree ferns, fern_<n>_leaf.res.
 var r := RandomNumberGenerator.new()
 
 func _ready() -> void:
@@ -14,6 +14,9 @@ func _ready() -> void:
 			line.append(Vector3(lean.x * k * k, -.4 + (high + .4) * k, lean.y * k * k))
 		_save(_trunk(line), "palm_%d_wood" % n)
 		_save(_crown(line[-1]), "palm_%d_leaf" % n)
+	for n in 3: # tree ferns, which stand low and hide their stems
+		r.seed = 90 + n
+		_save(_crown(Vector3(0, [.35, .8, 1.5][n], 0), 15, 4, [.62, .72, .80][n], .62), "fern_%d_leaf" % n)
 	get_tree().quit()
 
 func _save(st: SurfaceTool, name: String) -> void:
@@ -40,19 +43,16 @@ func _trunk(line: PackedVector3Array) -> SurfaceTool:
 			for q: Array in [[i, s], [i + 1, s], [i + 1, s + 1], [i, s], [i + 1, s + 1], [i, s + 1]]: at.call(q[0], q[1])
 	return st
 
-func _crown(top: Vector3) -> SurfaceTool:
+func _crown(top: Vector3, MANY := 30, JOINTS := 6, size := 1.0, wide := .52) -> SurfaceTool:
 	var st := SurfaceTool.new()
 	st.begin(Mesh.PRIMITIVE_TRIANGLES)
-	const MANY := 30
-	const JOINTS := 6
 	for f in MANY:
 		var k := (f + .5) / MANY # the youngest stand up, the oldest hang down
 		var a := f * 2.39996 + r.randf_range(-.2, .2)
 		var out := Vector3(cos(a), 0, sin(a))
 		var side := Vector3(-sin(a), 0, cos(a))
 		var tilt := lerpf(1.25, -.55, pow(k, .85)) + r.randf_range(-.1, .1)
-		var long := r.randf_range(2.3, 2.9) * (.8 if k < .15 else 1.0)
-		var wide := .52
+		var long := r.randf_range(2.3, 2.9) * (.8 if k < .15 else 1.0) * size
 		var p := top + out * .10 + Vector3.UP * (.12 - .25 * k)
 		var pts: Array = []
 		for i in JOINTS + 1:

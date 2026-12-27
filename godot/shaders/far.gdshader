@@ -38,13 +38,21 @@ void fragment() {
 		c = mix(c, mix(vec3(0.020, 0.036, 0.022), vec3(0.056, 0.082, 0.040), top) * (0.55 + 0.4 * ns(q / 90.0)), 0.96 * smoothstep(4.0, 9.0, w.y - WATER));
 		c = mix(c, vec3(0.085, 0.095, 0.052), smoothstep(600.0, 700.0, up)); // the last grass
 	}
+	if (jungle > 0.0) { // rainforest over everything, thinner on the cliffs, which rain has cut into flutes, and the bay below
+		vec3 lie = normalize((INV_VIEW_MATRIX * vec4(NORMAL, 0.0)).xyz);
+		float top = ns(q / 9.0) * 0.6 + ns(q / 4.0) * 0.4;
+		c = mix(vec3(0.017, 0.040, 0.014), vec3(0.062, 0.108, 0.030), top) * (0.60 + 0.55 * ns(q / 90.0));
+		c = mix(c, pali(w), smoothstep(0.90, 0.62, lie.y));
+		float bay = smoothstep(3300.0, 3420.0, -q.y + 700.0 * (ns(vec2(q.x / 900.0, 1.0)) - 0.5) + 160.0 * ns(q / 130.0)) * smoothstep(8.0, 2.0, w.y - WATER);
+		c = mix(c, mix(vec3(0.10, 0.25, 0.27), vec3(0.035, 0.115, 0.19), smoothstep(3500.0, 4600.0, -q.y)), bay);
+	}
 	if (arid > 0.0) { // desert, dotted with brush, and with more of it along the washes
 		vec2 s = q / 7.0, i = floor(s), o = fract(s) - 0.5 - (vec2(hs(i), hs(i + 9.0)) - 0.5) * 0.5;
 		float much = 0.35 + 0.45 * smoothstep(0.45, 0.65, ns(q / 160.0)), bush = step(hs(i + 4.0), much) * smoothstep(0.34, 0.20, length(o) / (0.6 + 0.6 * hs(i + 2.0)));
 		float seen = exp(-ds * 0.0012);
 		c = mix(dirt(q, stones), vec3(0.090, 0.100, 0.045), mix(much * 0.42, bush * 0.85, seen));
 	}
-	if (rocky > 0.0) {
+	if (rocky > 0.0 && jungle == 0.0) {
 		vec3 lie = normalize((INV_VIEW_MATRIX * vec4(NORMAL, 0.0)).xyz);
 		c = mix(c, rock(w, lie, stones), rocky * max(smoothstep(0.86 + 0.10 * arid, 0.72 + 0.12 * arid, lie.y), (1.0 - smoothstep(1.5, 4.0, w.y - WATER)) * (1.0 - arid)));
 	}

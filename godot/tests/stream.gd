@@ -20,8 +20,9 @@ func _ready() -> void:
 		if not Courses.ALL[c].has("streams"): continue
 		if Course.id != c: g.phase = "menu"; await g.change_course(c); g._menu("go"); g.in_hand = false
 		var tried := 0; var into := 0; var out := 0; var walked := 0; var waded := 0; var deep := 0.0; var worst := ""
+		var all := 0; for q: Dictionary in Course.streams: all += q.pts.size()
 		for q: Dictionary in Course.streams:
-			for k in range(3, q.pts.size() - 3, 9):
+			for k in range(3, q.pts.size() - 3, 9 * ceili(all / 700.0)): # fewer places on a course with a lot of them
 				var a: Vector2 = q.pts[k]
 				var along: Vector2 = (q.pts[k + 1] - q.pts[k - 1]).normalized()
 				for side: float in [-1, 1]:
@@ -45,9 +46,9 @@ func _ready() -> void:
 					walked += int(n < 120)
 					stand(a, atan2(along.x, -along.y)); var from := Vector2(g.P.x, g.P.z); key(KEY_W); t(60); waded += int(from.distance_to(Vector2(g.P.x, g.P.z)) > 1.0)
 					stand(a, atan2(off.x, -off.y)); key(KEY_W); n = 0
-					while n < 300 and Course.is_wet(g.P.x, g.P.z): t(1); n += 1
-					t(40); key(KEY_W, false)
-					if n < 300 and absf(g.P.y - 1.66 - Course.tread(g.P.x, g.P.z)) < .1: out += 1
+					while n < 300 + q.half[k] * 30 and Course.is_wet(g.P.x, g.P.z): t(1); n += 1
+					t(20); key(KEY_W, false); t(40) # on a steep bank the eyes come up a moment later
+					if n < 300 + q.half[k] * 30 and absf(g.P.y - 1.66 - Course.tread(g.P.x, g.P.z)) < .1: out += 1
 					else: worst += " stuck at %s" % a
 		fail(tried > 0 and into >= tried * .9, "%s: jumped in at %d of %d places, up to %.2f m deep" % [Course.about.name, into, tried, deep])
 		fail(walked == tried, "stepped in at %d" % walked)

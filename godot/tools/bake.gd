@@ -202,7 +202,8 @@ func _plant() -> Array:
 		for e in 3: out[name].c.append(snappedf(col[e], .001))
 	var vars := [3, 2, 3, 3, 3, 4]
 	var seen := [0, 0, 0, 0, 0, 0]
-	for n in 3 if c.about.season == "south" else 0: out["palm_%d" % n] = {m = [], c = []}
+	for n in 3 if c.about.season in ["south", "tropic"] else 0: out["palm_%d" % n] = {m = [], c = []}
+	for n in 3 if c.about.season == "tropic" else 0: out["fern_%d" % n] = {m = [], c = []}
 	if c.about.has("desert"): for n: String in ["saguaro_0", "saguaro_1", "saguaro_2", "saguaro_3", "pear_0", "pear_1", "pear_2"]: out[n] = {m = [], c = []}
 	var most: int = c.about.get("trees", 2800)
 	var woods: float = c.about.get("woods", .6) # how much of the land is wooded
@@ -215,8 +216,8 @@ func _plant() -> Array:
 		if c.about.season == "mountain" and Vector2(x - c.about.houses[0][0], z - c.about.houses[0][1]).length() < 170 and r.randf() < .9: continue # the hotel shows
 		var rim: bool = c.about.has("fall") and minf(minf(x - c.X0, c.X1 - x), minf(z - c.Z0, c.Z1 - z)) < 26 # and hide where the land ends
 		if c.about.has("desert") and f < c.about.rough + 1.5: continue # nothing but grass is watered
-		if c.id and (f < 11 or f > 60 and not rim and r.randf() < (.7 if c.about.season != "mountain" else .97)): continue # the woods stand along the holes
-		if c.id == 0 and f < 15 or c.d_green(x, z) < 20 or c.d_lake(x, z) < 12 or c.d_path(x, z) < 2.6 or c.d_bunker(x, z) < 4 or c.d_house(x, z) < 9 or not _line_clear(x, z): continue
+		if c.id and (f < 11 or f > 60 and not rim and not (c.about.season == "tropic" and (c.d_path(x, z) < 34 or c.d_stream(x, z) < 27)) and r.randf() < (.7 if not c.about.season in ["mountain", "tropic"] else .97 if c.about.season == "mountain" else .996)): continue # the woods stand along the holes
+		if c.id == 0 and f < 15 or c.d_green(x, z) < 20 or c.d_lake(x, z) < 12 or c.streams and c.d_stream(x, z) < 1.5 or c.d_path(x, z) < 2.6 or c.d_bunker(x, z) < 4 or c.d_house(x, z) < 9 or not _line_clear(x, z): continue
 		if sin(x * .045 + 2) + sin(z * .052) + sin((x + z) * .03) < r.randf() * 1.9 - (woods if not rim else 1.9): continue
 		var g := sin(x * .031 + 1.3) + sin(z * .027 + .6) + (r.randf() - .5) * 1.3
 		var k := 2 if c.d_lake(x, z) < 42 and r.randf() < .65 else 1 if g > 1.05 else 3 if g < -.95 else 2 if r.randf() < .17 else 3 if r.randf() < .12 else 0
@@ -228,6 +229,7 @@ func _plant() -> Array:
 		var s := .82 + r.randf() * .5
 		if c.about.season == "spring": s = 1.15 + r.randf() * .6 if k == 0 else .42 + r.randf() * .16 if k == 2 else s # tall pines, with small trees in blossom under them
 		if c.about.season == "desert": s = .42 + r.randf() * .24 if k == 3 else .55 + r.randf() * .65
+		if c.about.season == "tropic": s = 1.05 + r.randf() * .75 if k == 3 else .85 + r.randf() * .75
 		var y: float = c.ground(x, z) - .1
 		c.add_tree({x = x, z = z, k = k})
 		list.append([snappedf(x, .001), snappedf(z, .001), snappedf(y, .001), snappedf(s, .0001), k, snappedf(c.SPECIES[k].tr * s, .0001)])
@@ -269,7 +271,15 @@ func _plant() -> Array:
 		bush.append([x, z])
 		if r.randf() < .22: add.call("pear_%d" % (bush.size() % 3), x, c.ground(x, z), z, .8 + r.randf() * .7)
 		else: add.call("gorse_%d" % (bush.size() % 3), x, c.ground(x, z) - .15, z, .5 + r.randf() * .6)
-	for i in 60000 if not scrub and not c.about.has("desert") else 0:
+	for i in 240000 if c.about.season == "tropic" else 0: # tree ferns under the trees, along the edge of the forest and down by the streams, and some bushes in flower
+		if bush.size() >= c.about.bushes: break
+		var x := r.randf_range(c.X0 + 5, c.X1 - 5); var z := r.randf_range(c.Z0 + 5, c.Z1 - 5); var f: float = c.d_fair(x, z); var wet: float = c.d_stream(x, z)
+		if f < 12 or f > 50 and wet > 14 or f <= 50 and r.randf() < .3 or wet < .8 or c.d_green(x, z) < 14 or c.d_path(x, z) < 1.8 or c.d_bunker(x, z) < 3 or c.d_house(x, z) < 7 or c.d_tee(x, z) < 6 or not _line_clear(x, z): continue
+		if sin(x * .09) + sin(z * .08 + 1) < r.randf() * 2.2 - 1.2: continue
+		bush.append([x, z])
+		if r.randf() < .82: add.call("fern_%d" % (bush.size() % 3), x, c.ground(x, z) - .1, z, .7 + r.randf() * .8)
+		else: add.call("gorse_%d" % (bush.size() % 3), x, c.ground(x, z) - .12, z, .8 + r.randf() * .8)
+	for i in 60000 if not scrub and not c.about.has("desert") and c.about.season != "tropic" else 0:
 		if bush.size() >= c.about.get("bushes", 900): break
 		var x := r.randf_range(c.X0 + 5, c.X1 - 5); var z := r.randf_range(c.Z0 + 5, c.Z1 - 5); var f: float = c.d_fair(x, z)
 		if c.first_share(x, z) > .99 or f < 11 or f > 45 or c.d_green(x, z) < 17 or c.d_lake(x, z) < 8 or c.d_path(x, z) < 1.8 or c.d_bunker(x, z) < 3 or c.d_house(x, z) < 7 or not _line_clear(x, z): continue
@@ -283,6 +293,7 @@ func _plant() -> Array:
 func _kind(x: float, z: float, g: float, r: RandomNumberGenerator) -> int:
 	var a := r.randf()
 	if c.about.season == "spring": return 2 if a < .13 and c.d_fair(x, z) < 34 else 3 if a > .90 else 0
+	if c.about.season == "tropic": return 4 if a < (.42 if g < .2 else .16) else 3
 	if c.about.season == "south": return 4 if a < (.85 if c.d_lake(x, z) < 34 else .48) else 0 if g < .3 else 3
 	if c.about.season == "desert": return 5 if a < .62 else 3
 	if c.about.season == "coast": return 3 if a < (.85 if c.d_sea(x, z) < 100 else .42) else 0
@@ -309,7 +320,9 @@ func _colour(kind: String, r: RandomNumberGenerator) -> Color:
 	if c.about.season == "desert" and kind == "oak": return _hsl(.18 + a * .05, .22 + b * .14, .86 + d * .12) # palo verde and mesquite
 	if c.about.season == "desert" and kind == "gorse": return _hsl(.15 + a * .08, .08 + b * .12, .62 + d * .16)
 	if c.about.season == "mountain" and kind != "birch": return _hsl(.26 + a * .10, .10 + b * .12, .58 + d * .16)
-	if kind == "palm": return _hsl(.20 + a * .07, .16 + b * .16, .50 + d * .12)
+	if c.about.season == "tropic" and kind == "oak": return _hsl(.25 + a * .08, .24 + b * .2, .46 + d * .20)
+	if c.about.season == "tropic" and kind == "gorse": return Color([Color("b8434a"), Color("c46a86"), Color("c9a24a")][int(a * 3) % 3]).srgb_to_linear() if d < .3 else _hsl(.27 + a * .06, .26 + b * .2, .44 + d * .16)
+	if kind in ["palm", "fern"]: return _hsl(.20 + a * .07, .16 + b * .16, .50 + d * .12)
 	if c.about.season in ["spring", "south"] and kind != "gorse": return _hsl(.22 + a * .07, .20 + b * .2, .74 + d * .12)
 	return _hsl(.13 + a * .10, .12 + b * .2, .84 + d * .12)
 
@@ -340,8 +353,8 @@ func _map(bush: Array) -> void:
 			if wet: col = Color("4f7482")
 			else: col = col * clampf(1 + (c.grid[k] - c.grid[mini(k + w + 1, w * c.NZ)]) * .22, .75, 1.25)
 			img.set_pixel(i, j, Color(col, 1))
-	for t: Dictionary in c.trees: _dot(img, t.x, t.z, 1.6 if t.k != 3 else 2.4, Color("3e4c31") if c.about.season in ["summer", "spring", "south", "links", "coast", "desert", "mountain"] or t.k < 2 else Color("4f4a45") if c.about.season == "winter" else [Color("a8461f"), Color("c4711f"), Color("8f2f1f")][int(absf(t.x * 7)) % 3])
-	for b: Array in bush: _dot(img, b[0], b[1], .7, Color("c9588a") if c.about.season == "spring" else Color("8a7f38") if c.about.season in ["summer", "south", "links", "coast", "desert", "mountain"] else Color("7a4a26") if c.about.season == "autumn" else Color("6d6862"))
+	for t: Dictionary in c.trees: _dot(img, t.x, t.z, 1.6 if t.k != 3 else 2.4, Color("3e4c31") if c.about.season in ["summer", "spring", "south", "links", "coast", "desert", "mountain", "tropic"] or t.k < 2 else Color("4f4a45") if c.about.season == "winter" else [Color("a8461f"), Color("c4711f"), Color("8f2f1f")][int(absf(t.x * 7)) % 3])
+	for b: Array in bush: _dot(img, b[0], b[1], .7, Color("c9588a") if c.about.season == "spring" else Color("8a7f38") if c.about.season in ["summer", "south", "links", "coast", "desert", "mountain", "tropic"] else Color("7a4a26") if c.about.season == "autumn" else Color("6d6862"))
 	for j in c.NZ:
 		for i in c.NX:
 			if c.d_house(c.X0 + i * c.CELL, c.Z0 + j * c.CELL) < 0: img.set_pixel(i, j, Color("8c5a47"))

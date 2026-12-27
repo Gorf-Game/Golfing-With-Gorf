@@ -1,5 +1,5 @@
 shader_type spatial;
-render_mode diffuse_lambert;
+render_mode diffuse_lambert, cull_disabled;
 // Falling water (scripts/far.gd). UV: metres across and metres down.
 #include "course.gdshaderinc"
 varying vec3 w;
