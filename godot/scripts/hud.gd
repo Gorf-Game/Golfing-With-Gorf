@@ -237,7 +237,7 @@ func _ready() -> void:
 		elif start.visible: _start_b.options.grab_focus())
 	wardrobe = Wardrobe.new(self); _full(wardrobe, self)
 	controls = Controls.new(self); _full(controls, self)
-	tune = Tune.new(self); _full(tune, self)
+	tune = Tune.new(self); tune.set_anchors_and_offsets_preset(Control.PRESET_CENTER_TOP); tune.grow_horizontal = Control.GROW_DIRECTION_BOTH; tune.offset_top = 18; play.add_child(tune)
 	controls.closed.connect(func() -> void:
 		if options.visible: options.keys.grab_focus()
 		elif start.visible: _start_b.options.grab_focus())

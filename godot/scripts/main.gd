@@ -143,16 +143,6 @@ func _ready() -> void:
 	hud.pressed.connect(func(what: String) -> void:
 		_menu(what)
 		if what == "go": _introduce())
-	hud.tune.scaled = scaled
-	hud.tune.learnt.connect(func(kind: int, speeds: Array) -> void:
-		sw.usual[kind] = speeds
-		if kind: tuned_at = sens.swing
-		_options()
-		_save())
-	hud.tune.closed.connect(func() -> void:
-		introduced = true
-		_save()
-		_capture(phase != "menu" and not paused and not relief))
 	hud.club_picked.connect(set_club)
 	hud.shot_picked.connect(set_shot)
 	hud.options.chosen.connect(_choose)
@@ -277,7 +267,7 @@ func _play_course(i: int, fresh: bool) -> void:
 
 ## Before someone's first game: how fast do they swing?
 func _introduce() -> void:
-	if not introduced and phase != "menu" and sw.usual[1].size() < Swing.LEARN: hud.tune.open(sw)
+	if not introduced and phase != "menu" and sw.usual[1].size() < Swing.LEARN: _to_tune = true
 
 ## Clears one course away and puts up another.
 func _build(i: int) -> void:
@@ -391,7 +381,7 @@ func _save() -> void:
 		for k: String in rounds[i]: c.set_value(_part(i), k, rounds[i][k])
 		c.set_value(_part(i), "layout", Courses.ALL[i].get("layout", 1))
 	c.set_value("game", "course", home)
-	c.set_value("game", "sensitivity", sens.camera); c.set_value("game", "swing_sensitivity", sens.swing); c.set_value("game", "pace", sw.pace); c.set_value("game", "swing_short", sw.usual[0]); c.set_value("game", "swing_long", sw.usual[1]); c.set_value("game", "swing_tuned_at", tuned_at); c.set_value("game", "introduced", introduced); c.set_value("game", "quality", quality); c.set_value("game", "fine", fine); c.set_value("game", "chase", chasing); c.set_value("game", "jumps", jumps); c.set_value("game", "match", matched); c.set_value("game", "format", format); c.set_value("game", "fps", counting); c.set_value("game", "look", outfit.pack())
+	c.set_value("game", "sensitivity", sens.camera); c.set_value("game", "swing_sensitivity", sens.swing); c.set_value("game", "pace", sw.pace); c.set_value("game", "swing_short", _known()[0]); c.set_value("game", "swing_long", _known()[1]); c.set_value("game", "swing_tuned_at", tuned_at); c.set_value("game", "introduced", introduced); c.set_value("game", "quality", quality); c.set_value("game", "fine", fine); c.set_value("game", "chase", chasing); c.set_value("game", "jumps", jumps); c.set_value("game", "match", matched); c.set_value("game", "format", format); c.set_value("game", "fps", counting); c.set_value("game", "look", outfit.pack())
 	c.set_value("game", "muted", Sfx.muted); c.set_value("game", "name", hud.nick.text)
 	for k: String in Sfx.KINDS: c.set_value("sound", k, Sfx.level[k])
 	Keys.to(c)
@@ -400,7 +390,7 @@ func _save() -> void:
 func _options() -> void:
 	for k: String in sens: hud.show_sens(k, sens[k])
 	var moved := absf(sens.swing / tuned_at - 1) > .05
-	hud.options.show_swing("Not known yet" if sw.usual[1].size() < Swing.LEARN else "Sensitivity has changed since" if moved else "Tuned in", moved or sw.usual[1].size() < Swing.LEARN)
+	hud.options.show_swing("Not known yet" if _known()[1].size() < Swing.LEARN else "Sensitivity has changed since" if moved else "Tuned in", moved or _known()[1].size() < Swing.LEARN)
 	hud.show_options({pace = sw.pace, jumps = int(jumps), scoring = int(matched), format = format, chase = int(chasing), quality = quality, fine = fine, fps = int(counting), full = int(_is_full()), sound = int(not Sfx.muted)})
 	if hud.meter.visible != counting: hud.meter.watch(counting)
 	hud.show_sound()
@@ -441,7 +431,7 @@ func _menu(what: String) -> void:
 			pause(false)
 			if not party.on: restart()
 		"pace": sw.pace = (sw.pace + 1) % 3
-		"relearn": hud.tune.open(sw)
+		"relearn": _ask_tune()
 		"quality": quality = (quality + 1) % 3
 		"chase": chasing = not chasing
 		"fps": counting = not counting
@@ -597,14 +587,16 @@ func _unhandled_input(e: InputEvent) -> void:
 		hud.options.close()
 		get_viewport().set_input_as_handled()
 		return
-	if hud.tune.visible or phase == "menu": return
+	if phase == "menu": return
 	if e.is_action_pressed("ui_cancel"):
 		if hud.chart.visible: hud.chart.visible = false
 		elif held.card_up: held.card_up = false
+		elif tuning and not paused: _stop_tuning()
 		else: pause(not paused)
 		get_viewport().set_input_as_handled()
 		return
 	if paused: return
+	if tuning and not (e is InputEventMouseMotion or e is InputEventMouseButton and e.button_index == MOUSE_BUTTON_LEFT or e is InputEventKey and Keys.is_it(e, "jump")): return # only the swing
 	if e is InputEventMouseMotion:
 		var d := scaled(e, _on_club())
 		move(d.x, d.y)
@@ -662,7 +654,7 @@ func _unhandled_input(e: InputEvent) -> void:
 
 ## The mouse moves the club now, not the view: the last case in move.
 ## What a movement of the mouse is worth, in the same units as a browser: physical pixels, less the screen's zoom.
-func scaled(e: InputEventMouseMotion, club_too := true) -> Vector2:
+func scaled(e: InputEventMouseMotion, club_too: bool) -> Vector2:
 	return (e.screen_relative * float(sens.swing if club_too else sens.camera) / maxf(1, DisplayServer.screen_get_dpi() / 96.0)).clampf(-250, 250)
 
 func _on_club() -> bool:
@@ -746,7 +738,7 @@ var _try_at := 0.0 ## when the club last came through
 
 ## Turns practice swings on or off, over the ball. Not halfway through a swing: that would hit it after all.
 func rehearse(on: bool) -> void:
-	if on == practice or hud.wheel.visible or held.card_up: return
+	if tuning or on == practice or hud.wheel.visible or held.card_up: return
 	if on and phase != "aim" or not on and phase == "swing" and not sw.done: return
 	practice = on
 	_next_try = false
@@ -754,6 +746,72 @@ func rehearse(on: bool) -> void:
 	sw.reset()
 	hud.feedback.visible = false
 	hud.hush()
+
+# ---------- tuning in ----------
+var tuning := false ## your practice swings show the game how fast you swing
+var _to_tune := false ## it starts once you stand over your ball
+var _before := {} ## what was in your hands, and what the game knew of your swing
+
+## Asked for in Options.
+func _ask_tune() -> void:
+	hud.options.close()
+	if phase == "menu" and not party.net: # nothing is going on, so there is time for the range
+		await _play_course(Courses.practice(), true)
+		_to_tune = phase != "menu"
+		return
+	_to_tune = true
+	pause(false)
+	if phase == "menu": hud.lobby(party); return
+	if phase != "aim": hud.say("Tune in your swing", "It starts when you next stand over your ball", 4)
+
+func _start_tuning() -> void:
+	_to_tune = false
+	rehearse(false)
+	_before = {club = club, shot = shot, pick = pick, pitch = pitch, usual = sw.usual.duplicate(true)}
+	pick = Vector2.ZERO; shot = "normal"
+	sw.forget()
+	hud.tune.start(sw.way)
+	_tuning_club()
+	practice = true
+	tuning = true
+
+func _tuning_club() -> void:
+	set_club(Tune.CLUB[hud.tune.step])
+	pitch = -.07
+
+## Whatever was not finished stays as the game knew it, unless it now knows more.
+func _known() -> Array[Array]:
+	if not tuning: return sw.usual
+	var all: Array[Array] = [[], []]
+	for i in 2: all[i] = sw.usual[i] if sw.usual[i].size() >= _before.usual[i].size() else _before.usual[i]
+	return all
+
+func _stop_tuning() -> void:
+	sw.usual = _known()
+	tuning = false
+	introduced = true
+	hud.tune.visible = false
+	hud.feedback.visible = false
+	if practice and phase in ["aim", "swing", "back"]: # back over your own ball, as you were
+		phase = "aim"
+		sw.reset()
+		set_club(_before.club); set_shot(_before.shot)
+		pick = _before.pick; pitch = _before.pitch
+		aids()
+	practice = false
+	_options()
+	_save()
+
+## The club has come through. It is read as off a clean, flat lie, so that it shows the swing and not the ground.
+func _tuned() -> void:
+	sw.spin = Vector2.ZERO
+	hud.feedback.result(sw, sw.strike(Ball.new(), aim, 0, 0, "fairway", 0, randf_range(-1, 1)))
+	sw.drag = 1
+	_try_at = time
+	if hud.tune.hit(sw):
+		if hud.tune.step == 1: tuned_at = sens.swing
+		_options()
+		_save()
 
 ## The ball has been struck. After a practice swing it has not, however far the club went.
 func hit_it() -> bool:
@@ -1139,6 +1197,9 @@ func aids() -> void:
 	_ghost_ring.mesh = _ring.mesh
 
 func _impact() -> void:
+	if tuning:
+		_tuned()
+		return
 	if practice:
 		_rehearsed()
 		return
@@ -2043,6 +2104,7 @@ func tick(dt: float) -> void:
 		if phase == "swing" or phase == "wait" and sw.done: sw.step(H)
 		elif phase == "back" and (sw.relax(H) or _next_try and absf(sw.a) < .25):
 			phase = "aim"
+			if tuning: _tuning_club()
 			if _next_try: _take_club()
 			elif not practice: hud.feedback.visible = false # what a practice swing was like stays to be read
 			sw.a = 0
@@ -2050,7 +2112,10 @@ func tick(dt: float) -> void:
 			if Course.mats: _aim_at(ball.x, ball.z)
 			ball.step(H)
 	if practice and phase == "swing" and sw.done and time - _try_at > 1.2: phase = "back"
+	if tuning and phase == "aim" and club != Tune.CLUB[hud.tune.step]: _tuning_club()
+	if _to_tune and phase == "aim" and time - _hit_at > .5 and party.my_turn() and not held.card_up and not held.scope_up and not hud.wheel.visible: _start_tuning()
 	_take_turns()
+	if tuning and (not practice or not phase in ["aim", "swing", "back"]): _stop_tuning()
 	if practice and not phase in ["aim", "swing", "back"]:
 		practice = false
 		hud.feedback.visible = false
@@ -2059,7 +2124,7 @@ func tick(dt: float) -> void:
 		if k:
 			aim += k * dt * .5
 			aids()
-		if not held.scope_up and (Keys.pull("forward", "back") or Keys.pull("left", "right")): roam(false)
+		if not tuning and not held.scope_up and (Keys.pull("forward", "back") or Keys.pull("left", "right")): roam(false)
 	if _aimed:
 		_aimed = false
 		if phase in ["aim", "swing"]: aids()
@@ -2190,7 +2255,7 @@ func _show(dt: float) -> void:
 	var putt: bool = Ball.CLUBS[club].putt
 	var walking := phase in ["roam", "drive"]
 	_aim_line.visible = phase == "aim" or phase == "swing" and not hit_it()
-	_ring.visible = phase == "aim" and not putt
+	_ring.visible = phase == "aim" and not putt and not tuning
 	_ghost_ring.visible = _ring.visible
 	_risk.visible = _ring.visible
 	_draw_trail()
@@ -2207,7 +2272,7 @@ func _show(dt: float) -> void:
 		hud.goal_text = ("Your mat  " if Course.mats else "%s tee  " % nth(hole) if in_hand else "Ball  ") + Course.dist_text(Course.hyp(to.x - P.x, to.z - P.z))
 		var local := cam.global_transform.affine_inverse() * to
 		hud.goal = cam.unproject_position(to) if local.z < -.1 else hud.play.size / 2 + Vector2(signf(local.x) * 9999, 2000)
-	var plan := phase == "aim" and not putt and not held.card_up and not held.scope_up
+	var plan := phase == "aim" and not tuning and not putt and not held.card_up and not held.scope_up
 	hud.spot.visible = plan
 	if plan:
 		var mid := landing()
@@ -2245,12 +2310,15 @@ func _show(dt: float) -> void:
 	if phase != "aim":
 		picking = false
 		hud.wheel.visible = false
-	hud.spin.visible = not putt and not held.card_up and not held.scope_up and (phase == "aim" or phase in ["swing", "back"] and not hit_it())
+	hud.spin.visible = not putt and not tuning and not held.card_up and not held.scope_up and (phase == "aim" or phase in ["swing", "back"] and not hit_it())
 	hud.lie.visible = hud.spin.visible and not picking and Course.d_tee(ball.x, ball.z) >= 0
 	if hud.lie.visible and phase == "aim": hud.lie.show_lie(lie_slope(), sw.way)
 	if hud.spin.visible: hud.spin.show_spin(spin(), Swing.limits(bat(), Course.surface(ball.x, ball.z)), reach().x * Ball.share(bat(), Course.surface(ball.x, ball.z)) * Course.YD, picking)
-	hud.show_shots(shots_here() if phase == "aim" and not held.card_up and not held.scope_up else [], shot_now())
-	hud.show_practice(practice, phase == "aim" and not held.card_up and not held.scope_up)
+	hud.show_shots(shots_here() if phase == "aim" and not tuning and not held.card_up and not held.scope_up else [], shot_now())
+	if tuning:
+		hud.tune.follow(sw, phase == "swing")
+		if hud.tune.step < 2: hud.feedback.visible = false # every swing counts as 100% until then
+	hud.show_practice(practice and not tuning, phase == "aim" and not tuning and not held.card_up and not held.scope_up)
 	# words and the power line
 	hud.arrow_angle = atan2(ball.wind.x, -ball.wind.y) - (yaw if walking else aim)
 	var swinging := phase == "swing" and step > .6 and not ball.moving or phase == "back"
@@ -2259,7 +2327,8 @@ func _show(dt: float) -> void:
 	hud.track.modulate.a = 1.0 if swinging or flying or phase == "aim" else 0.0
 	var top := sw.top if sw.w < -1 else sw.a
 	hud.set_fill(sw.rate / Swing.MOST if flying or practice and sw.done else top / sw.max_back() if swinging else 0.0)
-	if flying or practice and sw.done: hud.gauge.text = "Swing speed %d%%%s" % [roundi(sw.rate * 100), ", perfect" if Swing.perfect(sw.rate) else ""]
+	if tuning and (phase != "swing" or sw.done and hud.tune.step < 2): hud.gauge.text = "Click to swing"
+	elif flying or practice and sw.done: hud.gauge.text = "Swing speed %d%%%s" % [roundi(sw.rate * 100), ", perfect" if Swing.perfect(sw.rate) else ""]
 	elif aboard: hud.gauge.text = Keys.fill("{ride} to get out") if _cart_v < 1.5 else "%d mph" % roundi(_cart_v * 2.237)
 	elif phase == "drive":
 		var b := buggy

@@ -1,5 +1,5 @@
 extends Node
-## Tuning in your swing: it opens before a first game and from Options, teaches the game your speed, and leaves the round behind it alone. godot --headless tests/tune.tscn, or with "-- <folder>" in a window for pictures. It overwrites the saved settings: give it an XDG_DATA_HOME of its own.
+## Tuning in your swing: it starts before a first game and from Options, it takes practice swings with the club in your hands, and the round is as it was. godot --headless tests/tune.tscn, or with "-- <folder>" in a window for pictures. It overwrites the saved settings: give it an XDG_DATA_HOME of its own.
 var g: Node3D
 var u: Tune
 var bad := 0
@@ -8,73 +8,91 @@ func check(ok: bool, what: String) -> void:
 	print("ok   " if ok else "FAIL ", what); bad += int(not ok)
 func snap(n: String) -> void:
 	if not to: return
-	for i in 4: await get_tree().process_frame
+	for i in 3: await get_tree().process_frame
 	await RenderingServer.frame_post_draw
 	get_viewport().get_texture().get_image().save_png(to.path_join(n + ".png"))
-func click(down: bool, at := Vector2(200, 200)) -> void:
-	var e := InputEventMouseButton.new(); e.button_index = MOUSE_BUTTON_LEFT; e.pressed = down; e.position = at; e.global_position = at; get_viewport().push_input(e, true)
+func t(secs: float) -> void:
+	for i in maxi(1, roundi(secs * 60)): g.tick(1.0 / 60)
+func click(down: bool) -> void:
+	var e := InputEventMouseButton.new(); e.button_index = MOUSE_BUTTON_LEFT; e.pressed = down; g._unhandled_input(e)
 func mouse(dx: float) -> void:
-	var e := InputEventMouseMotion.new(); e.screen_relative = Vector2(dx, 0); e.relative = e.screen_relative; get_viewport().push_input(e, true)
-func key(k: Key, down := true) -> void:
-	var e := InputEventKey.new(); e.keycode = k; e.physical_keycode = k; e.pressed = down; get_viewport().push_input(e, true)
-## One swing: this share of the way back, and through at so many pixels a frame. stop: let go halfway down.
-func swing(share: float, px: float, held := func(on: bool) -> void: click(on)) -> void:
-	held.call(true)
-	for i in 30: mouse(u.sw.max_back() * share / 30 / Swing.FULL / g.sens.swing * u.sw.way); u._process(1.0 / 60)
-	for i in 10: u._process(1.0 / 60)
+	var e := InputEventMouseMotion.new(); e.screen_relative = Vector2(dx, 0); g._unhandled_input(e)
+func key(k: Key) -> void:
+	for down: bool in [true, false]:
+		var e := InputEventKey.new(); e.keycode = k; e.physical_keycode = k; e.pressed = down; g._unhandled_input(e)
+func escape() -> void:
+	var e := InputEventAction.new(); e.action = "ui_cancel"; e.pressed = true; g._unhandled_input(e)
+## One swing: this share of the way back, and through at so many pixels a frame. Returns how fast the club came through.
+func swing(share: float, px: float, pic := "") -> float:
+	click(true); t(1.2)
+	for i in 30: mouse(g.sw.max_back() * share / 30 / Swing.FULL / g.sens.swing * g.sw.way); t(0)
+	t(.15)
+	if pic: await snap(pic + "_back")
 	for i in 200:
-		if u.sw.done: break
-		mouse(-px * u.sw.way); u._process(1.0 / 60)
-	if to and u.step == 0 and u.count == 3: await snap("through")
-	held.call(false)
-	for i in 240: u._process(1.0 / 60)
-func state() -> Array: return [g.phase, g.strokes, g.ball.pos(), g.aim, g.club, g.hole, g.sw.top]
+		if g.sw.done: break
+		mouse(-px * g.sw.way); t(0)
+	click(false)
+	var v: float = g.sw.rate
+	if pic: t(1); await snap(pic + "_through")
+	return v
+## Everything about the round that has to stay as it is.
+func state() -> Array: return [g.strokes, g.ball.pos(), g.ball.moving, g.hole, g.scores.duplicate(), g.shots.size(), g.in_hand, g.from, g.hits]
+func hands() -> Array: return [g.club, g.shot, g.pick, g.pitch]
 
 func _ready() -> void:
 	var a := OS.get_cmdline_user_args(); if a: to = a[0]
-	var none := ConfigFile.new(); none.save("user://settings.cfg")
-	g = load("res://main.tscn").instantiate(); add_child(g); g.set_process(false); Sfx.muted = true; u = g.hud.tune; u.set_process(false)
-	if to: get_window().mode = Window.MODE_WINDOWED; get_window().size = Vector2i(1280, 720); g._scale(); g.quality = 0; g._options()
-	check(not u.visible and not g.introduced, "it is not in the way of the title screen")
-	g.scores.clear(); g.hole = 0; g.new_hole(); g.hud.pressed.emit("go"); u.set_process(false)
-	check(u.visible and g.phase == "aim", "it opens before the first game"); await snap("full")
-	var was := state()
-	key(KEY_2); key(KEY_2, false); mouse(50); check(state() == was, "keys and the mouse do nothing to the game behind it")
-	await swing(.3, 100); check(u.count == 0 and "further back" in u._say.text, u._say.text)
-	click(true); for i in 30: mouse(12); u._process(1.0 / 60)
-	click(false); for i in 200: u._process(1.0 / 60)
-	check(u.count == 0 and not u._busy and u.sw.a < .02, "letting go puts the club down")
-	for i in 5: await swing(1, [100, 130, 90, 110, 105][i]); if i < 4: check(u.count == i + 1 and u._say.text == "%d of 5" % (i + 1), u._say.text)
-	check(u.step == 1 and g.sw.usual[1].size() == 5 and g.sw.usual[0].is_empty(), "five full swings are learnt, and short ones come next"); await snap("short")
-	await swing(1, 100); check(u.count == 0 and "Not so far" in u._say.text, u._say.text)
-	for i in 5: await swing(.25, 40, func(on: bool) -> void: key(KEY_SPACE, on))
-	check(u.step == 2 and g.sw.usual[0].size() == 5, "and so are five short ones, with the space bar")
-	await swing(1, 105); check("perfect" in u._say.text, u._say.text); await snap("done")
-	await swing(1, 150); check("harder" in u._say.text, u._say.text)
-	await swing(1, 60); check("gentler" in u._say.text, u._say.text)
-	check(u.visible and state() == was, "you can go on trying, and the round has not moved")
-	u._done.pressed.emit(); check(not u.visible and g.introduced, "Done closes it")
-	var full: Array = g.sw.usual[1].duplicate(); g._load(); var kept: Array = g.sw.usual[1]; check(g.introduced and kept.size() == 5 and range(5).all(func(i: int) -> bool: return absf(kept[i] - full[i]) < 1e-4) and is_equal_approx(g.tuned_at, g.sens.swing), "it is remembered"); full = kept.duplicate()
-	g.press(); for i in 80: g.tick(1.0 / 60)
-	for i in 30: g.move(12, 0); g.tick(1.0 / 60)
-	for i in 200:
-		if g.sw.done: break
-		g.move(-105, 0); g.tick(1.0 / 60)
-	check(Swing.perfect(g.sw.rate) and g.strokes == 1, "the same swing in the game is perfect (%d%%)" % roundi(g.sw.rate * 100))
-	# from Options, in the middle of a round
-	g.hud.pressed.emit("go"); check(not u.visible, "it does not ask again")
+	ConfigFile.new().save("user://settings.cfg")
+	g = load("res://main.tscn").instantiate(); add_child(g); g.set_process(false); Sfx.muted = true; u = g.hud.tune
+	if to: get_window().mode = Window.MODE_WINDOWED; get_window().size = Vector2i(1280, 720); g._scale(); g.quality = 1; g._options()
+	g.scores.clear(); g.hole = 0; g.new_hole(); g.hud.pressed.emit("go"); check(not g.tuning, "not before you stand on the tee"); var was := state(); var held := hands()
+	t(.6); check(g.tuning and u.visible and g.phase == "aim" and g.club == Ball.IRON_7, "it starts there, before the first game, with a 7 iron"); await snap("start")
+	for k: Key in [KEY_1, KEY_T, KEY_W, KEY_X, KEY_F]: key(k)
+	t(.3); check(g.club == Ball.IRON_7 and g.phase == "aim" and g.tuning, "other keys do nothing")
+	await swing(.3, 100); check(u.count == 0 and "further back" in u.said and not g.ball.moving, u.said); t(4)
+	click(true); t(.8); click(false); t(1); check(u.count == 0 and g.phase == "aim", "letting go puts the club down")
+	var speeds := []
+	for i in 5:
+		speeds.append(await swing(1, [100, 130, 90, 110, 105][i], "full" if i == 2 else ""))
+		if i < 4: check(u.count == i + 1 and u.said == "%d of 5" % (i + 1), u.said)
+		if i < 3: t(4); check(g.phase == "aim" and g._ball_mesh.visible, "and ready for the next")
+	check(speeds.max() <= 1, "none of them was too hard")
+	check(u.step == 1 and g.sw.usual[1].size() == 5 and state() == was, "five full swings are learnt, clicking on at once works as well, and nothing has counted")
+	click(true); t(.6); check(g.club == 11 and g.sw.club == Ball.CLUBS[11] and g.phase == "swing", "the short ones are taken with a sand wedge"); click(false); t(1)
+	await swing(1, 100); check(u.count == 0 and "not so far" in u.said, u.said); t(4)
+	for i in 5:
+		await swing(.25, 40, "short" if i == 1 else ""); t(4)
+	check(u.step == 2 and g.sw.usual[0].size() == 5 and g.club == Ball.IRON_7, "and so are five short ones")
+	await swing(1, 105, "try"); check("perfect" in u.said and g.hud.feedback.visible, u.said); t(4)
+	await swing(1, 150); check("harder" in u.said, u.said); t(4)
+	await swing(1, 60); check("gentler" in u.said, u.said); t(4)
+	escape(); check(not g.tuning and not g.paused and not u.visible and g.introduced and state() == was and hands() == held and g.phase == "aim", "Esc ends it, and you stand on the tee with the club you had"); t(.5); await snap("after")
+	g._load(); check(g.introduced and g.sw.usual[1].size() == 5 and g.sw.usual[0].size() == 5 and is_equal_approx(g.tuned_at, g.sens.swing), "it is remembered")
+	var full: Array = g.sw.usual[1].duplicate()
+	await swing(1, 105); check(Swing.perfect(g.sw.rate) and g.strokes == 1 and g.ball.moving, "the same swing is then perfect, and counts (%d%%)" % roundi(g.sw.rate * 100))
+	# from Options, halfway through a round
 	g.pause(true); g.hud.open_options("Game"); var o: Options = g.hud.options
-	check(o._known[0].text == "Tuned in", o._known[0].text); await snap("options_game")
-	g.sens.swing = .5; g._options(); check("changed" in o._known[1].text, "another sensitivity: " + o._known[1].text); o.open_tab("Controls"); await snap("options_controls")
-	o.learn[1].pressed.emit(); u.set_process(false); check(u.visible and g.sw.usual[1] == full, "the button opens it, and what was known stays for now")
-	for i in 2: await swing(1, 100)
-	key(KEY_ESCAPE); check(not u.visible and o.visible and g.paused and g.sw.usual[1] == full, "Esc leaves it halfway: nothing has changed, and you are back in Options")
-	o.learn[0].pressed.emit(); u.set_process(false)
-	for i in 5: await swing(1, 100)
-	check(g.sw.usual[1] != full and o._known[0].text == "Tuned in" and g.sw.usual[0].size() == 5, "five new swings replace the old ones"); u.close()
-	# a left-hander takes it back to the left; someone who skips is not asked again
-	var l := Look.new(); l.v.lefty = 1; g.dress(l); u.open(g.sw); u.set_process(false); check("sweep left" in u._how.text, "left-handed: the other way round")
-	await swing(1, 100); check(u.count == 1, "and it counts"); u.close(); g.dress(Look.new())
-	g.sw.forget(); g.introduced = false; g._introduce(); u.close(); g._introduce(); check(not u.visible, "skipped once, it does not come back by itself")
-	g._options(); check(o._known[0].text == "Not known yet", o._known[0].text)
+	check(o._known[0].text == "Tuned in", o._known[0].text)
+	g.sens.swing = .5; g._options(); check("changed" in o._known[1].text, "another sensitivity: " + o._known[1].text)
+	o.learn[1].pressed.emit(); check(not o.visible and not g.paused and g._to_tune, "asked for while the ball is in the air")
+	var n := 0
+	while not g.tuning and n < 9000:
+		n += 1; t(0)
+		if g.relief: g.take_drop(1)
+		if g.phase == "roam" and n % 60 == 0: key(KEY_F); click(true); click(false)
+	check(g.tuning and g.strokes >= 1, "it waits until you stand over your ball"); was = state(); held = [g._before.club, g._before.shot, g._before.pick, g._before.pitch]
+	for i in 2: await swing(1, 100); t(4)
+	g.pause(true); g._save(); var c := ConfigFile.new(); c.load("user://settings.cfg"); check(c.get_value("game", "swing_long") == full, "what is saved halfway is still the old one")
+	g.pause(false); check(g.tuning, "the menu does not end it")
+	escape(); t(.1); check(g.sw.usual[1] == full and state() == was and hands() == held, "Esc after two: nothing has changed")
+	g._ask_tune(); t(.1); for i in 5: await swing(1, 100); t(4)
+	escape(); check(g.sw.usual[1] != full and g.sw.usual[0].size() == 5 and o._known[0].text == "Tuned in", "five new ones replace the old, and the short ones are kept")
+	g._ask_tune(); t(.1); check(g.tuning, "again"); g.restart(); t(.2); check(not g.tuning and not u.visible and g.sw.usual[1].size() == 5, "starting the hole again ends it")
+	var l := Look.new(); l.v.lefty = 1; g.dress(l); g._ask_tune(); t(1.5); check(g.tuning and "sweep left" in u._how.text, "left-handed: the other way round"); await swing(1, 100); check(u.count == 1, "and it counts"); t(4); escape(); g.dress(Look.new())
+	g.sw.forget(); g.introduced = false; g._introduce(); t(.1); escape(); g._introduce(); t(.1); check(not g.tuning, "skipped once, it does not come back by itself")
+	# from the title screen: on the driving range
+	g.queue_free(); await get_tree().process_frame; await get_tree().process_frame
+	g = load("res://main.tscn").instantiate(); add_child(g); g.set_process(false); u = g.hud.tune; var home: int = g.home
+	g.hud.open_options("Game"); g.hud.options.learn[0].pressed.emit(); for i in 20: await get_tree().process_frame
+	t(1); check(g.tuning and Course.mats and g.phase == "aim" and g.home == home, "from the title screen it takes you to the driving range"); await swing(1, 100, "range"); check(u.count == 1 and g.hits == 0, "a swing counts there too"); t(4); escape()
+	check(not g.tuning and g.phase == "aim", "and then you can stay on the range")
 	print("problems: ", bad); get_tree().quit(1 if bad else 0)
