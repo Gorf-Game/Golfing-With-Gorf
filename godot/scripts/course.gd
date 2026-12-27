@@ -3,13 +3,14 @@ extends Node
 ## scripts/courses.gd lists the courses; use() changes to another. Heights and distances are worked out once by tools/bake.tscn and stored
 ## in assets/course.bin (course_1.bin and so on for the others). If you change anything that alters the ground, run: godot --headless tools/bake.tscn -- <which course>
 
-const X0 := -575.0
-const Z0 := -576.0
 const CELL := 1.5
-const NX := 768
-const NZ := 704
-const X1 := X0 + NX * CELL
-const Z1 := Z0 + NZ * CELL
+# The land: its corner, and how many cells it is wide and deep. A course may have land of its own shape: "land" in Courses.ALL, x, z, and cells in multiples of 64.
+var X0 := -575.0
+var Z0 := -576.0
+var NX := 768
+var NZ := 704
+var X1 := X0 + NX * CELL
+var Z1 := Z0 + NZ * CELL
 const EDGE := 14.0 ## this close to the end of the land is out of bounds
 
 const WATER := -1.3
@@ -43,8 +44,8 @@ const SPECIES := [
 	{n = "palm", tr = .17, th = 8.6, y0 = 7.4, y1 = 11.4, cr = 2.5, cone = false, cy = 9.4}]
 
 const TILE := 36.0
-const TX := 33
-const TZ := 30
+var TX := 33
+var TZ := 30
 
 var id := 0 ## which course this is
 var about: Dictionary ## its entry in Courses.ALL
@@ -64,12 +65,25 @@ var bunkers: Array[Array] = []
 var trees: Array[Dictionary] = []
 var plants := {}
 var pin := Vector2(48, -333) ## the hole being played
+var pots: Array[Dictionary] = [] ## deep bunkers with an upright wall: x, z, size r, how many times longer than wide, c and s: the turn, how deep, and y: their floor
+var streams: Array[Dictionary] = [] ## running water: pts, half (its width), y (its level) and s (how far along) for each point, bank: how high the land stands over it, deep, wall: whether its sides are upright, pace
+var cuts := false ## there are pots or streams. They are cut out of the ground sharply, finer than its cells could show
 var _near: Array[Dictionary] = []
 var _yard := 0.0 ## how high the ground is by the clubhouse
 var _wood := {} ## trees by 16 m square
 
 func _init() -> void:
 	use(0)
+
+var drawn := false ## its fairways and greens have the shapes they have on a map (tools/maps.py), kept in field. Elsewhere they are worked out from its holes
+var shape := PackedFloat32Array() ## those shapes, for tools/bake.tscn, before there is a stored course
+var seas: Array[PackedVector2Array] = [] ## the open sea, as outlines that reach far beyond the land
+var shore := {} ## how its edge lies: sand: how wide the beach is, rise: over how far the land comes up from it, dunes: how high they stand behind it, bed: how steeply the bottom falls away
+var relief: Array[Dictionary] = [] ## how high the real land lies, where a course is made after it: a fine net of the course, and a wide one of the country round it. See tools/maps.py
+var _outside := PackedVector2Array() ## what is out of bounds, besides the end of the land
+
+func _open() -> FileAccess:
+	return FileAccess.open_compressed(file("course", "bin"), FileAccess.READ, FileAccess.COMPRESSION_ZSTD)
 
 ## Changes to another course. Whoever shows the old one has to be made anew.
 func use(which: int) -> void:
@@ -83,11 +97,40 @@ func use(which: int) -> void:
 	marks.clear()
 	for m: Array in about.get("marks", []): marks.append(Vector2(m[0], m[1]))
 	bare = Courses.LOOKS[about.season].bare
-	for a: Array in [paths, links, holes, bunkers, trees, _near]: a.clear()
+	var land: Array = about.get("land", [-575.0, -576.0, 768, 704])
+	X0 = land[0]; Z0 = land[1]; NX = land[2]; NZ = land[3]
+	X1 = X0 + NX * CELL; Z1 = Z0 + NZ * CELL
+	TX = ceili(NX * CELL / TILE) + 1; TZ = ceili(NZ * CELL / TILE)
+	_was = Vector2.INF
+	for a: Array in [paths, links, holes, bunkers, trees, _near, pots, streams]: a.clear()
+	drawn = about.has("twins")
+	_outside.clear()
+	for q: Array in about.get("out", []): _outside.append(Vector2(q[0], q[1]))
+	seas.clear()
+	shore = about.get("shore", {})
+	for a: Array in about.get("sea", []):
+		var p := PackedVector2Array()
+		for q: Array in a: p.append(Vector2(q[0], q[1]))
+		for turn in 1 if about.has("relief") else 2: # round its corners
+			var o := PackedVector2Array()
+			for k in p.size(): o.append(p[k].lerp(p[(k + 1) % p.size()], .25)); o.append(p[k].lerp(p[(k + 1) % p.size()], .75))
+			p = o
+		seas.append(p)
+	relief.clear()
+	if about.has("relief"):
+		var f := FileAccess.open(file("relief", "bin"), FileAccess.READ)
+		for part in 2:
+			var n := {x = f.get_float(), z = f.get_float(), step = f.get_float(), w = int(f.get_float()), h = int(f.get_float())}
+			var raw := f.get_buffer(n.w * n.h * 2)
+			n.y = PackedFloat32Array(); n.y.resize(n.w * n.h)
+			for i: int in n.w * n.h: n.y[i] = raw.decode_s16(i * 2) / 20.0
+			if part: n.sea = f.get_buffer(n.w * n.h)
+			relief.append(n)
+	if drawn: field = shape if shape else _open().get_buffer((NX + 1) * (NZ + 1) * 20).slice((NX + 1) * (NZ + 1) * 4).to_float32_array()
 	_wood.clear()
 	decks = []
 	_plan()
-	if FileAccess.file_exists(file("course", "bin")): _load()
+	if not shape and FileAccess.file_exists(file("course", "bin")): _load()
 
 ## The name of a file that every course has its own of.
 func file(what: String, ending: String) -> String:
@@ -104,7 +147,7 @@ func _plan() -> void:
 		if first:
 			for k in 23: line.append([fair_x(-15.0 * k), -15.0 * k])
 		elif a.size() == 2: line = a.duplicate(true)
-		elif about.has("fall"): # straight from bend to bend, with the corners rounded off
+		elif about.has("fall") or drawn and a.size() > 3: # straight from bend to bend, with the corners rounded off
 			line = a.duplicate(true)
 			for turn in 3:
 				var o := [line[0]]
@@ -166,11 +209,24 @@ func _plan() -> void:
 				var q := along(h, 192.0 + rng.randf_range(-12, 14) + k * 105)
 				var sd: float = -h.side * (h.wide + rng.randf_range(1, 5)) # away from the path
 				bunkers.append([q[0] - q[3] * sd, q[1] + q[2] * sd, rng.randf_range(5.5, 8.0)])
+	_cut_out()
 	for j in TZ:
 		for i in TX:
 			var x := X0 + (i + .5) * TILE
 			var z := Z0 + (j + .5) * TILE
-			var n := {h = [], b = [], l = []}
+			var n := {h = [], b = [], l = [], p = [], s = []}
+			if seas: # the bits of shore within COAST, or else only whether it is all sea or all land
+				n.c = PackedVector2Array()
+				for a in seas if not relief or absf(_wide_sea(x, z)) < 126 else []:
+					for k in a.size():
+						if Geometry2D.get_closest_point_to_segment(Vector2(x, z), a[k], a[(k + 1) % a.size()]).distance_to(Vector2(x, z)) < 26 + COAST: n.c.append_array([a[k], a[(k + 1) % a.size()]])
+				n.dry = -COAST if at_sea(Vector2(x, z)) else COAST
+			for p in pots:
+				if hyp(p.x - x, p.z - z) < 26 + 12 + p.r * 1.2 * p.long: n.p.append(p)
+			for q in streams:
+				for k in q.pts.size() - 1:
+					if Geometry2D.get_closest_point_to_segment(Vector2(x, z), q.pts[k], q.pts[k + 1]).distance_to(Vector2(x, z)) < 26 + 3 + q.reach + q.half[k]: n.s.append([q, k])
+			if about.has("houses"): n.w = about.houses.filter(func(h: Array) -> bool: return hyp(h[0] - x, h[1] - z) < 26 + 8 + hyp(h[2], h[3]))
 			for h in holes:
 				if mats: # only what is near its green or the mats: the field between them is no hole's own
 					if minf(hyp(x - h.gx, z - h.gz), hyp(maxf(absf(x - h.tx) - h.tw, 0), z - h.tz)) < 26 + 40: n.h.append(h)
@@ -180,6 +236,7 @@ func _plan() -> void:
 			for l: Array in lakes:
 				if _lake(l, x, z) < hollow + 2 + 26 * l[5] / minf(l[2], l[3]) or about.has("fall") and _off(l, x, z) < hollow + 28: n.l.append(l)
 			_near.append(n)
+	for q in streams: _levels(q)
 	_yard = _wide(house[0], house[1]) - .4 if id else 0.0
 	_bridges()
 	# the level each green and tee sits at
@@ -190,7 +247,217 @@ func _plan() -> void:
 			continue
 		h.gy = _land(h.gx, h.gz) + .9
 		h.ty = _land(h.tx, h.tz) + 1.3 + float(about.plan[h.n - 1].get("up", 0))
+	for t: Array in about.get("twins", []): # two holes, one green
+		var both: Array = t.map(func(n: int) -> Dictionary: return holes[n - 1])
+		both[0].gy = (both[0].gy + both[1].gy) / 2
+		both[1].gy = both[0].gy
+	for p in pots: p.y = _raw(p.x, p.z) - p.deep
 	for h in holes: h.pin = Vector2(48, -333) if h.old else _pin(h)
+
+# ---------- the sea ----------
+const COAST := 110.0 ## further from the shore than this, it makes no difference
+
+func at_sea(p: Vector2) -> bool:
+	for a in seas: if within(p, a): return true
+	return false
+
+## Whether a point is in an outline. (Geometry2D's own now and then gives a wrong answer for a point level with a corner.)
+static func within(p: Vector2, outline: PackedVector2Array) -> bool:
+	var in_ := false
+	var a := outline[-1]
+	for b in outline:
+		if (a.y > p.y) != (b.y > p.y) and p.x < a.x + (b.x - a.x) * (p.y - a.y) / (b.y - a.y): in_ = not in_
+		a = b
+	return in_
+
+## How far from the sea a place is. Less than 0 in it. Never more than COAST. Also right for places beyond the land.
+func d_sea(x: float, z: float) -> float:
+	var p := Vector2(x, z)
+	if x >= X0 and x <= X1 and z >= Z0 and z <= Z1:
+		var n := near(x, z)
+		var c: PackedVector2Array = n.c
+		if c.is_empty(): return n.dry
+		var d := COAST
+		for k in range(0, c.size(), 2): d = minf(d, Geometry2D.get_closest_point_to_segment(p, c[k], c[k + 1]).distance_to(p))
+		return -d if at_sea(p) else d
+	if relief: return clampf(_wide_sea(x, z), -COAST, COAST)
+	var d := COAST
+	for a in seas:
+		for k in a.size(): d = minf(d, Geometry2D.get_closest_point_to_segment(p, a[k], a[(k + 1) % a.size()]).distance_to(p))
+	return -d if at_sea(p) else d
+
+## The same for a course with a relief, as near as its wide net knows.
+func _wide_sea(x: float, z: float) -> float:
+	var n: Dictionary = relief[1]
+	var u := clampf((x - n.x) / n.step, 0, n.w - 1.001)
+	var v := clampf((z - n.z) / n.step, 0, n.h - 1.001)
+	var k: int = int(v) * n.w + int(u)
+	var a: PackedByteArray = n.sea
+	return lerpf(lerpf(a.decode_s8(k), a.decode_s8(k + 1), u - int(u)), lerpf(a.decode_s8(k + n.w), a.decode_s8(k + n.w + 1), u - int(u)), v - int(v))
+
+## How high the real land is, with the corners of the net rounded off.
+func _real(n: Dictionary, x: float, z: float) -> float:
+	var u := clampf((x - n.x) / n.step, 1, n.w - 2.001)
+	var v := clampf((z - n.z) / n.step, 1, n.h - 2.001)
+	var i := int(u)
+	var j := int(v)
+	var a := u - i
+	var b := v - j
+	var y: PackedFloat32Array = n.y
+	var p := [(1 - a) * (1 - a) * (1 - a) / 6, (4 - 6 * a * a + 3 * a * a * a) / 6, 0.0, a * a * a / 6]
+	p[2] = 1 - p[0] - p[1] - p[3]
+	var q := [(1 - b) * (1 - b) * (1 - b) / 6, (4 - 6 * b * b + 3 * b * b * b) / 6, 0.0, b * b * b / 6]
+	q[2] = 1 - q[0] - q[1] - q[3]
+	var h := 0.0
+	for e in 4:
+		var k: int = (j + e - 1) * n.w + i - 1
+		h += q[e] * (p[0] * y[k] + p[1] * y[k + 1] + p[2] * y[k + 2] + p[3] * y[k + 3])
+	return h
+
+## The land brought down to the sea.
+func _coast(h: float, x: float, z: float) -> float:
+	var d := d_sea(x, z)
+	if d >= COAST: return h
+	if shore.has("cliff"): # it breaks off, and more or less steeply from place to place
+		d += 2.2 * sin(x * .19 + 1.3 * sin(z * .11)) * sin(z * .23 + x * .07) + 1.0 * sin(x * .53 - z * .47)
+		var bed := maxf(WATER + minf(d, 0) * float(shore.bed) - .9, -9.0)
+		h = maxf(h, WATER + 1.4)
+		var foot := lerpf(bed, WATER + minf(1.6, (h - WATER) * .25), ss(-3.0, 1.5, d)) # rocks at its foot
+		return lerpf(foot, h, ss(.5, 1.5 + shore.cliff, d))
+	var low := WATER + d * .045 if d > 0 else maxf(WATER + d * float(shore.bed), -9.0)
+	h += shore.dunes * exp(-pow((d - shore.sand - 22) / 13, 2)) * (.55 + .45 * sin(x * .071 + z * .053) * cos(z * .037 - x * .029))
+	return lerpf(low, h, ss(shore.sand * .4, shore.sand * .4 + shore.rise, d))
+
+## How far outside the sand of the beach a place is.
+func d_beach(x: float, z: float) -> float:
+	return d_sea(x, z) - shore.sand * (1 + .22 * sin(x * .05 + z * .067) + .12 * sin(z * .19 - x * .13))
+
+## The country beyond the land you play on, which is only there to be seen.
+func beyond(x: float, z: float) -> float:
+	var u := clampf(x, X0, X1 - .01)
+	var v := clampf(z, Z0, Z1 - .01)
+	var out := hyp(x - u, z - v)
+	if relief:
+		var y := lerpf(_mesh(u, v), _real(relief[1], x, z), ss(0, 120, out))
+		var d := d_sea(x, z)
+		return lerpf(-9.0, maxf(y, WATER + 2), ss(-20, 12, d)) if seas and d < 20 and out > .5 else y
+	var h := lerpf(_mesh(u, v), 7.0 + about.hills * 9 * (sin(x * .0061 + 1) * cos(z * .0052) + .5 * sin(x * .013 - z * .011)) + .004 * out, ss(0, 160, out))
+	return _coast(h, x, z) if seas and out > .5 else h
+
+# ---------- pots and streams ----------
+func _cut_out() -> void:
+	for a: Array in about.get("pots", []): # x, z, size, how deep, how many times longer than wide, turn
+		pots.append({x = float(a[0]), z = float(a[1]), r = float(a[2]), deep = float(a[3]), long = float(a[4]) if a.size() > 4 else 1.0, c = cos(a[5]) if a.size() > 5 else 1.0, s = sin(a[5]) if a.size() > 5 else 0.0, y = 0.0})
+	for a: Dictionary in about.get("streams", []):
+		var p := PackedVector2Array()
+		for q: Array in a.at: p.append(Vector2(q[0], q[1]))
+		for turn in 2: # round its bends
+			var o := PackedVector2Array([p[0]])
+			for k in p.size() - 1: o.append(p[k].lerp(p[k + 1], .25)); o.append(p[k].lerp(p[k + 1], .75))
+			o.append(p[-1]); p = o
+		var line := PackedVector2Array([p[0]]) # a point every STEP metres
+		var left := STEP
+		for k in p.size() - 1:
+			var from := p[k]
+			while from.distance_to(p[k + 1]) > left:
+				from = from.move_toward(p[k + 1], left)
+				line.append(from)
+				left = STEP
+			left -= from.distance_to(p[k + 1])
+		line.append(p[-1])
+		var q := {pts = line, half = PackedFloat32Array(), y = PackedFloat32Array(), s = PackedFloat32Array(), bank = a.get("bank", .8), deep = a.get("deep", .5), wall = a.get("wall", false), pace = a.get("pace", 1.0), reach = a.get("reach", 14.0)}
+		for k in line.size():
+			q.s.append(0.0 if not k else q.s[-1] + line[k].distance_to(line[k - 1]))
+			q.half.append(a.wide / 2 * (1 + a.get("vary", .12) * (sin(q.s[-1] * .11) + .6 * sin(q.s[-1] * .27 + 1))))
+			q.y.append(0.0)
+		streams.append(q)
+	cuts = not pots.is_empty() or not streams.is_empty()
+const STEP := 2.5
+
+## Water only runs down: each point lies as low as the land there allows, and never higher than the one before it.
+func _levels(q: Dictionary) -> void:
+	_dry = true
+	var low := INF
+	var y := PackedFloat32Array()
+	for p: Vector2 in q.pts:
+		low = minf(low, _wide(p.x, p.y) - q.bank)
+		y.append(maxf(low, WATER))
+	_dry = false
+	for k in y.size(): # eased, so that it does not come down in steps
+		var sum := 0.0
+		for e in range(-6, 7): sum += y[clampi(k + e, 0, y.size() - 1)]
+		q.y[k] = sum / 13
+var _dry := false
+
+## How far outside a pot a point is.
+static func _pot(p: Dictionary, x: float, z: float) -> float:
+	return blob(((x - p.x) * p.c + (z - p.z) * p.s) / p.long, (z - p.z) * p.c - (x - p.x) * p.s, 0, 0, p.r)
+
+## The nearest stream: how far outside it a point is, the stream, its level and how far along. Only for places near one.
+func _stream(x: float, z: float) -> Array:
+	var best := [1e3, null, WATER, 0.0]
+	for e: Array in near(x, z).s:
+		var q: Dictionary = e[0]
+		var k: int = e[1]
+		var a: Vector2 = q.pts[k]
+		var ab: Vector2 = q.pts[k + 1] - a
+		var t := clampf((x - a.x) * ab.x / ab.length_squared() + (z - a.y) * ab.y / ab.length_squared(), 0, 1)
+		var d := hyp(a.x + ab.x * t - x, a.y + ab.y * t - z) - lerpf(q.half[k], q.half[k + 1], t)
+		if d < best[0]: best = [d, q, lerpf(q.y[k], q.y[k + 1], t), lerpf(q.s[k], q.s[k + 1], t)]
+	return best
+
+func d_stream(x: float, z: float) -> float:
+	return _stream(x, z)[0] if streams else 1e3
+
+## How loud the nearest stream is where you are, 0 to 1.
+func heard(ear: Vector3) -> float:
+	var best := 0.0
+	for q in streams:
+		for k in range(0, q.pts.size(), 2):
+			var p: Vector2 = q.pts[k]
+			if absf(p.x - ear.x) > 40 or absf(p.y - ear.z) > 40: continue
+			best = maxf(best, (1 - Vector3(p.x, q.y[k], p.y).distance_to(ear) / 40) * minf(1.3, .7 + q.pace * .3))
+	return minf(best, 1)
+
+func d_pot(x: float, z: float) -> float:
+	var d := 1e3
+	for p: Dictionary in near(x, z).p: d = minf(d, _pot(p, x, z))
+	return d
+
+var _was := Vector2.INF
+var _cut := []
+## The pot or stream a point is in: how far inside (less than 0), which one, its floor or water level, and "pot" or "stream". Empty on ordinary ground.
+func cut_at(x: float, z: float) -> Array:
+	if not cuts: return []
+	if _was.x == x and _was.y == z: return _cut
+	_was = Vector2(x, z)
+	_cut = []
+	for p: Dictionary in near(x, z).p:
+		var d := _pot(p, x, z)
+		if d < 0: _cut = [d, p, p.y, "pot"]; return _cut
+	if streams:
+		var q := _stream(x, z)
+		if q[0] < 0: _cut = [q[0], q[1], q[2], "stream"]
+	return _cut
+
+const SIDE := 2.0 ## how much wider than high a grassy bank is
+
+## How high the ground is this far inside a pot or stream.
+static func _floor(c: Array, d: float) -> float:
+	if c[3] == "pot": return c[2] + .22 * ss(-c[1].r * .75, 0, d) # the sand is swept up a little towards the wall
+	var q: Dictionary = c[1]
+	if q.wall: return c[2] - .10 - (q.deep - .10) * ss(.1, 1.1, -d)
+	var side: float = q.bank * SIDE
+	return lerpf(c[2] + q.bank, c[2] - .06, ss(0, side, -d)) - (q.deep - .06) * ss(side * .9, side + 1.4, -d)
+
+## The level of the water at a place: a stream has its own.
+func level(x: float, z: float) -> float:
+	var c := cut_at(x, z)
+	return c[2] if c and c[3] == "stream" else WATER
+
+## What you see from above: the ground, or water over it.
+func top(x: float, z: float) -> float:
+	return maxf(ground(x, z), level(x, z))
 
 func _bridges() -> void:
 	var all: Array[Dictionary] = []
@@ -202,7 +469,7 @@ func _bridges() -> void:
 		while d_lake(b.x, b.y) < 15: b += side * .5
 		all.append({a = a, b = b, half = 1.4, ya = ISLE, yb = _wide(b.x, b.y), stone = false})
 	for q: Array in about.get("bridges", []):
-		all.append({a = Vector2(q[0], q[1]), b = Vector2(q[2], q[3]), half = 1.8, ya = _wide(q[0], q[1]) + .1, yb = _wide(q[2], q[3]) + .1, stone = true})
+		all.append({a = Vector2(q[0], q[1]), b = Vector2(q[2], q[3]), half = q[4] if q.size() > 4 else 1.8, hump = q[5] if q.size() > 5 else 0.0, ya = _wide(q[0], q[1]) + .1, yb = _wide(q[2], q[3]) + .1, stone = true})
 	links = all
 const ISLE := WATER + 1.15 ## how high an island lies
 
@@ -222,9 +489,9 @@ func _raised(x: float, z: float, h: float) -> float:
 
 ## What gives each green its own shape: a lean, a step across it, and humps and hollows.
 ## All of it is added when a course is loaded, on top of the ground that is stored (see _load).
-func _shape(h: Dictionary) -> Dictionary:
+func _shape(h: Dictionary, which := -1) -> Dictionary:
 	var rng := RandomNumberGenerator.new()
-	rng.seed = 7100 + h.n * 13 + id * 1000 + ANOTHER.get(id * 100 + h.n, 0) * 331
+	rng.seed = 7100 + h.n * 13 + id * 1000 + (ANOTHER.get(id * 100 + h.n, 0) if which < 0 else which) * 331
 	var way := rng.randf() * TAU
 	var bumps := []
 	var turn := rng.randf() * TAU
@@ -238,7 +505,7 @@ func _shape(h: Dictionary) -> Dictionary:
 	return {back = rng.randf_range(.006, .014), side = rng.randf_range(-.014, .014), step = rng.randf_range(.20, .38), x = cos(way), z = sin(way), at = rng.randf_range(-3.0, 1.0), bumps = bumps}
 
 ## Greens (course times 100 and hole) whose first shape came out too steep or too flat, and which one they have instead.
-const ANOTHER := {1: 1, 2: 2, 3: 4, 5: 6, 12: 6, 104: 6, 105: 6, 109: 3, 113: 7, 204: 1, 206: 5, 208: 6, 211: 8, 302: 6, 303: 2, 309: 5, 310: 4, 312: 8, 314: 4, 406: 5, 417: 4}
+const ANOTHER := {1: 1, 2: 2, 3: 4, 5: 6, 12: 6, 104: 6, 105: 6, 109: 3, 113: 7, 204: 1, 206: 5, 208: 6, 211: 8, 302: 6, 303: 2, 309: 5, 310: 4, 312: 8, 314: 4, 406: 5, 417: 4, 602: 1, 604: 3, 605: 2, 611: 1, 613: 1, 616: 3, 617: 7, 702: 11, 703: 7, 705: 13, 707: 9, 708: 8, 709: 2, 710: 8, 711: 5, 712: 3, 713: 11, 714: 10, 715: 2, 716: 4, 717: 3, 718: 11}
 
 func humps(q: Dictionary, x: float, z: float, e: float) -> float:
 	var k := 1 - ss(-1.5, 3.0 if q.has("island") else 6.0, e)
@@ -259,7 +526,7 @@ func _pin(h: Dictionary) -> Vector2: # a fairly level spot on the green
 		var a := rng.randf() * TAU
 		var q := sqrt(rng.randf()) * (float(h.r) - 5)
 		var p := Vector2(h.gx + cos(a) * q, h.gz + sin(a) * q)
-		if q < 3: continue
+		if q < 3 or drawn and d_green(p.x, p.y) > -4: continue
 		var s := slope(p.x, p.y).length() # a putt that just misses has to come to rest near by
 		for k in 12:
 			var out := 1.8 if k % 2 else 3.6
@@ -269,7 +536,7 @@ func _pin(h: Dictionary) -> Vector2: # a fairly level spot on the green
 	return best
 
 func _load() -> void:
-	var f := FileAccess.open_compressed(file("course", "bin"), FileAccess.READ, FileAccess.COMPRESSION_ZSTD)
+	var f := _open()
 	var n := (NX + 1) * (NZ + 1)
 	grid = f.get_buffer(n * 4).to_float32_array()
 	field = f.get_buffer(n * 16).to_float32_array()
@@ -279,7 +546,7 @@ func _load() -> void:
 			for i in range(maxi(0, floori((q.gx - far - X0) / CELL)), mini(NX, ceili((q.gx + far - X0) / CELL)) + 1):
 				var x := X0 + i * CELL
 				var z := Z0 + j * CELL
-				if blob(x, z, q.gx, q.gz, q.r) < 6: grid[j * (NX + 1) + i] = height(x, z)
+				if drawn or blob(x, z, q.gx, q.gz, q.r) < 6: grid[j * (NX + 1) + i] = _raw(x, z)
 	for i in f.get_32(): paths.append(f.get_var())
 	_decks()
 	var d: Dictionary = JSON.parse_string(FileAccess.get_file_as_string(file("plants", "json")))
@@ -353,6 +620,7 @@ func _field_edge(x: float, z: float) -> float:
 
 func d_fair(x: float, z: float) -> float:
 	if mats: return _field_edge(x, z)
+	if drawn: return _sample(field, 4, 0, x, z)
 	var d := 1e3
 	for h: Dictionary in near(x, z).h:
 		if h.old:
@@ -368,6 +636,7 @@ func d_fair(x: float, z: float) -> float:
 	return d
 
 func d_green(x: float, z: float) -> float:
+	if drawn: return _sample(field, 4, 1, x, z)
 	var d := 1e3
 	for h: Dictionary in near(x, z).h: d = minf(d, blob(x, z, h.gx, h.gz, h.r))
 	return d
@@ -391,6 +660,11 @@ func tee_here(x: float, z: float) -> int:
 	return -1
 
 func d_bunker(x: float, z: float) -> float:
+	var d := minf(_sand(x, z), d_pot(x, z)) if pots else _sand(x, z)
+	return minf(d, d_beach(x, z)) if seas and shore.get("sand", 0) else d
+
+func _sand(x: float, z: float) -> float:
+	if about.has("sandy"): return _sample(field, 4, 2, x, z) # they have the shapes they have on a map
 	var d := 1e9
 	for b: Array in near(x, z).b: d = minf(d, blob(x, z, b[0], b[1], b[2]))
 	return d
@@ -406,7 +680,8 @@ static func _off(l: Array, x: float, z: float) -> float:
 	return hyp(x - l[0], z - l[1]) * (1 - 1 / maxf(_lake(l, x, z) / l[5] + 1, .01))
 
 func d_lake(x: float, z: float) -> float:
-	var d := 1e3
+	var d := d_stream(x, z)
+	if seas: d = minf(d, d_sea(x, z))
 	for l: Array in near(x, z).l: d = minf(d, _lake(l, x, z))
 	return d
 
@@ -456,10 +731,12 @@ func _wide(x: float, z: float) -> float: # the land away from the first hole, be
 	if mats: # you look down on it from the mats, and its far end rises, so that every green shows. Banks round it
 		var d_edge := _field_edge(x, z)
 		h = lerpf(2.9 + .25 * (h - 9.7) + 8 * ss(110, 350, 300 - z) + 4 * ss(281, 296, z), h + 3 * ss(10, 70, d_edge), ss(-6, 46, d_edge))
+	if relief: h = _real(relief[0], x, z) + (_rolls(x, z) - 4.3) * about.rolls
 	var e := minf(minf(x - X0, X1 - x), minf(z - Z0, Z1 - z))
-	h += about.get("rim", 13) * (1 - ss(0, 80, e))
+	if not relief: h += about.get("rim", 13) * (1 - ss(0, 80, e))
 	if about.has("fall"): h += about.fall * (1 - ss(-460, 60, z)) # the whole course falls away from the clubhouse
-	if h < 2.5: h = 2.5 - (2.5 - h) * .25
+	if h < 2.5 and not relief: h = 2.5 - (2.5 - h) * .25
+	if seas: h = _coast(h, x, z)
 	var d := 1e3
 	for l: Array in near(x, z).l: d = minf(d, _lake(l, x, z))
 	var out := d
@@ -467,17 +744,26 @@ func _wide(x: float, z: float) -> float: # the land away from the first hole, be
 		out = 1e3
 		for l: Array in near(x, z).l: out = minf(out, _off(l, x, z))
 	h = lerpf(minf(h, 2.2), h, ss(8, hollow, out)) # lakes lie in hollows
-	return lerpf(-3.6, h, ss(-7, 17, d))
+	h = lerpf(-3.6, h, ss(-7, 17, d))
+	if streams and not _dry: # and comes down to its streams
+		var q := _stream(x, z)
+		if q[0] < 60 and q[0] < q[1].reach: h = lerpf(h, lerpf(q[2] + q[1].bank, h, ss(0, q[1].reach, q[0])), ss(2, 24, d_sea(x, z)) if seas else 1.0) # but not across the beach
+	return h
 
 func _land(x: float, z: float) -> float:
 	if id: # level ground round the clubhouse
 		var o := hyp(x - house[0], z - house[1])
-		if links: return _raised(x, z, _wide(x, z)) if o > 42 else lerpf(_yard, _wide(x, z), ss(4, 26, d_house(x, z)))
-		return _wide(x, z) if o > 42 else lerpf(_yard, _wide(x, z), ss(4, 26, d_house(x, z)))
+		if links: return _raised(x, z, _wide(x, z)) if o > 42 else lerpf(_yard, _wide(x, z), ss(4, 26, _box(house, x, z)))
+		return _wide(x, z) if o > 42 else lerpf(_yard, _wide(x, z), ss(4, 26, _box(house, x, z)))
 	var k := first_share(x, z)
 	return _first(x, z) if k >= 1 else _wide(x, z) if k <= 0 else lerpf(_wide(x, z), _first(x, z), k)
 
 func height(x: float, z: float) -> float:
+	var c := cut_at(x, z)
+	return _raw(x, z) if not c else _floor(c, c[0])
+
+## The land as it is before pots and streams are cut out of it, which is what the bake stores.
+func _raw(x: float, z: float) -> float:
 	var h := _land(x, z)
 	var n := near(x, z)
 	if id > 2 and not mats: # on a short hole you see the green from the tee, so the ground between stays under that line
@@ -492,21 +778,41 @@ func height(x: float, z: float) -> float:
 				cap = lerpf(q.ty - 1.8, WATER + .8, minf(1, at[1] / (creek - 12)))
 				open = maxf(open, ss(creek - 9, creek, at[1]))
 			h = lerpf(minf(h, cap), h, open)
+	if drawn:
+		var e := d_green(x, z)
+		if e < 13: # a green may belong to two holes: it passes from the lie of the one to the lie of the other
+			var sum := 0.0
+			var g := 0.0
+			for q: Dictionary in n.h:
+				var w := exp(-hyp(x - q.gx, z - q.gz) / 7)
+				sum += w
+				g += w * (_plane(q, x, z) + (humps(q, x, z, e) if hyp(x - q.gx, z - q.gz) < 45 else 0.0))
+			if sum: h = lerpf(g / sum, h, ss(-.5, 13, e))
 	for q: Dictionary in n.h:
+		if drawn:
+			var t := d_tee_of(q, x, z)
+			if t < 16: h = lerpf(q.ty, h, ss(0, 16, t))
+			continue
 		var e := blob(x, z, q.gx, q.gz, q.r)
 		if q.old:
 			if e < 6: h += humps(q, x, z, e)
 			continue
 		if e < 13:
-			var f: float = (x - q.gx) * q.ex + (z - q.gz) * q.ez # towards the back
-			var r: float = (z - q.gz) * q.ex - (x - q.gx) * q.ez
-			var a: Array = q.green
-			var w: float = f * a[3] + r * a[4]
-			var g: float = q.gy + a[0] * f + a[1] * r + a[2] * ss(1.4, 9.8, w) + .075 * sin(.24 * f - .19 * r + a[6]) - a[5] * ss(4, 14, f * sin(a[7]) + r * cos(a[7]))
-			h = lerpf(g, h, ss(-.5, 13, e)) + humps(q, x, z, e)
+			h = lerpf(_plane(q, x, z), h, ss(-.5, 13, e)) + humps(q, x, z, e)
 		e = d_tee_of(q, x, z)
 		if e < 16: h = lerpf(q.ty, h, ss(0, 16 if not mats else 11, e))
-	return h - .95 * (1 - ss(-2.6, .4, d_bunker(x, z)))
+	for p: Dictionary in n.p: # the ground gathers a ball towards a pot
+		var d := _pot(p, x, z)
+		if d < 4.5: h -= .35 * (1 - ss(0, 4.5, d)) * ss(0, 3, d_green(x, z))
+	return h - .95 * (1 - ss(-2.6, .4, _sand(x, z)))
+
+## How a green lies, before its humps.
+static func _plane(q: Dictionary, x: float, z: float) -> float:
+	var f: float = (x - q.gx) * q.ex + (z - q.gz) * q.ez # towards the back
+	var r: float = (z - q.gz) * q.ex - (x - q.gx) * q.ez
+	var a: Array = q.green
+	var w: float = f * a[3] + r * a[4]
+	return q.gy + a[0] * f + a[1] * r + a[2] * ss(1.4, 9.8, w) + .075 * sin(.24 * f - .19 * r + a[6]) - a[5] * ss(4, 14, f * sin(a[7]) + r * cos(a[7]))
 
 const RAMP := 2.2
 
@@ -532,15 +838,19 @@ func deck(x: float, z: float) -> float:
 		if absf(x - q.a.x) > q.long + 5 or absf(z - q.a.y) > q.long + 5: continue
 		var p := Vector2(x, z) - q.a as Vector2
 		var t: float = p.dot(q.dir)
-		if t < -q.ramps[0] or t > q.long + q.ramps[1] or absf(p.cross(q.dir)) > q.wide + .2: continue
+		if t < -q.ramps[0] - .01 or t > q.long + q.ramps[1] + .01 or absf(p.cross(q.dir)) > q.wide + .2: continue
 		if t < 0:
 			var end: Vector2 = q.a - q.dir * RAMP
 			return lerpf(q.ya + q.top, _mesh(end.x, end.y), -t / RAMP)
 		if t > q.long:
 			var end: Vector2 = q.b + q.dir * RAMP
 			return lerpf(q.yb + q.top, _mesh(end.x, end.y), (t - q.long) / RAMP)
-		return lerpf(q.ya, q.yb, t / q.long) + q.top
+		return over(q, t / q.long)
 	return -1e3
+
+## How high you stand on a bridge, this share of the way over it.
+static func over(q: Dictionary, t: float) -> float:
+	return lerpf(q.ya, q.yb, t) + q.top + q.get("hump", 0.0) * sin(PI * t) ** 2
 
 ## Keeps whatever goes from one place to another on its own side of a bridge's walls. room: how far its middle stays from them.
 func railed(from: Vector2, to: Vector2, room: float) -> Vector2:
@@ -558,6 +868,8 @@ func railed(from: Vector2, to: Vector2, room: float) -> Vector2:
 
 func surface(x: float, z: float) -> String:
 	if decks and deck(x, z) > -1e2: return "path"
+	var c := cut_at(x, z)
+	if c: return "sand" if c[3] == "pot" else "water" if _floor(c, c[0]) < c[2] - .03 else "rough"
 	if d_lake(x, z) < 11 and height(x, z) < WATER:
 		return "water"
 	if d_bunker(x, z) < 0:
@@ -576,7 +888,9 @@ func surface(x: float, z: float) -> String:
 ## Height of what you stand on: a bridge, or the ground mesh, triangle by triangle.
 func ground(x: float, z: float) -> float:
 	if mats and mat_at(x, z) >= 0: return _mesh(x, z) + Bays.LIFT
-	return maxf(_mesh(x, z), deck(x, z)) if decks else _mesh(x, z)
+	var c := cut_at(x, z)
+	var h := _floor(c, c[0]) if c else _mesh(x, z)
+	return maxf(h, deck(x, z)) if decks else h
 
 ## The mat that a place on the driving range is on, or -1.
 func mat_at(x: float, z: float, room := 0.0) -> int:
@@ -601,23 +915,46 @@ func _mesh(x: float, z: float) -> float:
 
 func slope(x: float, z: float) -> Vector2:
 	if decks and deck(x, z) > -1e2: return Vector2(ground(x + .15, z) - ground(x - .15, z), ground(x, z + .15) - ground(x, z - .15)) / .3
-	return Vector2((height(x + .3, z) - height(x - .3, z)) / .6, (height(x, z + .3) - height(x, z - .3)) / .6)
+	if not cuts: return Vector2((height(x + .3, z) - height(x - .3, z)) / .6, (height(x, z + .3) - height(x, z - .3)) / .6)
+	var c := cut_at(x, z) # never across the edge of a pot or stream
+	var at := func(u: float, v: float) -> float:
+		if not c: return _raw(u, v)
+		return _floor(c, minf(_pot(c[1], u, v) if c[3] == "pot" else _stream(u, v)[0], 0))
+	return Vector2((at.call(x + .3, z) - at.call(x - .3, z)) / .6, (at.call(x, z + .3) - at.call(x, z - .3)) / .6)
 
 func is_wet(x: float, z: float) -> bool:
+	var c := cut_at(x, z)
+	if c: return c[3] == "stream" and _floor(c, c[0]) < c[2] - .05 and (not decks or deck(x, z) < -1e2)
 	return d_lake(x, z) < 11 and height(x, z) < WATER - .15 and (not decks or deck(x, z) < -1e2)
 
-static func is_out(x: float, z: float) -> bool:
+func is_out(x: float, z: float) -> bool:
+	return past_end(x, z) or _outside and within(Vector2(x, z), _outside)
+
+## Past the end of the land, where even a ball in the air is lost. It may fly over the rest of what is out of bounds.
+func past_end(x: float, z: float) -> bool:
 	return x < X0 + EDGE or x > X1 - EDGE or z < Z0 + EDGE or z > Z1 - EDGE
 
-## Where in the clubhouse's own directions a point is, and how far outside its walls.
-func house_xy(x: float, z: float) -> Vector2:
-	var c := cos(house[4])
-	var s := sin(house[4])
-	return Vector2((x - house[0]) * c - (z - house[1]) * s, (x - house[0]) * s + (z - house[1]) * c)
+## Where in a building's own directions a point is, and how far outside its walls.
+static func house_xy(h: Array, x: float, z: float) -> Vector2:
+	var c := cos(h[4])
+	var s := sin(h[4])
+	return Vector2((x - h[0]) * c - (z - h[1]) * s, (x - h[0]) * s + (z - h[1]) * c)
 
+static func _box(h: Array, x: float, z: float) -> float:
+	var p := house_xy(h, x, z)
+	return maxf(absf(p.x) - h[2], absf(p.y) - h[3])
+
+## How far outside the walls of the clubhouse, or of any other house near by.
 func d_house(x: float, z: float) -> float:
-	var p := house_xy(x, z)
-	return maxf(absf(p.x) - house[2], absf(p.y) - house[3])
+	var d := _box(house, x, z)
+	if about.has("houses"): for h: Array in near(x, z).w: d = minf(d, _box(h, x, z))
+	return d
+
+## The building a place is in: middle, half width, half depth, turn and how high it is over the ground. Empty if it is in none.
+func building(x: float, z: float, room := 0.0) -> Array:
+	if absf(x - house[0]) < 18 and absf(z - house[1]) < 18 and _box(house, x, z) <= room: return house
+	if about.has("houses"): for h: Array in near(x, z).w: if _box(h, x, z) <= room: return [h[0], h[1], h[2], h[3], h[4], Town.tall(h)]
+	return []
 
 static func canopy(k: int, y: float) -> float:
 	var q: Dictionary = SPECIES[k]

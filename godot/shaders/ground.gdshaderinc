@@ -16,7 +16,42 @@ uniform vec2 pin;
 #endif
 varying vec3 wp;
 varying float hollow; // how far the ground here lies below what is round it
-
+#ifdef CUT
+// The pots and streams near this square, which are cut out of it. See Course.cut_at.
+uniform vec4 pots[12]; // x, z, size, how many times longer than wide
+uniform vec2 turns[12];
+uniform int many_pots = 0;
+uniform vec4 brook[96]; // from x, z to x, z
+uniform vec2 breadth[96];
+uniform int many_brook = 0;
+float pot(vec2 q) {
+	float d = 60.0;
+	for (int i = 0; i < many_pots; i++) {
+		vec2 o = q - pots[i].xy;
+		o = vec2(dot(o, turns[i]) / pots[i].w, dot(o, vec2(-turns[i].y, turns[i].x)));
+		float a = atan(o.y, o.x);
+		d = min(d, length(o) - pots[i].z * (1.0 + 0.1 * sin(2.0 * a + 0.6) + 0.05 * sin(3.0 * a)));
+	}
+	return d;
+}
+float stream(vec2 q) {
+	float d = 60.0;
+	for (int i = 0; i < many_brook; i++) {
+		vec2 ab = brook[i].zw - brook[i].xy, o = q - brook[i].xy;
+		float t = clamp(dot(o, ab) / dot(ab, ab), 0.0, 1.0);
+		d = min(d, length(o - ab * t) - mix(breadth[i].x, breadth[i].y, t));
+	}
+	return d;
+}
+#endif
+#if defined(FLOOR) || defined(BANK)
+varying float inside; // the sand at the bottom of a pot, with a shape of its own: how far it is from the wall
+void vertex() {
+	wp = (MODEL_MATRIX * vec4(VERTEX, 1.0)).xyz;
+	inside = COLOR.r * 4.0;
+	hollow = 0.0;
+}
+#else
 void vertex() { // a flat square of the course, lifted to its height
 	vec2 w = (MODEL_MATRIX * vec4(VERTEX, 1.0)).xz;
 	ivec2 i = ivec2(round((w - CORNER) / CELL)), e = ivec2(CELLS);
@@ -28,6 +63,7 @@ void vertex() { // a flat square of the course, lifted to its height
 	hollow = (texelFetch(heights, max(i - ivec2(2, 0), ivec2(0)), 0).r + texelFetch(heights, min(i + ivec2(2, 0), e), 0).r
 		+ texelFetch(heights, max(i - ivec2(0, 2), ivec2(0)), 0).r + texelFetch(heights, min(i + ivec2(0, 2), e), 0).r) * 0.25 - VERTEX.y;
 }
+#endif
 vec4 smooth_field(vec2 q) { // rounds the corners between the stored points
 	vec2 u = (q - CORNER) / CELL, i = floor(u), f = u - i, size = CELLS + 1.0;
 	vec2 w0 = (1.0 - f) * (1.0 - f) * (1.0 - f) / 6.0, w1 = (4.0 - 6.0 * f * f + 3.0 * f * f * f) / 6.0;
@@ -87,10 +123,26 @@ void fragment() {
 	const float px = 2.0 / 1024.0;
 	vec2 q = wp.xz;
 	float ds = length(CAMERA_POSITION_WORLD - wp);
+#ifdef CUT
+	float to_pot = pot(q);
+	if (min(to_pot, stream(q)) < 0.0) discard;
+#endif
 	vec4 fd = smooth_field(q);
+#ifdef CUT
+	fd.b = fd.b < -1.6 && to_pot > 3.0 ? fd.b : to_pot + 0.04; // well inside sand that is no pot: a beach
+#endif
+#ifdef FLOOR
+	fd = vec4(20.0, 20.0, -0.4 - inside, 20.0);
+#endif
+#ifdef BANK
+	fd = vec4(max(fd.r, 5.0), 20.0, 20.0, 20.0);
+#endif
 	float F = fd.r, G = fd.g, B = fd.b;
 	float wob = (ns(q * 2.6) - 0.5) * 0.5 + (ns(q * 11.0) - 0.5) * 0.16;
-	F = min(F + wob * 0.4, max(G - 1.8, F)); B += wob * 0.5;
+	F = min(F + wob * 0.4, max(G - 1.8, F)); 
+#if !defined(CUT) && !defined(FLOOR)
+	B += wob * 0.5;
+#endif
 	// where two kinds of ground meet, the taller tufts of the rough and the bigger stones reach over the line
 	vec2 ul = q / 1.5;
 	vec3 tb = texture(long_t, ul).rgb * m_long;
@@ -104,6 +156,13 @@ void fragment() {
 	c = mix(c, mix(vec3(0.205, 0.290, 0.135), vec3(0.225, 0.312, 0.150), stripe(q.y / 11.0)), shorty);
 	c = mix(c, mix(vec3(0.275, 0.385, 0.195), vec3(0.292, 0.402, 0.208), stripe((q.x * 0.7 + q.y * 0.7) / 2.6)), isG);
 	c = mix(c, sand_c, sand);
+	float bare = 0.0;
+	vec3 lie = vec3(0.0, 1.0, 0.0);
+	if (rocky > 0.0) {
+		lie = normalize((INV_VIEW_MATRIX * vec4(NORMAL, 0.0)).xyz);
+		bare = rocky * smoothstep(0.80, 0.70, lie.y + (ns(q * 0.9) - 0.5) * 0.12) * (1.0 - sand) * smoothstep(1.0, 3.0, G);
+		bare = max(bare, rocky * (1.0 - smoothstep(1.3, 2.4, wp.y - WATER + (ns(q * 0.6) - 0.5) * 1.4)) * (1.0 - sand) * smoothstep(3.0, 9.0, min(F, G)));
+	}
 	// gravel: pressed flat and dusty where the wheels run, loose between them, thinning into the grass at the sides
 	vec2 qs = mat2(vec2(0.8, 0.6), vec2(-0.6, 0.8)) * q;
 	float rut = exp(-pow((fd.a + HALF_PATH - 0.62 + (ns(q * 0.5) - 0.5) * 0.22) / 0.24, 2.0)) * (0.65 + 0.5 * ns(q * 0.7 + 4.0));
@@ -148,7 +207,9 @@ void fragment() {
 		bump += sand * exp(-ds * 0.12) * vec2(0.0, 0.13 * cos(q.y * 34.0 + ns(q * 1.7) * 7.0));
 	}
 	if (way > 0.004) bump += way * exp(-ds * 0.10) * (1.0 - 0.7 * clamp(rut, 0.0, 1.0)) * 0.9 * (vec2(texture(stones, q / 1.2 + vec2(px, 0.0)).a, texture(stones, q / 1.2 + vec2(0.0, px)).a) - st.a);
-	if (lush > 0.0) c = mix(c, greener(c, lng), turfy);
+	if (lush > 0.0) c = mix(c, greener(c, lng), turfy * (1.0 - bare));
+	if (bare > 0.0) { c = mix(c, rock(wp, lie, stones), bare); turfy *= 1.0 - bare; bump *= 1.0 - bare; }
+	if (dry > 0.0) c = mix(c, paler(c, lng * smoothstep(first - 6.0, first + 5.0, min(F, G)) * 0.85 + lng * 0.15, q), turfy);
 	if (straw > 0.0) { // needles, lying every way
 		float lots = straw * smoothstep(0.12, 0.60, under(q) + (ns(q * 0.6) - 0.5) * 0.35 + (ns(q * 3.0) - 0.5) * 0.2) * lng * turfy;
 		if (lots > 0.0) {

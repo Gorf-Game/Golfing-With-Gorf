@@ -2,14 +2,16 @@
 uniform vec4 dvt[12]; // divots: x, z, direction, length (negative: a scoop out of sand)
 uniform sampler2D heights : filter_nearest, repeat_disable;
 uniform sampler2D field : filter_linear, repeat_disable;
-const vec2 CORNER = vec2(-575.0, -576.0);
-const vec2 CELLS = vec2(768.0, 704.0);
+uniform vec2 CORNER = vec2(-575.0, -576.0); // the land of this course, see Course.use
+uniform vec2 CELLS = vec2(768.0, 704.0);
 const float CELL = 1.5;
 const float WATER = -1.3;
 uniform float autumn = 0.0; // 1 where the leaves have fallen
 uniform float frost = 0.0; // 1 on a freezing morning
 uniform float straw = 0.0; // 1 where the ground under the pines is deep in needles
 uniform float lush = 0.0; // 1 for watered, deep green grass
+uniform float dry = 0.0; // 1 on links by the sea: long grass gone to straw, and pale, thirsty turf
+uniform float rocky = 0.0; // 1 where steep ground is bare rock
 uniform float first = 13.0; // how far the shorter rough reaches
 uniform sampler2D woods : filter_linear, repeat_disable; // how much of the ground is under trees
 uniform vec2 drift = vec2(3.0, 1.5); // how the clouds move, metres a second
@@ -22,9 +24,25 @@ float ns(vec2 p) {
 }
 // Mowing stripes: light and dark by turns, with a soft join.
 float stripe(float x) { x = fract(x); return smoothstep(0.46, 0.54, x) * (1.0 - smoothstep(0.96, 1.0, x)) + 0.5 * (1.0 - smoothstep(0.0, 0.04, x)); }
+// Bare rock in rough layers. n: which way it faces. stones: a texture of gravel, which gives it its grain.
+vec3 rock(vec3 w, vec3 n, sampler2D grain) {
+	vec2 u = abs(n.x) > abs(n.z) ? w.zy : w.xy;
+	if (n.y > 0.75) u = w.xz;
+	float layer = w.y * 1.1 + 2.4 * ns(w.xz * 0.11) + 0.8 * ns(u * 0.6), band = ns(vec2(layer * 1.6, 3.0));
+	vec3 g = texture(grain, u / 2.9).rgb, h = texture(grain, u.yx / 11.0).rgb;
+	vec3 c = mix(vec3(0.120, 0.096, 0.070), vec3(0.250, 0.205, 0.150), band * 0.6 + 0.4 * ns(u * vec2(0.5, 1.3)));
+	c *= 0.30 + 0.80 * dot(g, vec3(1.0)) + 0.60 * dot(h, vec3(1.0));
+	return c * (0.62 + 0.38 * smoothstep(0.03, 0.22, abs(fract(layer * 0.8) - 0.5))); // cracks between the layers
+}
 float under(vec2 q) { return autumn + straw > 0.0 ? textureLod(woods, (q - CORNER) / (CELL * CELLS), 0.0).r : 0.0; }
 // Watered grass: greener, and most of all where it would be dry and yellow.
 vec3 greener(vec3 c, float long_) { return mix(c, mix(c, vec3(0.54, 1.0, 0.33) * dot(c, vec3(0.3, 0.6, 0.1)) * 0.98, mix(0.45, 0.80, long_)), lush); }
+// Links turf: a duller, yellower green where it is short, golden where it is long.
+vec3 paler(vec3 c, float long_, vec2 q) {
+	float l = dot(c, vec3(0.3, 0.6, 0.1));
+	vec3 straw_ = mix(vec3(1.50, 1.12, 0.52), vec3(1.30, 1.16, 0.56), ns(q * 0.031 + 5.0)) * l * 0.98, thirsty = vec3(1.10, 1.06, 0.55) * l;
+	return mix(c, mix(mix(c, thirsty, 0.42 + 0.30 * smoothstep(0.35, 0.75, ns(q * 0.043))), straw_, long_ * (0.55 + 0.45 * smoothstep(0.25, 0.6, ns(q * 0.05 + 2.0)))), dry);
+}
 // How white the grass is with frost, here: thick in the hollows and long grass, thin where it has begun to melt.
 float rime(vec2 q) { return smoothstep(0.10, 0.75, ns(q * 0.045 + 3.0) * 0.6 + ns(q * 0.21) * 0.3 + ns(q * 1.1) * 0.22); }
 // The first cut: how much of the fairway is left this far outside its edge.

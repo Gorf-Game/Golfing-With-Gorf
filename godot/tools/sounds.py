@@ -107,6 +107,12 @@ def wind(v): # air moving past your ears: no steady hiss, only gusts that swell,
 def trees(v): # leaves stirring in the gusts, heard from a distance
     n = int((29 + 1.5) * SR); g = np.clip(slow(n, 2.1) * .7 + slow(n, 6.1) * .6 - .35, .02, None) ** 1.4
     return loop(band(noise(n), 1500, 6500, 1) * (.6 + .5 * low(np.abs(noise(n)), 14)) * g + band(noise(n), 500, 1500, 1) * g * .35)
+def brook(v): # water running over stones: a soft rush, and in it hundreds of little hollow notes, which are bubbles closing
+    n = int((23 + 1.5) * SR); y = band(noise(n), 350, 1500, 1) * (.35 + .3 * slow(n, .5)) + band(noise(n), 1500, 6000, 1) * .10 * (.4 + slow(n, .23)); y = norm(y) * .30
+    for i in range(1500):
+        s = R.uniform(.02, .075); b = t(s); f = R.choice([1, 1, 1, 1.9]) * R.uniform(380, 1250); a = np.sin(2 * np.pi * np.cumsum(f * (1 + b * R.uniform(1, 7))) / SR) * np.exp(-4.5 * b / s) * np.minimum(1, b / .003)
+        k = R.integers(0, n - len(b)); y[k:k + len(b)] += a * R.uniform(.05, .5) ** 1.7
+    return low(loop(y), 7000)
 def motor(v): # an electric buggy: a soft gear whine over a low hum, with nothing pure enough to beep
     n = int(5 * SR); x = np.arange(n) / SR; w = np.cumsum(1 + .006 * (slow(n, .13) - .5)) / SR; y = np.zeros(n)
     for f, a in [(55, .8), (110, 1), (165, .35), (220, .4), (440, .12), (660, .10), (883, .05)]: y += a * np.sin(2 * np.pi * f * w + f)
@@ -114,7 +120,7 @@ def motor(v): # an electric buggy: a soft gear whine over a low hum, with nothin
 def tyres(v): n = int(7 * SR); return loop(band(noise(n), 90, 700, 1) * (.8 + .4 * slow(n, .11)) + grains(n / SR, 2600, 700, 5000)[:n] * 1.6, .5)
 
 ALL = dict(thin=(thin, 2), sand=(sand, 3), rough=(rough, 3), land=(land, 4), plug=(plug, 2), cup=(cup, 2), pole=(pole, 1), leaves=(leaves, 2), trunk=(trunk, 2),
-    splash=(splash, 2), step=(step, 4), stepsand=(stepsand, 2), bump=(bump, 2), paper=(paper, 1), click=(click, 1), chime=(chime, 1), bird=(bird, 5), flutter=(flutter, 2), wind=(wind, 1), trees=(trees, 1), motor=(motor, 1), tyres=(tyres, 1))
+    splash=(splash, 2), step=(step, 4), stepsand=(stepsand, 2), bump=(bump, 2), paper=(paper, 1), click=(click, 1), chime=(chime, 1), bird=(bird, 5), flutter=(flutter, 2), wind=(wind, 1), trees=(trees, 1), brook=(brook, 1), motor=(motor, 1), tyres=(tyres, 1))
 RECORDED = dict(driver="golf-1", wood="golf-3", iron="golf-9")
 
 def save(name, x, q=5): subprocess.run(["ffmpeg", "-y", "-loglevel", "error", "-f", "f32le", "-ar", str(SR), "-ac", "1", "-i", "-", "-c:a", "libvorbis", "-q:a", str(q), str(OUT / f"{name}.ogg")], input=np.asarray(x).astype("<f4").tobytes(), check=True)
@@ -130,7 +136,7 @@ def putter(): # the hit alone: what comes before and after it is only the noise 
     x = high(x, 130, 2); hit = np.nonzero(np.abs(x) > .3 * np.abs(x).max())[0][0] - int(.003 * SR); y = x[hit:hit + int(.11 * SR)].copy(); n = np.arange(len(y)) / SR
     y *= np.minimum(1, n / .002) * np.exp(-np.maximum(0, n - .012) / .022); y[-400:] *= np.linspace(1, 0, 400); save("hitputt_0", np.tanh(y / np.abs(y).max() * 1.8) / np.tanh(1.8) * .89); print("putter", round(len(y) / SR, 2), "s")
 
-LONG = ("wind", "trees", "motor", "tyres")
+LONG = ("wind", "trees", "brook", "motor", "tyres")
 
 if __name__ == "__main__":
     OUT.mkdir(parents=True, exist_ok=True)

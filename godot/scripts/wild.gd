@@ -122,7 +122,7 @@ func count(kind: String) -> int:
 
 static func fits(kind: String, x: float, z: float) -> bool:
 	if Course.is_out(x, z): return false
-	if kind == "duck": return Course.is_wet(x, z) and Course.height(x, z) < Course.WATER - .45
+	if kind == "duck": return Course.is_wet(x, z) and not Course.cut_at(x, z) and Course.height(x, z) < Course.WATER - .45
 	if Course.d_lake(x, z) < 6 or Course.d_bunker(x, z) < .6 or Course.d_house(x, z) < 3 or Course.d_green(x, z) < 2 or Course.d_tee(x, z) < 2: return false
 	if Course.slope(x, z).length() > .32: return false
 	for t: Dictionary in Course.trees_near(x, z): if Vector2(t.x - x, t.z - z).length() < t.tr + .5: return false
@@ -149,6 +149,7 @@ func bring(kind: String, cam: Camera3D, me: Vector2, tries := 10) -> int:
 	for i in tries:
 		var p := me + Vector2.from_angle(randf() * TAU) * randf_range(k.from, k.to)
 		if kind == "duck": # on a lake, wherever there is one
+			if not Course.lakes: return 0
 			var l: Array = Course.lakes[randi() % Course.lakes.size()]
 			p = Vector2(l[0], l[1]) + (Vector2(randf_range(-.7, .7) * l[2], randf_range(-.7, .7) * l[3])).rotated(l[4])
 			var far := p.distance_to(me)
@@ -567,7 +568,7 @@ func _walk(b: Beast, basis: Basis) -> Basis:
 # ---------- fish ----------
 ## A place in deep water that you can see from the bank, or INF.
 func _water_by(me: Vector2, near: float, far: float) -> Vector2:
-	for i in 8:
+	for i in 8 if Course.lakes else 0:
 		var l: Array = Course.lakes[randi() % Course.lakes.size()]
 		if Vector2(l[0], l[1]).distance_to(me) - maxf(l[2], l[3]) > far: continue
 		var p := me + Vector2.from_angle(randf() * TAU) * randf_range(near, far)
@@ -636,7 +637,7 @@ func _fish_swim(dt: float, me: Vector2) -> void:
 		f.yaw = lerp_angle(f.yaw, f.want, 1 - exp(-dt * 2.5))
 		var n: Vector2 = f.p + Vector2.from_angle(f.yaw) * f.v * dt
 		var on := n + Vector2.from_angle(f.yaw) * .7
-		if Course.is_wet(on.x, on.y) and Course.height(on.x, on.y) < Course.WATER - .3: f.p = n
+		if Course.is_wet(on.x, on.y) and Course.height(on.x, on.y) < Course.WATER - .3 and not Course.cut_at(on.x, on.y): f.p = n
 		else: f.want = f.yaw + 2.0; f.yaw += dt * 2
 		_sent[i] = Vector4(f.p.x, f.p.y, f.yaw, f.long)
 	_world.lake_fish(_sent)
