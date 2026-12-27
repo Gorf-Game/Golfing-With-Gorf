@@ -1,6 +1,7 @@
 #!/bin/bash
 # Makes the download: a folder with the official Godot exe (untouched, only renamed), the game's data and the official WebRTC add-on as plain files.
-# Usage: tools/folder.sh <checkout of the godot-updates branch> <official export templates .tpz> <where the .zip goes>
+# Usage: tools/folder.sh <checkout of the godot-updates branch> <official export templates .tpz> <where the .zip goes> [<godot>]
+# With <godot> the exe gets the golf icon and the game's name. That changes nothing but its resources, yet it is then no longer a file that antivirus programs know.
 set -e; cd "$(dirname "$0")/.."; U=$(realpath "$1"); TPZ=$(realpath "$2"); OUT=$(realpath "$3"); T=$(mktemp -d); trap 'rm -rf "$T"' EXIT
 SHELL_N=$(sed -n 's/^const SHELL := \([0-9]*\).*/\1/p' scripts/update.gd); D="$T/Golfing With Gorf"; mkdir -p "$D/webrtc/lib"
 echo "ca4d71c4d7b81dfc15d1a98baa07534aa95b03fdda78a0075b06672e1648d2e5f40980c9adc28d23e1b92e732ee7bf3461997aa804af74ec2fcd7a93ccb84079  $TPZ" | sha512sum -c - # from SHA512-SUMS.txt of Godot 4.7.2
@@ -14,6 +15,7 @@ z = zipfile.ZipFile(web)
 for n in z.namelist():
 	if n == "webrtc/webrtc.gdextension" or n.startswith("webrtc/LICENSE") or n.endswith("windows.template_release.x86_64.dll"): open(d + "/" + n, "wb").write(z.read(n))
 P
+if [ -n "$4" ]; then mkdir "$T/icon"; "$4" --headless --export-release Windows "$T/icon/GolfingWithGorf.exe" >/dev/null 2>&1; cp "$T/icon/GolfingWithGorf.exe" "$D/"; fi
 cp "$U/base-$SHELL_N.pck" "$D/GolfingWithGorf.pck"
 printf 'Golfing With Gorf\r\n\r\nUnzip the whole folder first, then start GolfingWithGorf.exe.\r\nKeep the files together: the exe is the Godot engine, the .pck is the game, and webrtc is what connects players.\r\nThe game updates itself.\r\n\r\nMade with Godot Engine, https://godotengine.org/license\r\n' > "$D/Read me.txt"
 rm -f "$OUT"; python3 -I - "$T" "$OUT" <<'P'

@@ -525,6 +525,10 @@ func _know_trunk(b: Beast) -> void:
 	if _trunks.is_empty(): _trunks = JSON.parse_string(FileAccess.get_file_as_string("res://assets/wild/trunks.json"))
 	var kind: String = Course.SPECIES[b.tree.k].n
 	b.rings = []
+	if b.tree.has("stands"): # one from the woods of Far
+		b.trunk = b.tree.stands
+		b.rings = _trunks[b.tree.name]
+		return
 	for name: String in Course.plants:
 		if name.get_slice("_", 0) != kind: continue
 		var m: Array = Course.plants[name].m

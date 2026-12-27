@@ -76,6 +76,7 @@ var dip := 0.0 ## knees bending as you land
 var _yaw_was := 0.0
 
 var sens := 1.0
+var dropping := false ## your ball is about to be put where you chose to drop it
 var jumps := true ## when you host: players may go straight to their ball or the next tee
 var matched := false ## when you host: match play, not stroke play
 var quality := 1
@@ -91,6 +92,9 @@ var _turn := Basis.IDENTITY ## how the ball is turned
 var _peg: Node3D
 var _aim_line: MeshInstance3D
 var _ring: MeshInstance3D
+var _risk: MeshInstance3D ## round everywhere a small miss may send a driver off the ground
+var _risks: Array[Vector3] = [] ## where it comes down when it is hit a little too far out, and pulled in
+var _risks_for := []
 var _ghost_ring: MeshInstance3D ## the same ring, faint, through whatever is in front of it
 var _guess := Swing.new() ## hits the perfect shot that shows where you would land
 var _spot := Vector3.ZERO
@@ -299,7 +303,9 @@ func _props() -> void:
 	_ring = put.call(null, lm)
 	var gm: StandardMaterial3D = lm.duplicate(); gm.no_depth_test = true; gm.albedo_color.a = .3
 	_ghost_ring = put.call(null, gm)
-	for o: MeshInstance3D in [_ring, _ghost_ring]: o.layers = 4 # not in the lakes, nor in the small picture from above
+	var rm: StandardMaterial3D = lm.duplicate(); rm.albedo_color = Color(Feedback.WARN, .75)
+	_risk = put.call(null, rm)
+	for o: MeshInstance3D in [_ring, _ghost_ring, _risk]: o.layers = 4 # not in the lakes, nor in the small picture from above
 	_trail = put.call(null, lm)
 
 # ---------- settings ----------
@@ -418,6 +424,9 @@ func _menu(what: String) -> void:
 		"mute": Sfx.muted = not Sfx.muted
 		"start_game": party.play()
 		"leave_game": party.leave()
+		"play_on":
+			party.play_on()
+			pause(false)
 		"title":
 			_save()
 			if party.net: party.leave() # which ends on the title screen as well
@@ -595,7 +604,7 @@ func _unhandled_input(e: InputEvent) -> void:
 			elif Keys.is_it(e, "putter"): set_club(Ball.PUTTER)
 			elif Keys.is_it(e, "go"):
 				if phase == "roam" and near_ball():
-					if may_play(): line_up()
+					if may_play() and _is_up(): line_up()
 				elif phase in ["roam", "drive"] and not party.may_jump(): hud.say("", "The host turned off going straight to %s. Follow the arrow, or take the buggy." % ("your mat" if Course.mats else "the tee" if in_hand else "your ball"), 3)
 				elif phase in ["roam", "drive"] and may_play(): walk(Callable())
 			elif Keys.is_it(e, "restart"):
@@ -659,14 +668,12 @@ func press() -> void:
 		"roam":
 			var tee := Course.tee_here(P.x, P.z)
 			if near_ball():
-				if may_play(): line_up()
+				if may_play() and _is_up(): line_up()
 			elif in_hand and tee >= 0: hud.say("This is the %s tee" % nth(tee), "You play the %s next. Follow the arrow%s." % [nth(hole), ", or press %s to go there" % Keys.called("go") if party.may_jump() else ""], 3)
 			elif in_hand: hud.say("", "Go to the %s tee to play. Follow the arrow%s." % [nth(hole), _or_go()], 2.2)
 			else: hud.say("", "Go to your ball. Follow the arrow%s." % _or_go(), 2)
 		"aim":
-			if not party.my_turn():
-				hud.say("", party.wait_words(), 2)
-				return
+			if not _is_up(): return
 			phase = "swing"
 			sw.reset()
 			sw.held = true
@@ -679,6 +686,28 @@ func may_play() -> bool:
 	if not in_hand or party.open(hole): return true
 	hud.say("", "Waiting for %s to finish the %s" % [" and ".join(party.behind(hole)), nth(hole - 1)], 2.5)
 	return false
+
+## In a group you stand over the ball only when it is your turn. Says who you are waiting for if it is not.
+func _is_up() -> bool:
+	if party.my_turn(): return true
+	hud.say("", "One moment" if party._come_in() else party.wait_words(), 2)
+	return false
+
+var _aside := Vector3.INF ## where you stand while you wait beside your ball
+## Whoever is not up steps back from the ball, and up to it again when their turn comes, if they have stayed there.
+func _take_turns() -> void:
+	if not party.on: return
+	if phase == "aim" and not party.my_turn():
+		scope(false)
+		if hud.wheel.visible: hold_wheel(false)
+		picking = false
+		roam(false)
+		_aside = P
+		hud.say("", party.wait_words(), 2)
+	elif phase == "roam" and _aside.is_finite():
+		if Vector2(P.x - _aside.x, P.z - _aside.z).length() > .4: _aside = Vector3.INF
+		elif party.my_turn() and near_ball() and not paused and not held.scope_up and not held.card_up and (not in_hand or party.open(hole)): line_up()
+	elif phase != "roam": _aside = Vector3.INF
 
 func release() -> void:
 	hopping = false
@@ -811,7 +840,7 @@ func set_club(i: int) -> void:
 
 ## The kinds of shot this club can play from here, and the one you have.
 func shots_here() -> Array[String]:
-	return Ball.shots(club, Course.surface(ball.x, ball.z))
+	return Ball.shots(club, Course.surface(ball.x, ball.z), Course.d_tee(ball.x, ball.z) < 0)
 
 func shot_now() -> String:
 	var all := shots_here()
@@ -857,14 +886,34 @@ func reach() -> Vector2:
 
 ## Where a full, straight shot with this club and spin comes down on the real ground, from the lie you have. The wind is left out: judging it is up to you.
 func landing() -> Vector3:
-	var key := [club, shot_now(), spin(), ball.x, ball.z, aim]
+	var key := [club, shot_now(), spin(), ball.x, ball.z, aim, sw.way]
 	if _spot_for == key: return _spot
 	_spot_for = key
+	_spot = _lands(0)
+	return _spot
+
+## The same for the two small misses with a driver off the ground, or nothing with any other shot.
+func risks() -> Array[Vector3]:
+	if shot_now() != "deck": return []
+	landing()
+	if _risks_for != _spot_for:
+		_risks_for = _spot_for
+		_risks = [_lands(Swing.MISS), _lands(-Swing.MISS)]
+	return _risks
+
+func risk_words() -> String:
+	var far: Array = risks().map(func(p: Vector3) -> float: return Course.hyp(p.x - ball.x, p.z - ball.z))
+	return "Clean strike lands about %s away and runs on, a small miss %s" % [Course.dist_text(Course.hyp(landing().x - ball.x, landing().z - ball.z)), Course.dist_text(minf(far[0], far[1]))]
+
+## Where a full shot comes down when the club is this far off line.
+func _lands(off: float) -> Vector3:
 	_guess.reset()
 	_guess.club = bat()
 	_guess.pace = sw.pace
 	_guess.top = _guess.max_back()
 	_guess.rate = 1
+	_guess.off = off
+	_guess.way = sw.way
 	_guess.spin = spin()
 	var s := lie_slope()
 	var b := Ball.new()
@@ -873,8 +922,16 @@ func landing() -> Vector3:
 	for i in 1500:
 		b.fly(1.0 / 100)
 		if b.vy < 0 and b.y <= Course.top(b.x, b.z) or i > 20 and b.y < Course.ground(b.x, b.z): break
-	_spot = Vector3(b.x, Course.top(b.x, b.z), b.z)
-	return _spot
+	return Vector3(b.x, Course.top(b.x, b.z), b.z)
+
+## The outline round where a clean strike and the small misses come down.
+func _risk_edge() -> PackedVector2Array:
+	var all: PackedVector2Array = []
+	var spots := risks().duplicate()
+	spots.append(landing())
+	for p: Vector3 in spots:
+		for i in 24: all.append(Vector2(p.x, p.z) + Vector2.from_angle(i * TAU / 24) * 5.5)
+	return Geometry2D.convex_hull(all)
 
 ## The wheel of shots, open while the key is held. Letting go takes the one you point at.
 func hold_wheel(on: bool) -> void:
@@ -912,6 +969,7 @@ func aids() -> void:
 		var s := lie_slope()
 		if absf(s.x) >= 1.5: text += ", %s %d°" % ["uphill" if s.x > 0 else "downhill", roundi(absf(s.x))]
 		if absf(s.y) >= 1.5 and not Ball.CLUBS[club].putt: text += ", ball %s your feet" % ("above" if s.y * sw.way > 0 else "below")
+	if shot_now() == "deck": text += ". Driver off the deck: a small miss costs a lot"
 	hud.sub.text = text
 	hud.pin.text = "%s hole, par %d" % [nth(hole), here().par]
 	if Course.mats: _range_words()
@@ -925,8 +983,21 @@ func aids() -> void:
 		st.add_vertex(at - R * .005)
 		st.add_vertex(at + R * .005)
 	_aim_line.mesh = st.commit()
+	_risk.mesh = null
 	if c.putt: return
 	var mid := landing()
+	if risks():
+		var edge := _risk_edge()
+		st.begin(Mesh.PRIMITIVE_TRIANGLES)
+		for i in edge.size() - 1:
+			var go := edge[i + 1] - edge[i]
+			var n := maxi(1, ceili(go.length() / 2))
+			var out := go.orthogonal().normalized() * .25
+			for k in n:
+				var quad: Array[Vector3] = []
+				for q: Vector2 in [edge[i] + go * k / n - out, edge[i] + go * k / n + out, edge[i] + go * (k + 1) / n - out, edge[i] + go * (k + 1) / n + out]: quad.append(Vector3(q.x, Course.top(q.x, q.y) + .25, q.y))
+				for j: int in [0, 1, 2, 2, 1, 3]: st.add_vertex(quad[j])
+		_risk.mesh = st.commit()
 	if Course.mats: _aim_at(mid.x, mid.z)
 	st.begin(Mesh.PRIMITIVE_TRIANGLE_STRIP)
 	for i in 49:
@@ -1099,6 +1170,7 @@ func _offer(title: String, spots: Array) -> void:
 	if not paused: _capture(false)
 
 func _no_relief() -> void:
+	dropping = false
 	relief.clear()
 	hud.offer_drop("", [])
 
@@ -1106,11 +1178,13 @@ func take_drop(i: int) -> void:
 	if i >= relief.size() or paused: return
 	var r := relief[i]
 	_no_relief()
+	dropping = true
 	_capture(true)
 	for n: int in r.cost:
 		strokes += 1
 		shots.append({pen = true})
 	var put := func() -> void:
+		dropping = false
 		ball.x = r.x
 		ball.z = r.z
 		ball.y = Course.ground(r.x, r.z) + Ball.RADIUS
@@ -1131,7 +1205,6 @@ func _holed() -> void:
 		_come_back(_next_ball, 3)
 		return
 	scores.append(strokes)
-	party.finished_hole()
 	if scores.size() == 18 and not 0 in scores:
 		totals.append(total())
 		if totals.size() > 200: totals = totals.slice(-200)
@@ -1372,6 +1445,7 @@ func _or_go() -> String:
 
 ## Close enough to play: beside your ball, or standing on the right tee.
 func near_ball() -> bool:
+	if _aside.is_finite(): return true
 	if in_hand and Course.mats: return _mat_here() >= 0
 	if in_hand: return Course.d_tee_of(here(), P.x, P.z) < 1.2
 	return Vector2(P.x - ball.x, P.z - ball.z).length() < 2.6
@@ -1474,12 +1548,6 @@ func _stride(dt: float, face: float) -> void:
 		var q: float = t.tr + .3
 		if o.length_squared() < q * q and o != Vector2.ZERO:
 			o = o.normalized() * q
-			x = t.x + o.x
-			z = t.z + o.y
-	for t in world.trunks(x, z):
-		var o := Vector2(x - t.x, z - t.z)
-		if o.length() < t.y + .3 and o != Vector2.ZERO:
-			o = o.normalized() * (t.y + .3)
 			x = t.x + o.x
 			z = t.z + o.y
 	if Course.decks:
@@ -1724,6 +1792,7 @@ func tick(dt: float) -> void:
 		if ball.moving:
 			if Course.mats: _aim_at(ball.x, ball.z)
 			ball.step(H)
+	_take_turns()
 	if phase == "aim":
 		var k := _key(KEY_RIGHT, KEY_LEFT)
 		if k:
@@ -1858,6 +1927,7 @@ func _show(dt: float) -> void:
 	_aim_line.visible = phase == "aim" or phase == "swing" and not sw.done
 	_ring.visible = phase == "aim" and not putt
 	_ghost_ring.visible = _ring.visible
+	_risk.visible = _ring.visible
 	_draw_trail()
 	var far := at.distance_to(cam.position)
 	var marked := not walking and ((ball.moving or phase == "wait") and far > 22) and drop == 0 and not cam.is_position_behind(at)
@@ -1878,11 +1948,18 @@ func _show(dt: float) -> void:
 		var mid := landing()
 		var on := "Out of bounds" if Course.is_out(mid.x, mid.z) else "Water" if Course.is_wet(mid.x, mid.z) else str({"green": "Green", "path": "Path"}.get(Course.surface(mid.x, mid.z), WHERE.get(Course.surface(mid.x, mid.z), "")))
 		var gone := Course.dist_text(Course.hyp(mid.x - ball.x, mid.z - ball.z))
-		hud.spot.look(dt, mid, Vector3(Course.pin.x, Course.ground(Course.pin.x, Course.pin.y), Course.pin.y), aim, on, on in ["Out of bounds", "Water", "Bunker"])
+		var bad := on in ["Out of bounds", "Water", "Bunker"]
+		var said := on
+		if risks() and not bad:
+			var wet := risks().any(func(p: Vector3) -> bool: return Course.is_wet(p.x, p.z))
+			var lost := risks().any(func(p: Vector3) -> bool: return Course.is_out(p.x, p.z))
+			bad = wet or lost
+			said = "Water with a small miss" if wet else "Out of bounds with a small miss" if lost else on + ", if hit clean"
+		hud.spot.look(dt, mid, Vector3(Course.pin.x, Course.ground(Course.pin.x, Course.pin.y), Course.pin.y), aim, said, bad, risks())
 		var ahead := cam.global_transform.affine_inverse() * mid
 		if ahead.z < -.1:
 			hud.goal = cam.unproject_position(mid + Vector3(0, .5, 0))
-			hud.goal_text = "%s  %s" % [on, gone]
+			hud.goal_text = "%s  %s" % [on, gone] + (" if hit clean" if risks() else "")
 	for m: CourseMap in [hud.map, hud.big_map]:
 		m.me = Vector2(eye.x, eye.z)
 		m.facing = yaw if walking else aim
@@ -1926,10 +2003,9 @@ func _show(dt: float) -> void:
 		hud.set_fill(b.charge / Buggy.BOOST[1])
 		hud.gauge.text = ("Let go for a big boost" if b.charge > Buggy.BOOST[1] else "Let go to boost" if b.charge > Buggy.BOOST[0] else "Drifting") if b.drift else Keys.fill("{walk} to drive, {ride} to get out") if absf(b.v) < .5 else "%d mph" % roundi(absf(b.v) * 2.237)
 	elif walking and (airborne or vel.length() > 7.6): hud.gauge.text = "%d mph" % roundi(vel.length() * 2.237)
-	elif walking: hud.gauge.text = (("Click to hit balls" if Course.mats else "Click to tee off" if party.open(hole) else "Waiting for the others") if in_hand else "Click to line up") if near_ball() else Keys.fill("{ride} to ride with ") + party.named(_lift) if _lift else Keys.fill("{ride} to drive") if buggy.gap(P.x, P.z) < 4 else (Keys.fill("{go} to go to %s, {call} for the buggy") % ("your mat" if Course.mats else "the tee" if in_hand else "your ball") if party.may_jump() else Keys.fill("Go to %s, {call} for the buggy") % ("your mat" if Course.mats else "the tee" if in_hand else "your ball"))
+	elif walking: hud.gauge.text = (("Click to hit balls" if Course.mats else "Click to tee off" if party.open(hole) else "Waiting for the others") if in_hand else "Click to line up") if near_ball() and party.my_turn() else party.wait_words() if near_ball() else Keys.fill("{ride} to ride with ") + party.named(_lift) if _lift else Keys.fill("{ride} to drive") if buggy.gap(P.x, P.z) < 4 else (Keys.fill("{go} to go to %s, {call} for the buggy") % ("your mat" if Course.mats else "the tee" if in_hand else "your ball") if party.may_jump() else Keys.fill("Go to %s, {call} for the buggy") % ("your mat" if Course.mats else "the tee" if in_hand else "your ball"))
 	elif swinging: hud.gauge.text = "About " + Course.dist_text(metres(top)) if top > .03 else "Take the club back"
-	elif phase == "aim" and not party.my_turn(): hud.gauge.text = party.wait_words()
-	elif phase == "aim": hud.gauge.text = ("Full stroke rolls about %s here" % Course.dist_text(bat().d) if bat().has("shot") else "Lines run downhill, red is steep") if putt else "Full swing lands about %s away" % Course.dist_text(Course.hyp(landing().x - ball.x, landing().z - ball.z))
+	elif phase == "aim": hud.gauge.text = ("Full stroke rolls about %s here" % Course.dist_text(bat().d) if bat().has("shot") else "Lines run downhill, red is steep") if putt else risk_words() if risks() else "Full swing lands about %s away" % Course.dist_text(Course.hyp(landing().x - ball.x, landing().z - ball.z))
 	if held.card_up and party.on and fmod(time, 1) < dt: # the others play on while you read it
 		held.card.players = _rows()
 		_match_words()

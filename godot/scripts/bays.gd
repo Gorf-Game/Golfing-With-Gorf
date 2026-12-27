@@ -3,6 +3,7 @@ class_name Bays extends Node3D
 const MAT := Vector2(1.3, .75) ## half its size
 const LIFT := .018 ## how high a mat lies on the grass
 const LYING := 260 ## balls that are there when you come
+const BOARDS := [3.0, -12.0, 14.0, 8.0, -26.0, -6.0] ## how far to the side of the middle the boards for 50, 100 ... yards stand, clear of the greens and the sand
 const YOURS := 140 ## and the last ones you hit
 
 var _balls: MultiMesh
@@ -65,26 +66,25 @@ func _init(world: World) -> void:
 		_balls.set_instance_transform(n, _at(x, z))
 		n += 1
 	_show(_balls, white)
-	# how far it is, along the edges of the field
+	# how far it is. The boards stand near the middle, so that the yards are right from every mat, and low, so that the greens show over them
 	var green := World.plain(Color("26382c"), .7)
-	for i in 6:
+	for i in BOARDS.size():
 		var far := (i + 1) * 50 / Course.YD
-		var z := Course.mats[0].y - far
-		var x := (-1.0 if i % 2 else 1.0) * 10
-		while Course.d_fair(x, z) < -5: x += signf(x) * .5
-		z = Course.mats[0].y - sqrt(far * far - x * x)
+		var x: float = BOARDS[i]
+		var z: float = Course.mats[0].y - sqrt(far * far - x * x)
+		var big := .42 + .17 * i # further off they are larger, to be read from the mats
 		var p := Vector3(x, Course.ground(x, z), z)
-		for e: float in [-1.1, 1.1]: _box(world, Vector3(.14, 3.0, .14), p + Vector3(e * 1.3, 1.0, 0), wood)
-		_box(world, Vector3(4.2, 2.3, .08), p + Vector3(0, 2.2, 0), green)
+		for e: float in [-1.4, 1.4]: _box(world, Vector3(.14, 1.4, .14) * big, p + Vector3(e, .1, 0) * big, wood) # up to the board and no further, or they cover the figures
+		_box(world, Vector3(4.2, 2.3, .08) * big, p + Vector3(0, 1.95, 0) * big, green)
 		var l := Label3D.new()
 		l.text = str((i + 1) * 50)
 		l.font = Hud.font(700)
 		l.font_size = 200
-		l.pixel_size = .0098
+		l.pixel_size = .0098 * big
 		l.outline_size = 0
 		l.modulate = Color("f4f1e8")
 		l.double_sided = false
-		l.position = p + Vector3(0, 2.2, .05)
+		l.position = p + Vector3(0, 1.95, .05 / big + .01) * big
 		add_child(l)
 	var pole := CylinderMesh.new()
 	pole.top_radius = .016

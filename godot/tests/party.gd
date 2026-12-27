@@ -12,6 +12,8 @@ var most := 0
 var _plan := {}
 var _hosted := false
 var _stop := false
+var _slow := false
+var alone := 0 ## shots begun before everyone had loaded the course
 var _changed := false
 var seen := {}
 var banned := 0 ## how often it was refused to go straight to the ball
@@ -32,6 +34,7 @@ func _ready() -> void:
 	Net.server = a[0]; Net.ice = {}; seed(hash(a[1]))
 	g = load("res://main.tscn").instantiate(); add_child(g)
 	g.set_process(false); g.hud.nick.text = a[1]; g.dress(outfit(a[1], false))
+	if a[1] == "Cat": g.party.began.connect(func() -> void: OS.delay_msec(6000); _slow = true) # a slow computer, still putting up the course
 	g.party.over.connect(func(why: String) -> void: say("out: " + why))
 	if a[2] == "host": g.hud.join_game.emit("", true)
 func _process(dt: float) -> void:
@@ -69,6 +72,10 @@ func step() -> void:
 				waited += 1
 				if waited % 40 == 1: key(KEY_F); fail(g.phase == "roam", "went on to hole %d too soon" % (h + 1))
 				return
+			if not g.party.my_turn():
+				held += 1
+				if held % 40 == 1: key(KEY_F); g.press(); fail(g.phase != "swing" and g.phase != "aim", "lined up before its turn")
+				if g.near_ball(): return
 			key(KEY_F)
 		"aim":
 			if g.time < _plan.get("next", 0.0): return
@@ -82,6 +89,7 @@ func step() -> void:
 			var d: float = g.ball.to_pin()
 			if d < 215: g.aim = atan2(Course.pin.x - g.ball.x, -(Course.pin.y - g.ball.z))
 			g.dirs(); var full: float = g.metres(g.sw.max_back())
+			if h == 0 and g.party.g.pl.any(func(id: String) -> bool: return id != g.party.net.me and not g.party.players.has(id)): alone += 1
 			_plan = {share = clampf(d * 1.12 / full if g.sw.club.putt else pow(clampf(d * .95 / full, 0, 1), 1 / .78), .1, 1), n = 0}
 			key(KEY_SPACE)
 		"swing":
@@ -95,6 +103,7 @@ func end() -> void:
 	fail(Course.id == 1 and g.home == (1 if a[2] == "host" else 0), "on the host's course, %d" % Course.id)
 	fail(early == 0, "teed off before the others were done %d times" % early)
 	fail(both == 0, "played at the same time as someone else %d times" % both)
+	fail(alone == 0, "teed off before everyone was there %d times" % alone)
 	fail(held > 0, "never had to wait for its turn")
 	fail(g.party.match_play(), "not playing the match the host chose")
 	fail(told, "never heard that the host turned off going to the ball")

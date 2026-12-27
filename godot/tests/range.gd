@@ -72,4 +72,8 @@ func _ready() -> void:
 	fail(g.phase == "aim" and g.mat != 4 and Course.mats.size() == 8, "a group: you have mat %d, Sam 4" % g.mat); fail(g.party._lines().size() == 2 and "251" in g.party._lines()[1][1], str(g.party._lines().map(func(l: Array) -> String: return l[1])))
 	g.roam(false); g.P = Vector3(with.x - .9, 0, with.y); t(5); fail(not g.near_ball(), "Sam's mat is taken"); with = Course.mats[g.mat]; t(10); g.P = Vector3(0, 0, 250); t(5); tap(KEY_F); t(60); fail(g.phase == "aim" and g.ball.x != with.x, "if Sam takes yours you get another")
 	shot(); rest(); t(200); fail(g.phase == "aim", "and you hit on")
+	var off := 0.0 # the boards say how far it is, from whichever mat
+	var boards: Array = g.world.bays.get_children().filter(func(o: Node) -> bool: return o is Label3D)
+	for l: Label3D in boards: for m: Vector2 in Course.mats: off = maxf(off, absf(Course.hyp(l.position.x - m.x, l.position.z - m.y) * Course.YD - float(l.text)))
+	fail(boards.size() == 6 and off < 5, "%d boards, right to %.1f yd from every mat" % [boards.size(), off])
 	print("problems: ", bad); get_tree().quit()
