@@ -735,7 +735,7 @@ func _grass() -> void:
 		mm.buffer = buf
 		var o := MultiMeshInstance3D.new()
 		o.multimesh = mm
-		o.custom_aabb = AABB(Vector3(-700, -50, -700), Vector3(1400, 200, 1400))
+		o.custom_aabb = AABB(Vector3(Course.X0, -100, Course.Z0), Vector3(Course.X1 - Course.X0, 400, Course.Z1 - Course.Z0)) # all the land: outside of it there would be no grass whenever this box is out of the picture
 		o.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
 		o.layers = GRASS
 		var mat := on_land("grass", {heights = _heights, field = _field, size = q[0], wide = q[4], kind = grass.size(), sun_dir = sun_dir, dvt = divots})
@@ -764,7 +764,7 @@ func _flags() -> void:
 	s.radius = .085
 	s.height = .17
 	var post := BoxMesh.new()
-	post.size = Vector3(.09, 1.15, .09)
+	post.size = Vector3(.09, 1.0, .09)
 	var board := BoxMesh.new()
 	board.size = Vector3(.86, .56, .05)
 	var white := plain(Color("f1ede2"))
@@ -787,7 +787,7 @@ func _flags() -> void:
 		var at: Vector2 = Vector2(h.tx, h.tz) + across * (-h.side * 5.6) + on * 1.5
 		var g := Course.ground(at.x, at.y)
 		var turn := atan2(-h.dx, -h.dz)
-		put(post, wood, Vector3(at.x, g + .5, at.y)).rotation.y = turn
+		put(post, wood, Vector3(at.x, g + .425, at.y)).rotation.y = turn # up to the board and no further, or it covers the writing
 		put(board, green, Vector3(at.x, g + 1.2, at.y)).rotation.y = turn
 		for side: float in [1, -1]:
 			for t: Array in [[str(h.n), 96, .06], ["Par %d   %d yd" % [h.par, Course.yards(h.n - 1)], 30, -.17]]:
