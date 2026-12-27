@@ -446,7 +446,7 @@ func lobby(p: Party) -> void:
 	_lobby_match.visible = ready and p.host and not range_ and form != Sides.TOGETHER
 	if ready and not p.host and p.g.st != "play": where += "Teleport to your ball: %s.\n" % ("on" if p.g.tp else "off")
 	if ready and form: where += GAMES[form]
-	if bar: where += bar + "\n"
+	if bar: where = bar + "\n"
 	if ready and not p.host and p.g.st != "play" and not range_ and form != Sides.TOGETHER: where += "%s.\n" % ("Match play, the most holes won wins" if p.g.mp else "Stroke play, the fewest strokes wins")
 	_copy.visible = ready
 	_lobby_text.text = "New players cannot reach you right now. Trying again, so keep this open." if ready and not p.net.reachable() else where + ("This can take a few seconds." if not ready else ("Give this code to your friends. They type it in and press Join with code." if p.g.pl.size() < 2 else "Start when everyone is here. People can still join later.") if p.host else "Joining the round" if p.g.st == "play" else "Waiting for the host to start")
