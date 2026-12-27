@@ -154,6 +154,7 @@ func _ready() -> void:
 		note = "Off the flagstick"
 		world.shake(target if Course.mats else hole, going, speed)
 		Sfx.play("pole", clampf(.2 + speed / 14, .2, 1) * clampf(1.15 - ball.pos().distance_to(cam.position) / 190, .05, 1)))
+	ball.hit_bank.connect(func(v: float) -> void: Sfx.land("fairway", v))
 	ball.hit_tree.connect(func(leaves: bool) -> void: Sfx.play("leaves", .4) if leaves else Sfx.play("trunk", .8))
 	ball.bounced.connect(func(s: String, v: float, at: Vector3, dir: float) -> void:
 		if carry < 0: carry = Course.hyp(at.x - from.x, at.z - from.y)
@@ -793,6 +794,7 @@ func auto_club() -> int:
 		for i in range(Ball.PUTTER - 1, -1, -1):
 			if Ball.CLUBS[i].d >= ball.to_pin() * .98: return i
 	if lie == "green": return Ball.PUTTER
+	if Course.pots and Course.d_pot(ball.x, ball.z) < 0: return Ball.PUTTER - 1 # over the wall first
 	var b := Ball.PUTTER - 1
 	for i in range(b, -1, -1):
 		if Ball.CLUBS[i].d * Course.share(lie, Ball.CLUBS[i].l) <= ball.to_pin() * 1.06: b = i
@@ -1080,7 +1082,7 @@ func _edge_of_play() -> Vector2:
 		var side := 1.0 if (out - mid).dot(across) >= 0 else -1.0
 		for off: float in [2.0, 4.0, 0.0, 7.0, -4.0]:
 			var p: Vector2 = mid + across * side * (h.wide + off)
-			if Course.surface(p.x, p.y) in ["fairway", "rough"] and Course.d_lake(p.x, p.y) > 8 and Course.d_house(p.x, p.y) > 3 and Course.tee_here(p.x, p.y) < 0 \
+			if Course.surface(p.x, p.y) in ["fairway", "rough"] and not Course.is_out(p.x, p.y) and Course.d_lake(p.x, p.y) > 8 and Course.d_house(p.x, p.y) > 3 and Course.tee_here(p.x, p.y) < 0 \
 					and not Course.trees_near(p.x, p.y).any(func(t: Dictionary) -> bool: return Course.hyp(t.x - p.x, t.z - p.y) < 2.5): return p
 		s -= 3
 	return best

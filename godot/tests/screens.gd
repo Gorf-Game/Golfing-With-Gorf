@@ -15,6 +15,7 @@ func _ready() -> void:
 	g = load("res://main.tscn").instantiate(); add_child(g); g.set_process(false); g.scores.clear(); g.hole = 0; g.new_hole()
 	get_window().mode = Window.MODE_WINDOWED; get_window().size = Vector2i(1100, 660); g._scale(); g.quality = 1; g._options()
 	t(3); await snap("title")
+	if want("picker"): g._menu("courses"); await snap("picker"); g.hud.close_courses()
 	g._menu("go"); g.set_wind(Vector2(2, 1)); t(40); await snap("aim")
 	at(5, -150); g.set_club(6); g.press(); t(90); await snap("address")
 	for q: Array in [["back1", .5], ["back2", 1.1], ["back3", 1.7], ["top", 3.1]]:

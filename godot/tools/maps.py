@@ -54,7 +54,9 @@ def main(name):
     fair = unary_union([shape(e) for e in data if tag(e).get("golf") == "fairway"]).intersection(course.buffer(3)); mown = unary_union([greens[g] for g in used])
     if s.get("open"): # mown right up to the tees, and between fairways that nearly touch
         fair = fair.buffer(7).buffer(-7).intersection(course.buffer(3))
-        fair = unary_union([fair] + [LineString(at).intersection(Point(at[0]).buffer(75)).buffer(15) for par, at, g in holes if par > 3 and fair.distance(Point(at[0])) < s["open"]])
+        gap = lambda l: LineString([l.coords[0], l.coords[1]]).intersection(fair).distance(Point(l.coords[0])) # from the tee to where the line comes to the fairway
+        lines = [LineString(at) for par, at, g in holes if par > 3 and LineString(at[:2]).intersects(fair)]
+        fair = unary_union([fair] + [l.intersection(Point(l.coords[0]).buffer(gap(l) + 6)).buffer(12) for l in lines if gap(l) < s["open"]])
     pots = []
     for e in data:
         if tag(e).get("golf") != "bunker": continue
@@ -64,7 +66,7 @@ def main(name):
         if np.hypot(*u) < np.hypot(*v): u, v = v, u
         long = min(max(np.hypot(*u) / np.hypot(*v), 1), 2.4); r = math.sqrt(p.area / math.pi / long); turn = math.atan2(u[1], u[0])
         if greens_near := mown.distance(p.centroid) < r + .8: r = max(1.5, mown.distance(p.centroid) - .8)
-        pots.append([round(p.centroid.x, 1), round(p.centroid.y, 1), round(max(r, 1.5), 2), round(min(1.15 + .07 * math.sqrt(p.area), 2.1), 2), round(long, 2), round(turn, 2)])
+        pots.append([round(p.centroid.x, 1), round(p.centroid.y, 1), round(max(r, 1.5), 2), round(min(.95 + .05 * math.sqrt(p.area), 1.6), 2), round(long, 2), round(turn, 2)])
     pots.sort(key=lambda p: p[1])
     streams = [LineString(line(e)) for e in data if tag(e).get("waterway") == "stream" and not tag(e).get("tunnel")]
     streams = linemerge([l for l in streams if l.intersects(land.buffer(-20))]); streams = getattr(streams, "geoms", [streams])

@@ -435,9 +435,9 @@ func _raised(x: float, z: float, h: float) -> float:
 
 ## What gives each green its own shape: a lean, a step across it, and humps and hollows.
 ## All of it is added when a course is loaded, on top of the ground that is stored (see _load).
-func _shape(h: Dictionary) -> Dictionary:
+func _shape(h: Dictionary, which := -1) -> Dictionary:
 	var rng := RandomNumberGenerator.new()
-	rng.seed = 7100 + h.n * 13 + id * 1000 + ANOTHER.get(id * 100 + h.n, 0) * 331
+	rng.seed = 7100 + h.n * 13 + id * 1000 + (ANOTHER.get(id * 100 + h.n, 0) if which < 0 else which) * 331
 	var way := rng.randf() * TAU
 	var bumps := []
 	var turn := rng.randf() * TAU
@@ -451,7 +451,7 @@ func _shape(h: Dictionary) -> Dictionary:
 	return {back = rng.randf_range(.006, .014), side = rng.randf_range(-.014, .014), step = rng.randf_range(.20, .38), x = cos(way), z = sin(way), at = rng.randf_range(-3.0, 1.0), bumps = bumps}
 
 ## Greens (course times 100 and hole) whose first shape came out too steep or too flat, and which one they have instead.
-const ANOTHER := {1: 1, 2: 2, 3: 4, 5: 6, 12: 6, 104: 6, 105: 6, 109: 3, 113: 7, 204: 1, 206: 5, 208: 6, 211: 8, 302: 6, 303: 2, 309: 5, 310: 4, 312: 8, 314: 4, 406: 5, 417: 4}
+const ANOTHER := {1: 1, 2: 2, 3: 4, 5: 6, 12: 6, 104: 6, 105: 6, 109: 3, 113: 7, 204: 1, 206: 5, 208: 6, 211: 8, 302: 6, 303: 2, 309: 5, 310: 4, 312: 8, 314: 4, 406: 5, 417: 4, 602: 1, 604: 3, 605: 2, 611: 1, 613: 1, 616: 3, 617: 7}
 
 func humps(q: Dictionary, x: float, z: float, e: float) -> float:
 	var k := 1 - ss(-1.5, 3.0 if q.has("island") else 6.0, e)
@@ -782,7 +782,7 @@ func deck(x: float, z: float) -> float:
 		if absf(x - q.a.x) > q.long + 5 or absf(z - q.a.y) > q.long + 5: continue
 		var p := Vector2(x, z) - q.a as Vector2
 		var t: float = p.dot(q.dir)
-		if t < -q.ramps[0] or t > q.long + q.ramps[1] or absf(p.cross(q.dir)) > q.wide + .2: continue
+		if t < -q.ramps[0] - .01 or t > q.long + q.ramps[1] + .01 or absf(p.cross(q.dir)) > q.wide + .2: continue
 		if t < 0:
 			var end: Vector2 = q.a - q.dir * RAMP
 			return lerpf(q.ya + q.top, _mesh(end.x, end.y), -t / RAMP)

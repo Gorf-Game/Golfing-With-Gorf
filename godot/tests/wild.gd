@@ -37,8 +37,9 @@ func _ready() -> void:
 				for f: Dictionary in w.wild.fishes: if f.p != Vector2.INF and not Course.is_wet(f.p.x, f.p.y): wrong["fish on land"] = 1
 		print("     ", Course.about.name, " ", w.wild.seen, ", most at once ", most, ", ", took / ticks, " us a frame, at worst ", worst)
 		fail(wrong.is_empty(), "all where they belong on %s %s" % [Course.about.name, wrong])
-		for k: String in ["rabbit", "squirrel", "robin", "crow", "duck", "leap", "flock"]: if w.wild.seen.get(k, 0) == 0: fail(false, "no " + k)
-		fail(ran > 0 and flew > 0 and climbed > 0, "they run off (%d), fly up (%d) and climb (%d)" % [ran, flew, climbed])
+		var trees := not Course.trees.is_empty(); var lakes := not Course.lakes.is_empty()
+		for k: String in ["rabbit", "squirrel", "robin", "crow", "duck", "leap", "flock"]: if w.wild.seen.get(k, 0) == 0 and (trees or k != "squirrel") and (lakes or not k in ["duck", "leap"]): fail(false, "no " + k)
+		fail(ran > 0 and flew > 0 and (climbed > 0 or not trees), "they run off (%d), fly up (%d) and climb (%d)" % [ran, flew, climbed])
 		fail(near > 3, "none stays within reach (%.1f m)" % near)
 		fail(took / ticks < 1500, "cheap enough")
 		w.wild.few = true; seed(c)
