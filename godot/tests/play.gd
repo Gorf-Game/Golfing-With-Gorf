@@ -59,7 +59,8 @@ func _ready() -> void:
 				if i != hole: fail(g.phase == "roam" and g.strokes == 0, "tee %d let you play hole %d" % [i + 1, hole + 1]); wrong += 1
 				else: fail(g.phase == "aim", "tee %d is open" % (i + 1)); g.roam(false)
 			g.line_up()
-			fail(absf(g.ball.x - h.tx) < .01 and absf(g.ball.z - h.tz) < .01, "ball on tee %d" % (hole + 1))
+			var tee := Course.tee_xy(h, g.ball.x, g.ball.z)
+			fail(absf(tee.x) <= Course.TEE_SIDE + .01 and tee.y > Course.TEE_BACK - .01 and tee.y < Course.TEE_FRONT + .01, "ball on tee %d" % (hole + 1))
 		var last := Vector2.INF; var more := 0 # how often in a row the ball has hardly moved
 		for n in 40:
 			if not wait_for(["aim", "roam", "done"]) or g.hole != hole or g.phase == "done": break
