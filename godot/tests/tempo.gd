@@ -70,5 +70,5 @@ func _ready() -> void:
 	await get_tree().process_frame
 	var was: Array = g.sw.usual.duplicate(true); g.sw.forget(); g._load()
 	check(g.sw.usual == was and was[1].size() == 5, "and it is remembered")
-	g._menu("relearn"); check(g.hud.tune.visible and g.sw.usual == was, "and stays until you have tuned in another")
+	g._menu("relearn"); check(g._to_tune and g.sw.usual == was, "and stays until you have tuned in another")
 	print("problems: ", bad); get_tree().quit(1 if bad else 0)
