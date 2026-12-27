@@ -4,7 +4,7 @@ signal done(look: Look)
 const TABS := {
 	"Body": ["height", .95, 2.35], "Face": ["face", 1.635, .56], "Hair": ["hair", 1.61, .62], "Hats": ["hat", 1.65, .60], "Top": ["top", 1.22, 1.45], "Legs": ["legs", .62, 1.75], "Gloves": ["glove", .98, 1.05], "Shoes": ["shoes", .16, .85]}
 const ROWS := {
-	"Body": [["height", "Height"], ["weight", "Weight"], ["lefty", "Swing"]],
+	"Body": [["sex", "Golfer"], ["height", "Height"], ["weight", "Weight"], ["lefty", "Swing"]],
 	"Face": [["face", "Person"], ["skin", "Skin"], ["eyes", "Eyes"], ["beard", "Beard"], ["glasses", "Glasses"]],
 	"Hair": [["hair", "Style"], ["hair_c", "Colour"]],
 	"Hats": [["hat", "Style"], ["hat_c", "Colour"], ["hat_2", "Peak"], ["hat_b", "Brand"]],
@@ -18,6 +18,7 @@ var tab := "Face"
 var turn := .45
 var near := 1.0
 var _hud: Hud
+var _was := {0: {face = 0, hair = 3, beard = 0, height = 23}, 1: {face = 12, hair = 10, beard = 0, height = 12}} ## what a golfer of the other sex gets, or had before
 var _view := SubViewport.new()
 var _cam := Camera3D.new()
 var _pic := TextureRect.new()
@@ -178,6 +179,11 @@ func open_tab(n: String) -> void:
 		c.queue_free()
 	for r: Array in ROWS[n]:
 		var k: String = r[0]
+		if k == "legs" and look.mesh("top") == "dress":
+			var say := _hud._label(16, 500, Hud.PALE)
+			say.text = "The golf dress has its own shorts"
+			_rows.add_child(say)
+			break
 		if k == "hat_2" and not look.v.hat in [1, 2, 3] or k in ["hat_c", "hat_b"] and not look.v.hat or k in ["glove_c", "glove_b"] and not look.v.glove: continue # nothing to colour
 		var l := _hud._label(16, 600, Hud.PALE)
 		l.text = r[1]
@@ -189,14 +195,18 @@ func open_tab(n: String) -> void:
 		f.add_theme_constant_override("h_separation", 6)
 		f.add_theme_constant_override("v_separation", 6)
 		_rows.add_child(f)
-		for i in look.many(k):
+		var some: Array = look.faces() if k == "face" else range(look.many(k))
+		for i: int in some:
 			var pick := func() -> void:
+				if k == "sex" and look.v.sex != i:
+					for part: String in _was[i]: _was[look.v.sex][part] = look.v[part]
+					look.v.merge(_was[i], true)
 				look.v[k] = i
 				_changed()
 			var b: Button
 			if Look.ALL[k][0][i] is Color: b = _swatch(Look.ALL[k][0][i], look.v[k] == i, pick)
 			else:
-				b = _choice(Look.ALL[k][0][i], pick)
+				b = _choice(str(some.find(i) + 1) if k == "face" else Look.ALL[k][0][i], pick)
 				_mark(b, look.v[k] == i)
 			b.set_meta("spot", [k, i])
 			f.add_child(b)
