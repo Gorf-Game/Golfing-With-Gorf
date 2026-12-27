@@ -197,6 +197,8 @@ func _ready() -> void:
 		b.pressed.connect(func() -> void: shot_picked.emit(k))
 		_shots.add_child(b); _shot_b[k] = b
 	_shot_key = _label(16, 500, PALE); _shots.add_child(_shot_key)
+	_practice = _label(17, 600, PALE); _practice.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER; _practice.size_flags_horizontal = Control.SIZE_SHRINK_CENTER; low.add_child(_practice)
+	var ps := StyleBoxFlat.new(); ps.bg_color = Color(INK, .72); ps.content_margin_left = 10; ps.content_margin_right = 10; ps.content_margin_top = 2; ps.content_margin_bottom = 3; _practice.add_theme_stylebox_override("normal", ps)
 	gauge = _label(21, 500, PALE); gauge.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER; low.add_child(gauge)
 	track = ColorRect.new(); track.color = Color(PALE, .33); track.custom_minimum_size = Vector2(320, 3); track.size_flags_horizontal = Control.SIZE_SHRINK_CENTER; low.add_child(track)
 	fill = ColorRect.new(); fill.color = PALE; fill.size = Vector2(0, 3); track.add_child(fill)
@@ -248,8 +250,8 @@ func _let_through(c: Node) -> void:
 	if c is Control and not c is Button: c.mouse_filter = Control.MOUSE_FILTER_IGNORE
 	for k in c.get_children(): _let_through(k)
 
-const HOW := "Aim with the mouse and scroll to change club. Hold the left button or {jump} to step up to the ball, sweep right to take the club back, then left to swing (left-handers the other way round).\nHow far back you go and how fast you swipe set the power. Your first five swings teach the game your 100%. Near it is perfect; harder goes further, but not always straight.\nStay level to hit it straight: drift down and it draws, drift up and it fades.\nOff the ground, without a tee, a cleanly hit driver runs on past a 3 wood, but a small miss comes out thin or topped. The orange outline shows what a small miss costs.\nThe landing marker ignores wind and side slopes: read how the ball lies and allow for them.\nThe panel in the bottom right shows your speed, path and shot shape.\nWalk with {walk}, jump with {jump}, or press {ride} by the buggy to drive, or by a friend's to ride with them. Hold {crouch} to crouch, also behind a putt to read it. Crouch at a run, or down a hill, and you slide.\nHold {spin} to add spin, and {shot} for a flop, splash, punch or bump and run. In sand, splash; under a steep face, flop.\nHold right click for the rangefinder: it shows the distance, the slope, and how far the shot plays with the slope allowed for. Press {card} for your scorecard, and {map} for the full map.\nPlay the holes in order: the arrow leads you to the next tee."
-const CHEAT := "\nHold click: step up and swing      Scroll, {prev}, {next}: change club\n1, 3 to 9: that club (5 again: 5 wood)      0: wedges      {putter}: putter\n{walk}, {run}: walk, run      {jump}: jump      {crouch}: crouch, slide at a run      {go}: go to your ball or the next tee\nKeep {jump} down, hold {left} or {right} and turn the same way: every hop gets faster\n{ride}: get in or out of a buggy, yours or a friend's      {call}: call yours over      {jump} in a turn: drift\nHold {spin} or the wheel and move the mouse: spin      Tap {spin}: normal spin      Hold {shot} and move the mouse: shot type\nRight click or {range}: rangefinder      {card}: scorecard      {map}: full map\nHold {concede} on the green in match play: concede the hole\n{restart}: restart hole      {mute}: sound on or off      {fps}: frame rate"
+const HOW := "Aim with the mouse and scroll to change club. Hold the left button or {jump} to step up to the ball, sweep right to take the club back, then left to swing (left-handers the other way round).\nHow far back you go and how fast you swipe set the power. Your first five swings teach the game your 100%. Near it is perfect; harder goes further, but not always straight.\nStay level to hit it straight: drift down and it draws, drift up and it fades.\nOff the ground, without a tee, a cleanly hit driver runs on past a 3 wood, but a small miss comes out thin or topped. The orange outline shows what a small miss costs.\nThe landing marker ignores wind and side slopes: read how the ball lies and allow for them.\nThe panel in the bottom right shows your speed, path and shot shape.\nWalk with {walk}, jump with {jump}, or press {ride} by the buggy to drive, or by a friend's to ride with them. Hold {crouch} to crouch, also behind a putt to read it. Crouch at a run, or down a hill, and you slide.\nHold {spin} to add spin, and {shot} for a flop, splash, punch or bump and run. In sand, splash; under a steep face, flop.\nPress {practice} over the ball for practice swings, and again to play.\nHold right click for the rangefinder: it shows the distance, the slope, and how far the shot plays with the slope allowed for. Press {card} for your scorecard, and {map} for the full map.\nPlay the holes in order: the arrow leads you to the next tee."
+const CHEAT := "\nHold click: step up and swing      Scroll, {prev}, {next}: change club\n1, 3 to 9: that club (5 again: 5 wood)      0: wedges      {putter}: putter\n{walk}, {run}: walk, run      {jump}: jump      {crouch}: crouch, slide at a run      {go}: go to your ball or the next tee\nKeep {jump} down, hold {left} or {right} and turn the same way: every hop gets faster\n{ride}: get in or out of a buggy, yours or a friend's      {call}: call yours over      {jump} in a turn: drift\nHold {spin} or the wheel and move the mouse: spin      Tap {spin}: normal spin      Hold {shot} and move the mouse: shot type      {practice}: practice swings on or off\nRight click or {range}: rangefinder      {card}: scorecard      {map}: full map\nHold {concede} on the green in match play: concede the hole\n{restart}: restart hole      {mute}: sound on or off      {fps}: frame rate"
 var _how: Label
 var _cheat: Label
 var controls: Controls
@@ -778,6 +780,13 @@ func show_shots(all: Array, now: String) -> void:
 		b.text = ("[ %s ]" if k == now and all.size() > 1 else "%s") % Ball.SHOTS[k].n
 	_shot_key.visible = all.size() > 1
 	_shot_key.text = Keys.fill("Hold {shot} to change")
+
+var _practice: Label
+## Says that your swings do not count, or how to have one that does not.
+func show_practice(on: bool, aiming: bool) -> void:
+	_practice.modulate.a = 1.0 if on or aiming and Keys.now.practice else 0.0 # it keeps its place, so nothing jumps
+	_practice.text = Keys.fill("PRACTICE SWING ON: the ball stays put. {practice} to play for real" if on else "{practice}: practice swing")
+	_practice.label_settings.font_color = Feedback.WARN if on else PALE
 
 func set_club(i: int) -> void:
 	for k in clubs.size():

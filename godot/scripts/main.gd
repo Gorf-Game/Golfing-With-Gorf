@@ -614,6 +614,7 @@ func _unhandled_input(e: InputEvent) -> void:
 		elif e.pressed:
 			var k: int = e.physical_keycode
 			if Keys.is_it(e, "ride") and phase in ["roam", "drive"]: ride()
+			elif Keys.is_it(e, "practice"): rehearse(not practice)
 			elif Keys.is_it(e, "prev"): set_club(posmod(club - 1, Ball.CLUBS.size()))
 			elif Keys.is_it(e, "next"): set_club((club + 1) % Ball.CLUBS.size())
 			elif Keys.is_it(e, "call"): call_buggy()
@@ -696,12 +697,63 @@ func press() -> void:
 			else: hud.say("", "Go to your ball. Follow the arrow%s." % _or_go(), 2)
 		"aim":
 			if not _is_up(): return
-			phase = "swing"
-			sw.reset()
-			sw.held = true
-			hud.feedback.clear()
-			hud.feedback.visible = true
-			hud.hush()
+			_take_club()
+		"swing", "back":
+			if practice and (sw.done or phase == "back"): # straight into the next one, once the club is down again
+				phase = "back"
+				_next_try = true
+
+func _take_club() -> void:
+	phase = "swing"
+	_next_try = false
+	sw.reset()
+	sw.held = true
+	hud.feedback.clear()
+	hud.feedback.visible = true
+	hud.hush()
+
+# ---------- practice swings ----------
+const ASIDE := .32 ## how far you stand back from the ball for one, in metres, so that the club goes past it
+var practice := false ## your swings do not count and leave the ball alone
+var _next_try := false ## you want to swing again as soon as the club is back down
+var _aside_now := 0.0 ## how much of that step back you have taken, 0 to 1
+var _try_at := 0.0 ## when the club last came through
+
+## Turns practice swings on or off, over the ball. Not halfway through a swing: that would hit it after all.
+func rehearse(on: bool) -> void:
+	if on == practice or hud.wheel.visible or held.card_up: return
+	if on and phase != "aim" or not on and phase == "swing" and not sw.done: return
+	practice = on
+	_next_try = false
+	phase = "aim"
+	sw.reset()
+	hud.feedback.visible = false
+	hud.hush()
+
+## The ball has been struck. After a practice swing it has not, however far the club went.
+func hit_it() -> bool:
+	return sw.done and not practice
+
+## Where the club comes down: at the ball, or a step nearer to you for a practice swing.
+func stance(o: Vector2) -> Vector2:
+	return o - Vector2(R.x, R.z) * sw.way * ASIDE * _aside_now
+
+## The club has come through where a ball would be. It is read like a real strike, but on a ball that is thrown away.
+func _rehearsed() -> void:
+	var c := bat()
+	var lie := Course.surface(ball.x, ball.z)
+	var s := lie_slope()
+	sw.spin = spin()
+	var r := sw.strike(Ball.new(), aim, s.x, s.y, lie, 0, randf_range(-1, 1))
+	hud.feedback.result(sw, r)
+	_try_at = time
+	hud.say("Practice swing", r.note if r.note else "Stroke speed %d%%. %s" % [roundi(sw.rate * 100), hud.feedback.title])
+	_learn() # it tells how fast you swing just as well, and says so instead
+	sw.drag = _grip_of(c, lie)
+
+## How much of its speed the club keeps through the ground.
+func _grip_of(c: Dictionary, lie: String) -> float:
+	return 1.0 if c.putt else {"rough": .7, "deep": .3, "sand": .25, "desert": .7}.get(lie, 1.0)
 
 ## In a group you wait on the tee until everyone has finished the last hole.
 func may_play() -> bool:
@@ -733,6 +785,7 @@ func _take_turns() -> void:
 
 func release() -> void:
 	hopping = false
+	_next_try = false
 	if phase != "aim": picking = false
 	if phase != "swing" or not sw.held: return
 	sw.release()
@@ -828,6 +881,7 @@ func setup() -> void:
 	pitch = -.24 if Ball.CLUBS[club].putt else -.07
 	step = 0
 	fov = 62
+	practice = false # each time you step up it is for real, until you say so
 	sw.reset()
 	ball.moving = false
 	ball.y = Course.ground(ball.x, ball.z) + Ball.RADIUS
@@ -890,7 +944,7 @@ func lie_slope() -> Vector2:
 	return Vector2(rad_to_deg(atan(s.x * F.x + s.y * F.z)), rad_to_deg(atan(s.x * R.x + s.y * R.z)))
 
 func teed() -> bool:
-	return Ball.CLUBS[club].h == "wood" and Course.d_tee(ball.x, ball.z) < 0 and not ball.moving and not sw.done and phase in ["aim", "swing", "back", "menu"]
+	return Ball.CLUBS[club].h == "wood" and Course.d_tee(ball.x, ball.z) < 0 and not ball.moving and not hit_it() and phase in ["aim", "swing", "back", "menu"]
 
 ## The spin the ball will get from here.
 func spin() -> Vector2:
@@ -1060,6 +1114,9 @@ func aids() -> void:
 	_ghost_ring.mesh = _ring.mesh
 
 func _impact() -> void:
+	if practice:
+		_rehearsed()
+		return
 	var lie := Course.surface(ball.x, ball.z)
 	var peg: bool = phase == "swing" and Ball.CLUBS[club].h == "wood" and Course.d_tee(ball.x, ball.z) < 0
 	var s := lie_slope()
@@ -1069,7 +1126,7 @@ func _impact() -> void:
 	_learn()
 	pick = Vector2.ZERO # each shot starts from normal
 	eff = r.eff
-	sw.drag = 1.0 if c.putt else {"rough": .7, "deep": .3, "sand": .25, "desert": .7}.get(lie, 1.0)
+	sw.drag = _grip_of(c, lie)
 	in_hand = false
 	note = r.note
 	hud.feedback.result(sw, r)
@@ -1958,13 +2015,19 @@ func tick(dt: float) -> void:
 	while acc >= H:
 		acc -= H
 		if phase == "swing" or phase == "wait" and sw.done: sw.step(H)
-		elif phase == "back" and sw.relax(H):
+		elif phase == "back" and (sw.relax(H) or _next_try and absf(sw.a) < .25):
 			phase = "aim"
-			hud.feedback.visible = false
+			if _next_try: _take_club()
+			elif not practice: hud.feedback.visible = false # what a practice swing was like stays to be read
+			sw.a = 0
 		if ball.moving:
 			if Course.mats: _aim_at(ball.x, ball.z)
 			ball.step(H)
+	if practice and phase == "swing" and sw.done and time - _try_at > 1.2: phase = "back"
 	_take_turns()
+	if practice and not phase in ["aim", "swing", "back"]:
+		practice = false
+		hud.feedback.visible = false
 	if phase == "aim":
 		var k := _key(KEY_RIGHT, KEY_LEFT)
 		if k:
@@ -1995,6 +2058,8 @@ func _view(dt: float) -> void:
 	var bent := smoothstep(0, 1, duck)
 	var played := ball.moving or phase in ["wait", "done"]
 	var o := from if played else Vector2(ball.x, ball.z)
+	_aside_now = move_toward(_aside_now, float(practice), dt / .25)
+	o = stance(o)
 	var org := Vector3(o.x, Course.ground(o.x, o.y), o.y)
 	var over := phase in ["swing", "back", "wait", "done"]
 	step += ((1.0 if over else 0.0) - step) * (1 - exp(-dt * (6.5 if over else 5.0)))
@@ -2017,7 +2082,7 @@ func _view(dt: float) -> void:
 	if step > .001:
 		q = q.slerp(Quaternion(Basis.looking_at(org + F * (.03 if putt else .05) + out * .12 - at)), e)
 	var want := 62.0
-	if sw.done and over: # the head comes up to follow the ball
+	if hit_it() and over: # the head comes up to follow the ball
 		if chasing: chase.tick(dt, ball, at, Vector2(ball.x, ball.z).distance_to(from), Vector2(F.x, F.z), putt)
 		var d := ball.pos() - (chase.at if chase.on else at)
 		follow = minf(1, follow + dt * (1.4 if putt else 2.6))
@@ -2098,7 +2163,7 @@ func _show(dt: float) -> void:
 	if not ball.moving and not in_hand and drop == 0: _ball_mesh.position.y -= {"deep": .012, "sand": .014, "rough": .005}.get(_lie, 0.0) # it sits down in grass and sand
 	var putt: bool = Ball.CLUBS[club].putt
 	var walking := phase in ["roam", "drive"]
-	_aim_line.visible = phase == "aim" or phase == "swing" and not sw.done
+	_aim_line.visible = phase == "aim" or phase == "swing" and not hit_it()
 	_ring.visible = phase == "aim" and not putt
 	_ghost_ring.visible = _ring.visible
 	_risk.visible = _ring.visible
@@ -2154,11 +2219,12 @@ func _show(dt: float) -> void:
 	if phase != "aim":
 		picking = false
 		hud.wheel.visible = false
-	hud.spin.visible = not putt and not held.card_up and not held.scope_up and (phase == "aim" or phase in ["swing", "back"] and not sw.done)
+	hud.spin.visible = not putt and not held.card_up and not held.scope_up and (phase == "aim" or phase in ["swing", "back"] and not hit_it())
 	hud.lie.visible = hud.spin.visible and not picking and Course.d_tee(ball.x, ball.z) >= 0
 	if hud.lie.visible and phase == "aim": hud.lie.show_lie(lie_slope(), sw.way)
 	if hud.spin.visible: hud.spin.show_spin(spin(), Swing.limits(bat(), Course.surface(ball.x, ball.z)), reach().x * Ball.share(bat(), Course.surface(ball.x, ball.z)) * Course.YD, picking)
 	hud.show_shots(shots_here() if phase == "aim" and not held.card_up and not held.scope_up else [], shot_now())
+	hud.show_practice(practice, phase == "aim" and not held.card_up and not held.scope_up)
 	# words and the power line
 	hud.arrow_angle = atan2(ball.wind.x, -ball.wind.y) - (yaw if walking else aim)
 	var swinging := phase == "swing" and step > .6 and not ball.moving or phase == "back"
@@ -2166,8 +2232,8 @@ func _show(dt: float) -> void:
 	hud.gauge.modulate.a = 1.0 if swinging or flying or phase in ["aim", "roam", "drive"] and not held.card_up else 0.0
 	hud.track.modulate.a = 1.0 if swinging or flying or phase == "aim" else 0.0
 	var top := sw.top if sw.w < -1 else sw.a
-	hud.set_fill(sw.rate / Swing.MOST if flying else top / sw.max_back() if swinging else 0.0)
-	if flying: hud.gauge.text = "Swing speed %d%%%s" % [roundi(sw.rate * 100), ", perfect" if Swing.perfect(sw.rate) else ""]
+	hud.set_fill(sw.rate / Swing.MOST if flying or practice and sw.done else top / sw.max_back() if swinging else 0.0)
+	if flying or practice and sw.done: hud.gauge.text = "Swing speed %d%%%s" % [roundi(sw.rate * 100), ", perfect" if Swing.perfect(sw.rate) else ""]
 	elif aboard: hud.gauge.text = Keys.fill("{ride} to get out") if _cart_v < 1.5 else "%d mph" % roundi(_cart_v * 2.237)
 	elif phase == "drive":
 		var b := buggy
@@ -2188,7 +2254,7 @@ func _show(dt: float) -> void:
 ## Turns the ball with its spin. A real one spins too fast to see in the air, so there it is shown slower.
 func _spin(dt: float) -> void:
 	if not ball.moving:
-		if phase in ["aim", "swing"] and not sw.done: _turn = Basis(Vector3.UP, -aim) # the line points where you aim
+		if phase in ["aim", "swing"] and not hit_it(): _turn = Basis(Vector3.UP, -aim) # the line points where you aim
 		return
 	var w := Vector3(ball.wx, ball.wy, ball.wz)
 	if not ball.rolling: w *= .15
