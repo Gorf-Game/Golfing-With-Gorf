@@ -77,6 +77,7 @@ var _yaw_was := 0.0
 
 var sens := 1.0
 var jumps := true ## when you host: players may go straight to their ball or the next tee
+var matched := false ## when you host: match play, not stroke play
 var quality := 1
 var fine := 2 ## how much of the screen's resolution the course is drawn in, see _options
 var outfit := Look.new() ## what you wear
@@ -192,7 +193,7 @@ func _begin() -> void:
 	later(func() -> void:
 		buggy.park(ball.x, ball.z, aim, party.slot)
 		if Course.mats: hud.say("Driving range", "Everyone hits as many balls as they like", 3.5)
-		else: hud.say("Play away" if hole == 0 else "The group is on the %s" % nth(hole), "Everyone plays at the same time", 3.5), .8)
+		else: hud.say("Play away" if hole == 0 else "The group is on the %s" % nth(hole), "Match play. The lowest score on a hole wins it" if party.match_play() else "Stroke play. The furthest from the pin plays first", 3.5), .8)
 
 ## Your round on this course, as you left it.
 func _take_up() -> void:
@@ -309,6 +310,7 @@ func _load() -> void:
 	quality = clampi(int(c.get_value("game", "quality", 1)), 0, 2)
 	fine = clampi(int(c.get_value("game", "fine", 2)), 0, 2)
 	jumps = bool(c.get_value("game", "jumps", true))
+	matched = bool(c.get_value("game", "match", false))
 	chasing = bool(c.get_value("game", "chase", true))
 	outfit = Look.from(c.get_value("game", "look", []))
 	sw.way = -1.0 if outfit.lefty() else 1.0
@@ -348,7 +350,7 @@ func _save() -> void:
 		for k: String in rounds[i]: c.set_value(_part(i), k, rounds[i][k])
 		c.set_value(_part(i), "layout", Courses.ALL[i].get("layout", 1))
 	c.set_value("game", "course", home)
-	c.set_value("game", "sensitivity", sens); c.set_value("game", "pace", sw.pace); c.set_value("game", "quality", quality); c.set_value("game", "fine", fine); c.set_value("game", "chase", chasing); c.set_value("game", "jumps", jumps); c.set_value("game", "fps", counting); c.set_value("game", "look", outfit.pack())
+	c.set_value("game", "sensitivity", sens); c.set_value("game", "pace", sw.pace); c.set_value("game", "quality", quality); c.set_value("game", "fine", fine); c.set_value("game", "chase", chasing); c.set_value("game", "jumps", jumps); c.set_value("game", "match", matched); c.set_value("game", "fps", counting); c.set_value("game", "look", outfit.pack())
 	c.set_value("game", "muted", Sfx.muted); c.set_value("game", "name", hud.nick.text)
 	for k: String in Sfx.KINDS: c.set_value("sound", k, Sfx.level[k])
 	Keys.to(c)
@@ -356,7 +358,7 @@ func _save() -> void:
 
 func _options() -> void:
 	hud.show_sens(sens)
-	hud.show_options({pace = sw.pace, jumps = int(jumps), chase = int(chasing), quality = quality, fine = fine, fps = int(counting), full = int(_is_full()), sound = int(not Sfx.muted)})
+	hud.show_options({pace = sw.pace, jumps = int(jumps), scoring = int(matched), chase = int(chasing), quality = quality, fine = fine, fps = int(counting), full = int(_is_full()), sound = int(not Sfx.muted)})
 	if hud.meter.visible != counting: hud.meter.watch(counting)
 	hud.show_sound()
 	for i in world.grass.size():
@@ -447,6 +449,9 @@ func _choose(what: String, i: int) -> void:
 		"jumps":
 			jumps = i == 1
 			party.let_jump(jumps)
+		"scoring":
+			matched = i == 1
+			party.let_match(matched)
 	_options()
 	_save()
 
@@ -657,6 +662,9 @@ func press() -> void:
 			elif in_hand: hud.say("", "Go to the %s tee to play. Follow the arrow%s." % [nth(hole), _or_go()], 2.2)
 			else: hud.say("", "Go to your ball. Follow the arrow%s." % _or_go(), 2)
 		"aim":
+			if not party.my_turn():
+				hud.say("", party.wait_words(), 2)
+				return
 			phase = "swing"
 			sw.reset()
 			sw.held = true
@@ -713,7 +721,7 @@ func new_hole() -> void:
 	hud.map.hole = hole
 	hud.big_map.hole = hole
 	var a := randf() * TAU
-	var s := 1 + randf() * 3.5
+	var s := breeze(randf())
 	set_wind(party.wind(hole) if party.on else Vector2(cos(a), sin(a)) * s)
 
 func new_round() -> void:
@@ -721,6 +729,10 @@ func new_round() -> void:
 	hole = 0
 	_save()
 	restart()
+
+## How hard it blows on a hole, in m/s, for a number from 0 to 1: mostly 5 to 12 mph, now and then up to 20.
+static func breeze(k: float) -> float:
+	return 1.4 + 7.5 * pow(k, 1.4)
 
 func set_wind(w: Vector2) -> void:
 	ball.wind = w
@@ -1169,7 +1181,15 @@ func show_card(on: bool) -> void:
 		n += 1
 		c.shots.append("Shot %d: %s" % [n, "penalty stroke" if s.has("pen") else "%s, %s, %s" % [s.n, Course.dist_text(s.d), s.to.to_lower()] if s.d >= 0 else "%s, in the air" % s.n])
 	c.foot = "Best round %d, average %d over %d." % [totals.min(), roundi(float(totals.reduce(func(a: int, b: int) -> int: return a + b, 0)) / totals.size()), totals.size()] if totals else "Finish all eighteen holes to post a round."
+	_match_words()
 	held.refresh()
+
+func _match_words() -> void:
+	held.card.tally = {}
+	if not party.match_play(): return
+	var r := party.standing()
+	held.card.tally = r.t
+	if r.names.size() > 1: held.card.foot = "Match play. %s." % Tally.stands(r.names, r.t)
 
 ## Whose scores go on the card.
 func _rows() -> Array:
@@ -1522,7 +1542,7 @@ func _where() -> void:
 	elif in_hand:
 		var on := Course.tee_here(P.x, P.z)
 		hud.pin.text = "%s tee" % nth(hole)
-		hud.sub.text = "Par %d, %d yd. " % [here().par, Course.yards(hole)] + (("Click to tee off" if party.open(hole) else "Waiting for %s" % " and ".join(party.behind(hole))) if near_ball() else "This is the %s tee. You play the %s next" % [nth(on), nth(hole)] if on >= 0 else Course.dist_text(Course.hyp(P.x - here().tx, P.z - here().tz)) + " away")
+		hud.sub.text = "Par %d, %d yd. " % [here().par, Course.yards(hole)] + (((party.wait_words() if not party.my_turn() else "Click to tee off") if party.open(hole) else "Waiting for %s" % " and ".join(party.behind(hole))) if near_ball() else "This is the %s tee. You play the %s next" % [nth(on), nth(hole)] if on >= 0 else Course.dist_text(Course.hyp(P.x - here().tx, P.z - here().tz)) + " away")
 	else:
 		hud.pin.text = "%s hole, par %d" % [nth(hole), here().par]
 		hud.sub.text = ("At your ball" if near_ball() else "Ball %s away" % Course.dist_text(Vector2(P.x - ball.x, P.z - ball.z).length()))
@@ -1866,9 +1886,11 @@ func _show(dt: float) -> void:
 	elif walking and (airborne or vel.length() > 7.6): hud.gauge.text = "%d mph" % roundi(vel.length() * 2.237)
 	elif walking: hud.gauge.text = (("Click to hit balls" if Course.mats else "Click to tee off" if party.open(hole) else "Waiting for the others") if in_hand else "Click to line up") if near_ball() else Keys.fill("{ride} to ride with ") + party.named(_lift) if _lift else Keys.fill("{ride} to drive") if buggy.gap(P.x, P.z) < 4 else (Keys.fill("{go} to go to %s, {call} for the buggy") % ("your mat" if Course.mats else "the tee" if in_hand else "your ball") if party.may_jump() else Keys.fill("Go to %s, {call} for the buggy") % ("your mat" if Course.mats else "the tee" if in_hand else "your ball"))
 	elif swinging: hud.gauge.text = "About " + Course.dist_text(metres(top)) if top > .03 else "Take the club back"
+	elif phase == "aim" and not party.my_turn(): hud.gauge.text = party.wait_words()
 	elif phase == "aim": hud.gauge.text = ("Full stroke rolls about %s here" % Course.dist_text(bat().d) if bat().has("shot") else "Lines run downhill, red is steep") if putt else "Full swing lands about %s away" % Course.dist_text(Course.hyp(landing().x - ball.x, landing().z - ball.z))
 	if held.card_up and party.on and fmod(time, 1) < dt: # the others play on while you read it
 		held.card.players = _rows()
+		_match_words()
 		held.refresh()
 	hud.fade.modulate.a = move_toward(hud.fade.modulate.a, 1.0 if phase == "fading" or dimming else 0.0, dt / .36)
 

@@ -45,7 +45,7 @@ func read_putt() -> Vector2:
 	return Vector2.ZERO
 
 func _ready() -> void:
-	seed(5); g = load("res://main.tscn").instantiate(); add_child(g); g.set_process(false); g.scores.clear(); g.hole = 0; g.new_hole(); g._menu("go")
+	seed(int(OS.get_environment("SEED")) if OS.has_environment("SEED") else 5); g = load("res://main.tscn").instantiate(); add_child(g); g.set_process(false); g.scores.clear(); g.hole = 0; g.new_hole(); g._menu("go")
 	var a := OS.get_cmdline_user_args(); var c := int(a[1]) if a.size() > 1 else 0
 	if Course.id != c: g.phase = "menu"; await g.change_course(c); fail(Course.id == c, "goes to course %d" % c); g._menu("fresh")
 	var lies := {}; var wrong := 0
@@ -60,17 +60,19 @@ func _ready() -> void:
 				else: fail(g.phase == "aim", "tee %d is open" % (i + 1)); g.roam(false)
 			g.line_up()
 			fail(absf(g.ball.x - h.tx) < .01 and absf(g.ball.z - h.tz) < .01, "ball on tee %d" % (hole + 1))
+		var last := Vector2.INF; var more := 0 # how often in a row the ball has hardly moved
 		for n in 40:
 			if not wait_for(["aim", "roam", "done"]) or g.hole != hole or g.phase == "done": break
 			if g.phase == "roam": t(10); key(KEY_F); t(60); continue
+			var lies_at := Vector2(g.ball.x, g.ball.z); more = more + 1 if lies_at.distance_to(last) < 3 else 0; last = lies_at
 			var d: float = g.ball.to_pin(); var lie := Course.surface(g.ball.x, g.ball.z); lies[lie] = lies.get(lie, 0) + 1
 			if d < 215: g.aim = atan2(Course.pin.x - g.ball.x, -(Course.pin.y - g.ball.z))
 			if d < 9 and lie == "fairway": g.set_club(Ball.PUTTER)
 			var read := read_putt() if g.sw.club.putt else Vector2.ZERO
 			g.aim += read.x
 			g.dirs(); var full: float = g.metres(g.sw.max_back())
-			if read.y: shot(clampf(pow(read.y / g.sw.club.v, 2) * (1 + maxf(0, n - 8) * .06), .02, 1)); continue # harder if it keeps rolling back
-			shot(clampf(d * 1.12 / full if g.sw.club.putt else pow(clampf(d * .95 / full, 0, 1), 1 / .78) * (1 + maxf(0, n - 8) * .06), .1, 1))
+			if read.y: shot(clampf(pow(read.y / g.sw.club.v, 2) * (1 + more * .15), .02, 1)); continue # harder if it stays put or keeps rolling back
+			shot(clampf(d * 1.12 / full if g.sw.club.putt else pow(clampf(d * .95 / full, 0, 1), 1 / .78) * (1 + more * .15), .1, 1))
 		if g.scores.size() <= hole and not g.phase == "done": print("gave up on hole ", hole + 1, " at ", g.ball.pos()); bad += 1; break
 	print(Course.about.name, " scores ", g.scores, " total ", g.total(), "; shots from ", lies, "; wrong tees refused ", wrong, "; drops chosen ", drops)
 	if most == 18:

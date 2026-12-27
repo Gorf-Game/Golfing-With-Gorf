@@ -110,7 +110,7 @@ func _studio() -> void:
 		l.light_color = q[1]; l.light_energy = q[2]; l.shadow_enabled = q[3]
 		l.directional_shadow_mode = DirectionalLight3D.SHADOW_ORTHOGONAL
 		l.directional_shadow_max_distance = 7
-		l.shadow_bias = .01; l.shadow_normal_bias = .6
+		l.shadow_bias = .01; l.shadow_normal_bias = 1.6
 		_view.add_child(l)
 	var floor_mesh := CylinderMesh.new()
 	floor_mesh.top_radius = .85; floor_mesh.bottom_radius = .88; floor_mesh.height = .05; floor_mesh.radial_segments = 64

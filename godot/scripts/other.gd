@@ -97,7 +97,7 @@ static func check(p: Variant) -> Dictionary:
 	var hit: Array = []
 	if p.get("k") is Array and p.k.size() == 6: hit = p.k.map(func(x: Variant) -> float: return num.call(x, -1e6, 1e6))
 	return {q = p.get("q") if Net.ok_id(p.get("q")) else "", y = num.call(p.get("y"), 0, 600), r = int(num.call(p.get("r"), 0, 1e6)), h = int(num.call(p.get("h"), 0, 3)), c = clampi(int(num.call(p.get("c"), 0, 99)), 0, Ball.PUTTER), s = int(num.call(p.get("s"), 0, 99)),
-		d = p.get("d") == 1.0, hl = int(num.call(p.get("hl"), 0, 17)), hand = p.get("t") == 1.0, k = hit, o = o, v = p.v.slice(0, SIZE).map(func(x: Variant) -> float: return num.call(x, -2000, 2000))}
+		d = p.get("d") == 1.0, hl = int(num.call(p.get("hl"), 0, 17)), hand = p.get("t") == 1.0, b = p.get("b") == 1.0, k = hit, o = o, v = p.v.slice(0, SIZE).map(func(x: Variant) -> float: return num.call(x, -2000, 2000))}
 
 func hear(p: Dictionary) -> void:
 	news = p
@@ -251,9 +251,10 @@ func _pose(dt: float) -> void:
 			var sw := -sin(w) * (.24 + run * .1) * k
 			hang.append(s + x * e * .27 + up * (-.50 + run * .2 + absf(sw) * .12) + f * (.07 + sw + run * .1))
 		held = hang[c]
-		_dir = (f * .42 - up).normalized()
+		_dir = (f * .62 - up).normalized()
 		_right = x
-		hands = [Figure.grip((up * .84 + f * (.54 + run * .3)).normalized(), up, hang[1 - c]), Figure.grip(-_dir, up, held)]
+		var loose := -1.0 if c == 1 else 1.0
+		hands = [Figure.hang(up - f * (.25 + run * .8), x * loose + f * .25, loose, hang[1 - c]), Figure.grip(-_dir, up, held)]
 		if lefty: hands.reverse()
 	if how == 1 and lefty:
 		hip = m * hip
@@ -268,6 +269,7 @@ func _pose(dt: float) -> void:
 	for e: float in [-1, 1]: elbows.append(-up + x * e * .5 if how == 1 else -up * .5 - f + x * e * .4)
 	body.put(hip, lean, x, gaze, feet, x.cross(up) * -1 if how != 1 else f_flat, hands, up if how == 3 else f, elbows, Figure.SEAT if how == 3 else Figure.HOLD if how == 1 else Figure.FREE)
 	var on := held != Vector3.INF
+	body.holding(how == 1 or how == 3 and news.q == "" or on and lefty, how == 1 or how == 3 and news.q == "" or on and not lefty)
 	if on and how != 1: # the club goes where the hand is
 		held = hands[c].origin
 		tip = held + _dir * minf(.92, (held.y - g0 - clampf(v[LIFT], 0, 6) - .03) / -_dir.y)

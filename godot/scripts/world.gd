@@ -889,7 +889,7 @@ func set_wind(w: Vector2) -> void:
 	for f in flags: f.rotation.y = -atan2(w.y, w.x)
 	for f in flags: (f.material_override as ShaderMaterial).set_shader_parameter("blow", w.length())
 	for g in grass:
-		g.mat.set_shader_parameter("wind", w * .22)
+		g.mat.set_shader_parameter("wind", w.limit_length(6) * .22) # any harder and the blades lie flat
 	_breeze = w
 	for m in _shape: m.set_shader_parameter("drift", w * 1.6)
 	_lake.set_shader_parameter("blow", w.length())

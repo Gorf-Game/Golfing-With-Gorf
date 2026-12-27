@@ -81,7 +81,7 @@ def ribbons(p, way, length, steps, wide, lift, wild=0.15, fall=0.0, stay=0.0, cu
     return c, np.broadcast_to(wide, n) * rng.uniform(0.7, 1.3, n), layer
 
 
-def mesh(parts, name, folder, soft=0.55, out=None, kinds=None):
+def mesh(parts, name, folder, soft=0.55, out=None, kinds=None, cols=(0, 8)):
     V, N, T, C, UV, TG = [], [], [], [], [], []
     k0 = 0
     for c, wide, layer in parts:
@@ -98,7 +98,7 @@ def mesh(parts, name, folder, soft=0.55, out=None, kinds=None):
         face *= np.sign((face * nrm).sum(-1, keepdims=True) + 1e-9)
         nn = unit(nrm * soft + face * (1 - soft))
         nn = np.stack([unit(nn - x * 0.35), unit(nn + x * 0.35)], 2)  # rounded, not flat
-        col = rng.integers(0, 8, n)
+        col = rng.integers(*cols, n)
         flip = rng.random(n) < 0.5
         u0 = (col + 0.02 + 0.96 * flip) / 8
         u1 = (col + 0.98 - 0.96 * flip) / 8
@@ -125,6 +125,8 @@ def styles():
     st = F.step
     top = lambda p: st(0.045, 0.095, p[..., 1])
 
+    edge = lambda p: 0.50 + 0.50 * st(0.0, 0.020, F.hairline(p))  # cut shorter towards the neck and the temples
+
     def short():
         p = roots(8500)
         def way(q, t):
@@ -132,7 +134,7 @@ def styles():
             up = top(q)[:, None]
             brow = st(-0.045, -0.080, q[:, 2:3])
             return d * (1 - 0.6 * up) + (np.array([0.75, 0.15, -0.45]) + brow * np.array([0.25, 0.75, 0.35])) * up + np.array([0, -0.5, 0.25]) * (1 - up)
-        L = 0.015 + 0.030 * top(p)
+        L = (0.015 + 0.030 * top(p)) * edge(p)
         return [ribbons(p, way, L, 4, 0.0034, lambda q, t: 0.0035 + (0.013 * top(q)) * t ** 0.7, wild=0.26, stay=0.4)]
 
     def parting():
@@ -144,7 +146,7 @@ def styles():
             back = np.array([0, 0, 1.0]) * (0.45 + 0.35 * t + 0.35 * brow)
             across = np.stack([side, 0 * side, 0 * side], -1)
             return (across + back) * up + np.array([0, -1.0, 0.75]) * (1 - up)
-        L = 0.024 + 0.055 * top(p)
+        L = (0.024 + 0.055 * top(p)) * edge(p)
         def lift(q, t):
             big = np.exp(-((q[:, 2] + 0.075) / 0.045) ** 2)
             return 0.0040 + top(q) * (0.006 + 0.009 * big * np.sin(np.pi * min(t * 0.9 + 0.1, 1)))
@@ -209,7 +211,7 @@ def styles():
     return {"short": short, "parting": parting, "curly": curly, "long": long, "ponytail": ponytail, "bun": bun}
 
 
-def beard(i, folder, n=2800):
+def beard(i, folder, n=2900):
     """One beard for each face. Of each ribbon it is noted whether it also belongs to a goatee (x) and to a moustache (y)."""
     d = json.load(open(f"{folder}/fuzz_{i}.json"))
     v, nr, uv = (np.array(d[k]).reshape(-1, w) for k, w in (("v", 3), ("n", 3), ("uv", 2)))
@@ -220,7 +222,7 @@ def beard(i, folder, n=2800):
     w = rng.dirichlet([1, 1, 1], n * 8)[..., None]
     p, nn, q = (v[pick] * w).sum(1), unit((nr[pick] * w).sum(1)), (uv[pick] * w).sum(1)
     g = m[np.clip((q[:, 1] * m.shape[0]).astype(int), 0, m.shape[0] - 1), np.clip((q[:, 0] * m.shape[1]).astype(int), 0, m.shape[1] - 1)]
-    ok = (g.max(1) > rng.uniform(0.25, 0.75, len(g))) & (p[:, 2] < 0.004)
+    ok = (g.max(1) > rng.uniform(0.10, 0.70, len(g)))
     p, nn, g = p[ok][:n], nn[ok][:n], g[ok][:n]
     lip = (g[:, 2] > 0.35)[:, None]
     down = np.where(lip, np.stack([np.sign(p[:, 0]) * np.clip(np.abs(p[:, 0]) * 45, 0.15, 1.0), 0 * p[:, 0] - 0.8, 0 * p[:, 0]], -1), np.array([0, -1.0, -0.10]))
@@ -229,7 +231,7 @@ def beard(i, folder, n=2800):
     s = np.linspace(0, 1, 3)[None, :, None]
     layer = rng.random(len(p))
     c = p[:, None] + nn[:, None] * (0.0003 + (0.0022 + 0.0030 * layer[:, None, None]) * np.sin(s * 2.2)) + way[:, None] * L * s
-    mesh([(c, rng.uniform(0.0012, 0.0024, len(p)), layer)], f"beard_{i}", folder, 0.65, nn, (g[:, 1:] > 0.3) * 1.0)
+    mesh([(c, rng.uniform(0.0012, 0.0025, len(p)), layer)], f"beard_{i}", folder, 0.65, nn, (g[:, 1:] > 0.3) * 1.0, (4, 8))
 
 
 def strands(path):

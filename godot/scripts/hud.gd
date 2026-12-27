@@ -344,6 +344,9 @@ func _play_together(v: VBoxContainer) -> void:
 	_lobby_jump = HBoxContainer.new(); _lobby_jump.add_theme_constant_override("separation", 16); l.add_child(_lobby_jump)
 	var jump := _label(18, 600, PALE); jump.text = "Teleport to your ball"; _lobby_jump.add_child(jump)
 	_lobby_jump.add_child(choice(["Off", "On"], _jump_b, func(i: int) -> void: options.chosen.emit("jumps", i)))
+	_lobby_match = HBoxContainer.new(); _lobby_match.add_theme_constant_override("separation", 16); l.add_child(_lobby_match)
+	var scoring := _label(18, 600, PALE); scoring.text = "Scoring"; _lobby_match.add_child(scoring)
+	_lobby_match.add_child(choice(["Stroke play", "Match play"], _match_b, func(i: int) -> void: options.chosen.emit("scoring", i)))
 	var row := HBoxContainer.new(); row.add_theme_constant_override("separation", 12); l.add_child(row)
 	_lobby_go = _button("Start the round", MAIN); row.add_child(_lobby_go)
 	_lobby_go.pressed.connect(func() -> void: pressed.emit("start_game"))
@@ -407,12 +410,16 @@ func lobby(p: Party) -> void:
 	_lobby_go.visible = ready and p.host
 	_lobby_go.text = "Start" if ready and Courses.ALL[p.g.c].has("mats") else "Start the round"
 	_lobby_jump.visible = ready and p.host
+	_lobby_match.visible = ready and p.host and not Courses.ALL[p.g.c].has("mats")
 	if ready and not p.host and p.g.st != "play": where += "Teleport to your ball: %s.\n" % ("on" if p.g.tp else "off")
+	if ready and not p.host and p.g.st != "play" and not Courses.ALL[p.g.c].has("mats"): where += "%s.\n" % ("Match play, the most holes won wins" if p.g.mp else "Stroke play, the fewest strokes wins")
 	_copy.visible = ready
 	_lobby_text.text = "New players cannot reach you right now. Trying again, so keep this open." if ready and not p.net.reachable() else where + ("This can take a few seconds." if not ready else ("Give this code to your friends. They type it in and press Join with code." if p.g.pl.size() < 2 else "Start when everyone is here. People can still join later.") if p.host else "Joining the round" if p.g.st == "play" else "Waiting for the host to start")
 
 var _lobby_jump: HBoxContainer
 var _jump_b := []
+var _lobby_match: HBoxContainer
+var _match_b := []
 var _check: Button
 var _corner: HBoxContainer ## bottom right on the title screen
 var checking := false
@@ -476,6 +483,7 @@ func show_sens(to: float) -> void:
 func show_options(all: Dictionary) -> void:
 	for k: String in all: options.mark(k, all[k])
 	lit(_jump_b, all.jumps)
+	lit(_match_b, all.scoring)
 
 func open_menu(on: bool, p: Party) -> void:
 	menu.visible = on
@@ -571,7 +579,7 @@ func _picker() -> void:
 	v.add_theme_constant_override("separation", 18)
 	var head := _label(34, 600, PALE); head.text = "Choose a course"; v.add_child(head)
 	var all := _label(17, 500, PALE); all.text = "All of them are 18 holes, par 72."; all.modulate.a = .8; v.add_child(all)
-	var row := HBoxContainer.new(); row.add_theme_constant_override("separation", 16); v.add_child(row)
+	var row := GridContainer.new(); row.columns = 5; row.add_theme_constant_override("h_separation", 16); row.add_theme_constant_override("v_separation", 18); v.add_child(row)
 	for i in Courses.ALL.size():
 		if Courses.ALL[i].has("mats"): # it has a button of its own
 			picks.append({})

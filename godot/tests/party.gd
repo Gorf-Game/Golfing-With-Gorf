@@ -6,6 +6,8 @@ var t := 0.0
 var bad := 0
 var waited := 0
 var early := 0
+var held := 0 ## how long it waited for its turn
+var both := 0 ## shots begun while somebody else was playing one
 var most := 0
 var _plan := {}
 var _hosted := false
@@ -41,7 +43,7 @@ func _process(dt: float) -> void:
 	if a[2] == "host" and not _hosted and g.party.net and g.party.net.up and g.party.g:
 		_hosted = true; var f := FileAccess.open(a[3], FileAccess.WRITE); f.store_string(g.party.code); f.close()
 	if a[2] == "host" and g.phase == "menu" and g.party.g and g.party.g.pl.size() == int(a[6]) and Course.id == 0: await g.change_course(1); return # the host picks the course for everyone
-	if a[2] == "host" and g.phase == "menu" and g.party.g and g.party.g.pl.size() == int(a[6]) and Course.id == 1 and g.party.g.c == 1: say("starting with %d" % g.party.g.pl.size()); g._menu("start_game")
+	if a[2] == "host" and g.phase == "menu" and g.party.g and g.party.g.pl.size() == int(a[6]) and Course.id == 1 and g.party.g.c == 1: g._choose("scoring", 1); say("starting with %d" % g.party.g.pl.size()); g._menu("start_game")
 	for i in 6: step()
 func step() -> void:
 	g.tick(1.0 / 60)
@@ -70,6 +72,11 @@ func step() -> void:
 			key(KEY_F)
 		"aim":
 			if g.time < _plan.get("next", 0.0): return
+			if not g.party.my_turn():
+				held += 1
+				if held % 40 == 1: key(KEY_SPACE); key(KEY_SPACE, false); fail(g.phase == "aim", "swung before its turn")
+				return
+			if g.party.players.values().any(func(o: Other) -> bool: return o.news and o.news.r == g.party._round and o.news.hl == h and o.news.b and o.news.o.size() == h): both += 1
 			if g.in_hand and h > 0:
 				for o: Other in g.party.players.values(): if o.news and o.news.r == g.party._round and o.news.hl < h: early += 1
 			var d: float = g.ball.to_pin()
@@ -87,6 +94,9 @@ func end() -> void:
 	_stop = true
 	fail(Course.id == 1 and g.home == (1 if a[2] == "host" else 0), "on the host's course, %d" % Course.id)
 	fail(early == 0, "teed off before the others were done %d times" % early)
+	fail(both == 0, "played at the same time as someone else %d times" % both)
+	fail(held > 0, "never had to wait for its turn")
+	fail(g.party.match_play(), "not playing the match the host chose")
 	fail(told, "never heard that the host turned off going to the ball")
 	fail(seen.size() == most * 2, "saw %d outfits on %d others" % [seen.size(), most])
 	say("refused to go to the ball %d times" % banned)

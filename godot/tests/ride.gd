@@ -39,7 +39,7 @@ func _ready() -> void:
 	n = Net.new(); n.me = Net.PRE + "p" + "5".repeat(24); n.up = true; g.party.net = n; g.party.name_ = "Me"; g.party.code = "KTRW"
 	id = Net.PRE + "p" + "7".repeat(24); too = Net.PRE + "p" + "3".repeat(24)
 	for q: Array in [[id, "Sam"], [too, "Priya"]]: n.known[q[0]] = {pres = {"n": q[1], "l": null}, seq = {}, links = [], seen = 0.0}
-	g.party._put({e = 1, r = 0, st = "lobby", h = 0, c = 0, tp = true, w = 7, pl = [n.me]}); g.party._sync(); g.party.play()
+	g.party._put({e = 1, r = 0, st = "lobby", h = 0, c = 0, tp = true, mp = false, w = 7, pl = [n.me]}); g.party._sync(); g.party.play()
 	stand(at + Vector2(3, 0)); g.buggy.x = 200.0; g.buggy.z = 200.0; t(90); g._land(); stand(at + Vector2(3, 0)); t(30)
 	fail(g._lift == id and "Sam" in g.hud.gauge.text, "it offers a ride: " + g.hud.gauge.text)
 	stand(at + Vector2(30, 0)); t(10); fail(g._lift == "", "not from far away"); stand(at + Vector2(3, 0)); t(5)

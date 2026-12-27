@@ -8,6 +8,7 @@ var hole := 0
 var players: Array = [] ## {n, s: [scores], now: strokes on this hole}
 var shots: Array = [] ## lines of text about this hole
 var foot := ""
+var tally := {} ## in match play, who won what: see Tally
 var _b := Hud.font(700)
 var _t := Hud.font(500)
 
@@ -66,6 +67,7 @@ func _draw() -> void:
 						sum += h.par
 					_:
 						var s: Array = players[i - 3].s
+						if tally and h.n - 1 < tally.by.size() and tally.by[h.n - 1] == i - 3: draw_rect(r.grow(-3), Color("9fc487", .75))
 						if h.n - 1 < s.size() and s[h.n - 1] > 0:
 							_score(s[h.n - 1], h.par, r)
 							sum += s[h.n - 1]
@@ -75,13 +77,14 @@ func _draw() -> void:
 			var b := Rect2(x0 + label + 10 * wide, y, wide, deep)
 			if i == 0:
 				_cell("Out" if nine == 0 else "In", a, _b, 22)
-				if nine: _cell("Total", b, _b, 22)
+				if nine: _cell("Holes" if tally else "Total", b, _b, 22)
 			elif i < 3:
 				_cell(str(sum), a, _b, 22)
 				if nine: _cell("72" if i == 2 else str(total), b, _b, 22)
 			else:
 				if played: _cell(str(sum), a, _b, 26, PENCIL)
-				if nine and players[i - 3].s:
+				if nine and tally: _cell("%d won" % tally.won[i - 3], b, _b, 22, PENCIL)
+				elif nine and players[i - 3].s:
 					var all := 0
 					var par := 0
 					for k in players[i - 3].s.size():
