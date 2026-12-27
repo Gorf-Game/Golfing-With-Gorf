@@ -11,6 +11,11 @@ const CURL := .19 ## how hard the worst slice or hook with a driver pulls sidewa
 const CURL_START := 1.5 ## and how many degrees the other way it sets out, before it curls
 const FULL := .0098 ## and any other club
 
+const EASY := Vector2(.008, .055) ## how far off line the club may be before it bends the shot, and how much further the worst hook or slice is, in metres
+const DECK := Vector2(.004, .036) ## the same for a driver off the ground, which forgives much less
+const MISS := .018 ## a small miss, for showing what one costs
+const TOPPED := .8 ## how thin a strike hardly gets off the ground
+
 signal impact
 
 var club: Dictionary
@@ -43,6 +48,13 @@ static func limits(c: Dictionary, lie: String) -> Vector3:
 ## What a choice does: x multiplies the backspin, y tilts it, z is added to the launch, both in degrees, and w multiplies the speed. Backspin costs a little distance.
 static func effect(s: Vector2) -> Vector4:
 	return Vector4(1 - s.y * (.9 if s.y < 0 else .55), s.x * 20, maxf(s.y, 0) * 2.2, 1 + minf(s.y, 0) * .09)
+
+static func slack(c: Dictionary) -> Vector2:
+	return DECK if c.get("shot") == "deck" else EASY
+
+## How badly a driver off the ground is hit: 0 is clean, 1 is topped. Off line, too fast and a poor lie all add up. q: how far off line, -1 to 1.
+static func thin(q: float, speed: float, bad: float, mess: float) -> float:
+	return clampf((.95 * pow(absf(q), 1.2) + .8 * clampf((speed - 1.06) / .14, 0, 1) + .12 * bad) * (1 + .4 * mess), 0, 1)
 
 func reset() -> void:
 	raw = 0; hand = 0; hv = 0; a = 0; w = 0; top = 0; done = false; reach = 0; off = 0; ov = 0; pk = 0; rate = 0
@@ -160,7 +172,8 @@ static func off_slope(c: Dictionary, across: float) -> float:
 ## Sends the ball off. Returns what happened: power, a note, and in degrees where it starts and what tilts its spin (positive curves right). mess is the random part of a bad lie, -0.5 to 0.5.
 func strike(ball: Ball, aim: float, uphill: float, across: float, lie: String, mess: float) -> Dictionary:
 	# low (pulled in) draws then hooks, high (pushed out) fades then slices. A draw curves left for a right-hander and right for a left-hander
-	var q := signf(off) * clampf((absf(off) - .008) / .055, 0, 1)
+	var give := slack(club)
+	var q := signf(off) * clampf((absf(off) - give.x) / give.y, 0, 1)
 	var u := q * q
 	var putt: bool = club.putt
 	var eff := pred(top) / pred(max_back()) * clampf(pow(rate, .8), .04, 1.3 if putt else 1.08)
@@ -170,6 +183,9 @@ func strike(ball: Ball, aim: float, uphill: float, across: float, lie: String, m
 	if club.get("shot") == "splash":
 		bad *= .4
 		mess *= .5
+	var deck: bool = club.get("shot") == "deck"
+	var poor := thin(q, rate, bad, mess) if deck else 0.0
+	var top_it := smoothstep(.65, .95, poor) # the bottom of the club meets the top of the ball
 	var luck := mess + .5
 	var wild := mess * 4.5 * bad
 	var grab := 0.0 if lie == "sand" else -way * bad * (.4 + luck) * (4.0 + 5.0 * clampf((31 - float(club.l)) / 18.5, 0, 1))
@@ -189,16 +205,19 @@ func strike(ball: Ball, aim: float, uphill: float, across: float, lie: String, m
 	dir += to.x + pushed * D
 	sp *= chosen.w * to.y
 	var loft: float = club.l * (1 - .14 * u)
+	if deck:
+		sp *= (1 - .3 * poor) * lerpf(1, .65, top_it)
+		loft = lerpf(loft * (1 - .5 * poor), 1, top_it)
 	if lie == "deep": loft *= .88 # it comes out low and hot
 	elif lie == "sand": loft += 5 if club.l >= 30 else -2 # a wedge splashes it up on a cushion of sand
-	var la := 0.0 if putt else maxf(loft + chosen.z + uphill * .75, 3) * D
+	var la := 0.0 if putt else maxf(loft + chosen.z + uphill * .75, 1 if deck else 3) * D
 	ball.vx = sin(dir) * cos(la) * sp
 	ball.vy = sin(la) * sp
 	ball.vz = -cos(dir) * cos(la) * sp
-	var s: float = club.s * PI / 30 * (.65 if lie == "rough" else .4 if lie == "deep" else .8 if lie in ["sand", "desert"] else 1.0) * sqrt(eff) * chosen.x
+	var s: float = club.s * PI / 30 * (.65 if lie == "rough" else .4 if lie == "deep" else .8 if lie in ["sand", "desert"] else 1.0) * sqrt(eff) * chosen.x * (1 - .3 * poor)
 	ball.wx = cos(dir) * cos(tilt) * s
 	ball.wy = -sin(tilt) * s
-	ball.curl = 0.0 if putt else way * q * pow(absf(q), .4) * CURL * lerpf(1, .5, clampf((float(club.l) - 12.5) / 18.5, 0, 1))
+	ball.curl = 0.0 if putt else way * q * pow(absf(q), .4) * CURL * (1.35 if deck else 1.0) * lerpf(1, .5, clampf((float(club.l) - 12.5) / 18.5, 0, 1))
 	ball.wz = sin(dir) * cos(tilt) * s
 	ball.rolling = putt
 	ball.landed = false
@@ -216,10 +235,12 @@ func strike(ball: Ball, aim: float, uphill: float, across: float, lie: String, m
 			note = shape + (", swung too hard" if late > 1 else ", the club was too far out" if q > 0 else ", you pulled the club in")
 		else:
 			note = "Swung too hard, so the face was left open" if late > 1 else "Square face"
+		if poor >= TOPPED: note = "Topped it off the deck"
+		elif poor >= .3: note = "Caught it thin off the deck" + ("" if note == "Square face" else ". " + note)
 		if absf(spin.x) > .12: note += ", with spin to the " + ("right" if spin.x > 0 else "left")
 		if absf(spin.y) > .12: note += (" and " if absf(spin.x) > .12 else ", with ") + ("extra run" if spin.y > 0 else "backspin")
 		if bad > 0:
 			var gone := roundi((1 - Ball.share(club, lie) * lost) * 100)
 			note = {"rough": "The rough took %d%%", "deep": "The long grass grabbed the club and took %d%%", "desert": "The desert floor took %d%%", "sand": "The sand took %d%%"}[lie] % gone + ("" if note == "Square face" else ". " + note)
 		note = "Swing speed %d%%. %s" % [roundi(rate * 100), note]
-	return {eff = eff, u = u, note = note, start = rad_to_deg(dir - to.x - aim), tilt = lean, path_tilt = path_tilt, hard_tilt = hard_tilt, slope_tilt = slope_tilt, pushed = pushed, lie_tilt = grab, spin_tilt = chosen.y}
+	return {eff = eff, u = maxf(u, poor), thin = poor, note = note, start = rad_to_deg(dir - to.x - aim), tilt = lean, path_tilt = path_tilt, hard_tilt = hard_tilt, slope_tilt = slope_tilt, pushed = pushed, lie_tilt = grab, spin_tilt = chosen.y}
