@@ -188,9 +188,14 @@ class Link:
 		for sig: Signal in [pc.session_description_created, pc.ice_candidate_created]:
 			for c: Dictionary in sig.get_connections(): sig.disconnect(c.callable)
 
-## The WebRTC add-on travels inside the game's own files, and has to be a real file on the disk to be used.
+## The WebRTC add-on. In the download with separate files (tools/folder.sh) it lies beside the exe. The single exe carries it inside the
+## game's own files, and as it has to be a real file on the disk to be used, it is written out first. Antivirus programs dislike that.
 static func addon() -> bool:
 	if _addon: return true
+	var beside := OS.get_executable_path().get_base_dir() + "/webrtc/webrtc.gdextension"
+	if FileAccess.file_exists(beside):
+		_addon = GDExtensionManager.load_extension(beside) == GDExtensionManager.LOAD_STATUS_OK
+		if _addon: return true
 	var os := "windows" if OS.has_feature("windows") else "linux"
 	var packed := "res://net/webrtc.%s.bin" % os
 	if not FileAccess.file_exists(packed): return false
