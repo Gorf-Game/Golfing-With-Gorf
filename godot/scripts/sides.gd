@@ -165,8 +165,9 @@ func wait_words() -> String:
 
 ## Who hits after the shot you have just played, or empty if that is you.
 func after() -> String:
+	if not on() or mode != ALTERNATE: return ""
 	var ids := members(mine())
-	if not on() or mode != ALTERNATE or not ids: return ""
+	if not ids: return ""
 	var id: String = ids[(ball.o.size() + ball.n + 1) % ids.size()]
 	return "" if id == p.net.me else p.named(id)
 
