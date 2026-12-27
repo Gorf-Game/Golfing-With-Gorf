@@ -1,7 +1,7 @@
 extends Node
 ## Checks that the swing panel names what the ball really does. godot --headless tests/feedback.tscn
 func _ready() -> void:
-	var g: Node3D = load("res://main.tscn").instantiate(); add_child(g); g.set_process(false); g.scores.clear(); g.hole = 0; g.new_hole(); g._menu("go"); g.sw.pace = 1
+	var g: Node3D = load("res://main.tscn").instantiate(); add_child(g); g.set_process(false); g.scores.clear(); g.hole = 0; g.new_hole(); g._menu("go"); g.sw.pace = 1; g.sw.learns = false
 	var f: Feedback = g.hud.feedback; var bad := 0; var seen := {}
 	if f.visible: bad += 1; print("FAIL shown before a swing")
 	for way: float in [1.0, -1.0]: # a left-hander's swing and curves are the mirror image
@@ -26,6 +26,7 @@ func _ready() -> void:
 						var ok := absf(f.speed - g.sw.rate) < 1e-9 and f.struck and f.visible and f.trace.size() > 2
 						if c == Ball.PUTTER: ok = ok and (f.title == "On line") == (absf(rad_to_deg(asin(side))) < .5) and (f.title == "On line" or f.title == ("Pushed " if side * way > 0 else "Pulled ") + ("right" if side > 0 else "left"))
 						elif f.title == "Topped": ok = ok and g.bat().get("shot") == "deck" and up < 3
+						elif f.title == "Thin": ok = ok and g.bat().get("shot") == "deck"
 						elif f.title in ["Fade", "Slice"]: ok = ok and turn * way > 0
 						elif f.title in ["Draw", "Hook"]: ok = ok and turn * way < 0
 						else: ok = ok and absf(turn) < 3.5

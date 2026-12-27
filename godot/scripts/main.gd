@@ -321,6 +321,10 @@ func _load() -> void:
 	sens.camera = clampf(float(c.get_value("game", "sensitivity", 1.0)), .01, 4)
 	sens.swing = clampf(float(c.get_value("game", "swing_sensitivity", sens.camera)), .01, 4) # there was one for both before: the swing starts at that
 	sw.pace = clampi(int(c.get_value("game", "pace", 1)), 0, 2)
+	sw.learns = true
+	for i in 2:
+		var known: Variant = c.get_value("game", "swing_" + ["short", "long"][i], [])
+		sw.usual[i] = known.filter(func(v: Variant) -> bool: return v is float and is_finite(v) and v > 0).slice(0, Swing.LEARN) if known is Array else []
 	quality = clampi(int(c.get_value("game", "quality", 1)), 0, 2)
 	fine = clampi(int(c.get_value("game", "fine", 2)), 0, 2)
 	jumps = bool(c.get_value("game", "jumps", true))
@@ -365,7 +369,7 @@ func _save() -> void:
 		for k: String in rounds[i]: c.set_value(_part(i), k, rounds[i][k])
 		c.set_value(_part(i), "layout", Courses.ALL[i].get("layout", 1))
 	c.set_value("game", "course", home)
-	c.set_value("game", "sensitivity", sens.camera); c.set_value("game", "swing_sensitivity", sens.swing); c.set_value("game", "pace", sw.pace); c.set_value("game", "quality", quality); c.set_value("game", "fine", fine); c.set_value("game", "chase", chasing); c.set_value("game", "jumps", jumps); c.set_value("game", "match", matched); c.set_value("game", "format", format); c.set_value("game", "fps", counting); c.set_value("game", "look", outfit.pack())
+	c.set_value("game", "sensitivity", sens.camera); c.set_value("game", "swing_sensitivity", sens.swing); c.set_value("game", "pace", sw.pace); c.set_value("game", "swing_short", sw.usual[0]); c.set_value("game", "swing_long", sw.usual[1]); c.set_value("game", "quality", quality); c.set_value("game", "fine", fine); c.set_value("game", "chase", chasing); c.set_value("game", "jumps", jumps); c.set_value("game", "match", matched); c.set_value("game", "format", format); c.set_value("game", "fps", counting); c.set_value("game", "look", outfit.pack())
 	c.set_value("game", "muted", Sfx.muted); c.set_value("game", "name", hud.nick.text)
 	for k: String in Sfx.KINDS: c.set_value("sound", k, Sfx.level[k])
 	Keys.to(c)
@@ -413,6 +417,9 @@ func _menu(what: String) -> void:
 			pause(false)
 			if not party.on: restart()
 		"pace": sw.pace = (sw.pace + 1) % 3
+		"relearn":
+			sw.forget()
+			_save()
 		"quality": quality = (quality + 1) % 3
 		"chase": chasing = not chasing
 		"fps": counting = not counting
@@ -1058,7 +1065,8 @@ func _impact() -> void:
 	var s := lie_slope()
 	var c := bat()
 	sw.spin = spin()
-	var r := sw.strike(ball, aim, s.x, s.y, lie, randf() - .5)
+	var r := sw.strike(ball, aim, s.x, s.y, lie, randf() - .5, randf_range(-1, 1))
+	_learn()
 	pick = Vector2.ZERO # each shot starts from normal
 	eff = r.eff
 	sw.drag = 1.0 if c.putt else {"rough": .7, "deep": .3, "sand": .25, "desert": .7}.get(lie, 1.0)
@@ -1087,6 +1095,14 @@ func _impact() -> void:
 		shake = maxf(shake, .5 + eff * .7)
 	elif lie in ["rough", "deep"]: # and tears through grass
 		shake = maxf(shake, eff * (1.1 if lie == "rough" else 1.6))
+
+## Your first few swings show how fast you swing, and that is 100% from then on.
+func _learn() -> void:
+	var n := sw.learn()
+	if not n: return
+	var kind := "full swing" if sw._kind() else "short swing"
+	hud.say("", "Learning your %s: %d of %d" % [kind, n, Swing.LEARN] if n < Swing.LEARN else "That is your usual %s, so it counts as 100%% now" % kind, 3)
+	_save.call_deferred()
 
 func _tear(c: Dictionary, lie: String, x: float, z: float, dir: float, power: float) -> void:
 	var at := Vector3(x, Course.ground(x, z), z)
@@ -2151,7 +2167,7 @@ func _show(dt: float) -> void:
 	hud.track.modulate.a = 1.0 if swinging or flying or phase == "aim" else 0.0
 	var top := sw.top if sw.w < -1 else sw.a
 	hud.set_fill(sw.rate / Swing.MOST if flying else top / sw.max_back() if swinging else 0.0)
-	if flying: hud.gauge.text = "Swing speed %d%%" % roundi(sw.rate * 100)
+	if flying: hud.gauge.text = "Swing speed %d%%%s" % [roundi(sw.rate * 100), ", perfect" if Swing.perfect(sw.rate) else ""]
 	elif aboard: hud.gauge.text = Keys.fill("{ride} to get out") if _cart_v < 1.5 else "%d mph" % roundi(_cart_v * 2.237)
 	elif phase == "drive":
 		var b := buggy
