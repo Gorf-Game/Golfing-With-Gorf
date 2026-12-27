@@ -32,6 +32,12 @@ void fragment() {
 		float much = smoothstep(0.62, 0.40, ns(q / 210.0) * 0.6 + ns(q / 70.0) * 0.4 - forest * 0.22), top = ns(q / 9.0) * 0.6 + ns(q / 4.0) * 0.4;
 		c = mix(c, mix(vec3(0.030, 0.045, 0.026), vec3(0.085, 0.115, 0.055), top) * (0.85 + 0.3 * ns(q / 120.0)), much * smoothstep(0.02, 0.2, COLOR.g) * smoothstep(1.5, 8.0, w.y - WATER));
 	}
+	float up = w.y - WATER + (ns(q / 130.0) - 0.5) * 260.0 + (ns(q / 37.0) - 0.5) * 90.0;
+	if (alp > 0.0) {
+		float top = ns(q / 9.0) * 0.6 + ns(q / 4.0) * 0.4;
+		c = mix(c, mix(vec3(0.020, 0.036, 0.022), vec3(0.056, 0.082, 0.040), top) * (0.55 + 0.4 * ns(q / 90.0)), 0.96 * smoothstep(4.0, 9.0, w.y - WATER));
+		c = mix(c, vec3(0.085, 0.095, 0.052), smoothstep(600.0, 700.0, up)); // the last grass
+	}
 	if (arid > 0.0) { // desert, dotted with brush, and with more of it along the washes
 		vec2 s = q / 7.0, i = floor(s), o = fract(s) - 0.5 - (vec2(hs(i), hs(i + 9.0)) - 0.5) * 0.5;
 		float much = 0.35 + 0.45 * smoothstep(0.45, 0.65, ns(q / 160.0)), bush = step(hs(i + 4.0), much) * smoothstep(0.34, 0.20, length(o) / (0.6 + 0.6 * hs(i + 2.0)));
@@ -41,6 +47,13 @@ void fragment() {
 	if (rocky > 0.0) {
 		vec3 lie = normalize((INV_VIEW_MATRIX * vec4(NORMAL, 0.0)).xyz);
 		c = mix(c, rock(w, lie, stones), rocky * max(smoothstep(0.86 + 0.10 * arid, 0.72 + 0.12 * arid, lie.y), (1.0 - smoothstep(1.5, 4.0, w.y - WATER)) * (1.0 - arid)));
+	}
+	if (alp > 0.0) {
+		vec3 lie = normalize((INV_VIEW_MATRIX * vec4(NORMAL, 0.0)).xyz);
+		float gully = ns(vec2(dot(q, vec2(0.71, 0.70)) / 46.0, w.y / 260.0)) * 0.6 + ns(vec2(dot(q, vec2(0.71, 0.70)) / 17.0, w.y / 90.0)) * 0.4;
+		vec3 cliff = rock(w / vec3(9.0, 7.0, 9.0), lie, stones) * (0.62 + 0.75 * gully);
+		c = mix(c, cliff, smoothstep(620.0, 740.0, up + 420.0 * (0.80 - lie.y) + 160.0 * (gully - 0.5)));
+		c = mix(c, vec3(0.78, 0.82, 0.88), smoothstep(960.0, 1120.0, up + 330.0 * (lie.y - 0.72) + 380.0 * (gully - 0.5)));
 	}
 	c = mix(sand_c * 0.92 * (0.9 + 0.2 * ns(q * 0.3)), c, smoothstep(-0.6, 0.6, beach + (ns(q * 0.4) - 0.5) * 6.0));
 	c *= mix(1.0, 0.5, 1.0 - smoothstep(0.02, 0.45, w.y - WATER));

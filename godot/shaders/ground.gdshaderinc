@@ -211,6 +211,7 @@ void fragment() {
 	}
 	if (way > 0.004) bump += way * exp(-ds * 0.10) * (1.0 - 0.7 * clamp(rut, 0.0, 1.0)) * 0.9 * (vec2(texture(stones, q / 1.2 + vec2(px, 0.0)).a, texture(stones, q / 1.2 + vec2(0.0, px)).a) - st.a);
 	if (lush > 0.0) c = mix(c, greener(c, lng), turfy * (1.0 - bare));
+	if (alp > 0.0) c = mix(c, c * vec3(0.42, 0.36, 0.34) + vec3(0.012, 0.008, 0.004), alp * turfy * smoothstep(24.0, 50.0, F + (ns(q * 0.08) - 0.5) * 22.0)); // needles under the trees
 	if (bare > 0.0) { c = mix(c, rock(wp, lie, stones), bare); turfy *= 1.0 - bare; bump *= 1.0 - bare; }
 	if (arid > 0.0) {
 		float wild_ = arid * smoothstep(first - 0.5, first + 0.5, F + (ns(q * 1.3) - 0.5) * 1.6 + tuft * 0.6 * near) * smoothstep(3.0, 4.0, G) * turfy;

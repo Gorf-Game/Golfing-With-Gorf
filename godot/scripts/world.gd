@@ -122,6 +122,7 @@ func _ready() -> void:
 		m.set_shader_parameter("dry", look.get("dry", 0.0))
 		m.set_shader_parameter("rocky", look.get("rocky", 0.0))
 		m.set_shader_parameter("arid", look.get("arid", 0.0))
+		m.set_shader_parameter("alp", look.get("alp", 0.0))
 		if look.has("stone"): m.set_shader_parameter("stone_c", look.stone)
 		m.set_shader_parameter("first", float(Course.about.get("rough", 13)))
 		if look.has("sand"): m.set_shader_parameter("sand_c", look.sand)
@@ -861,11 +862,53 @@ func _house() -> void:
 	_box(Vector3(1, 2.4, .9), Vector3(4, 6.1, 1.2), stone, root)
 
 ## What holds up the islands and the ways over the water.
+## A long timber bridge on stone piers: planks, and a rail of logs on either side, with braces.
+func _span(q: Dictionary) -> void:
+	var wood := SurfaceTool.new()
+	var stone := SurfaceTool.new()
+	for st: SurfaceTool in [wood, stone]: st.begin(Mesh.PRIMITIVE_TRIANGLES)
+	var box := BoxMesh.new()
+	var bar := func(st: SurfaceTool, a: Vector3, b: Vector3, wide: float, high: float) -> void: # a beam from here to there
+		st.append_from(box, 0, Transform3D(Basis.looking_at(b - a, Vector3.UP if absf((b - a).normalized().y) < .95 else Vector3(q.dir.x, 0, q.dir.y)) * Basis.from_scale(Vector3(wide, high, a.distance_to(b))), (a + b) / 2))
+	var side_: Vector2 = q.dir.orthogonal()
+	var at := func(t: float, off: float, up: float) -> Vector3:
+		var p: Vector2 = q.a + q.dir * q.long * t + side_ * off
+		return Vector3(p.x, Course.over(q, t) + up, p.y)
+	var w: float = q.wide + .15
+	var n := int(q.long / .32)
+	for i in n: # planks
+		var t := (i + .5) / n
+		wood.append_from(box, 0, Transform3D(Basis.looking_at(Vector3(q.dir.x, 0, q.dir.y)) * Basis.from_scale(Vector3(w * 2, .08, .29)), at.call(t, 0.0, -.04)))
+	var bays_ := int(q.long / 3.0)
+	for s: float in [-1, 1]:
+		for i in bays_:
+			var a := i / float(bays_)
+			var b := (i + 1) / float(bays_)
+			bar.call(wood, at.call(a, s * w, -.38), at.call(b, s * w, -.38), .34, .55)
+			bar.call(wood, at.call(a, s * w, 1.02), at.call(b, s * w, 1.02), .17, .17)
+			bar.call(wood, at.call(a, s * w, .52), at.call(b, s * w, .52), .10, .12)
+			bar.call(wood, at.call(a, s * w, .0), at.call(b, s * w, .98), .08, .11)
+		for i in bays_ + 1: bar.call(wood, at.call(i / float(bays_), s * w, -.6), at.call(i / float(bays_), s * w, 1.2), .2, .2)
+	for t: float in [0.0, .33, .67, 1.0]:
+		var top: Vector3 = at.call(t, 0.0, -.6)
+		var foot := minf(Course.WATER - 4, top.y - 3)
+		stone.append_from(box, 0, Transform3D(Basis.looking_at(Vector3(q.dir.x, 0, q.dir.y)) * Basis.from_scale(Vector3(w * 2 + .7, top.y - foot, 1.5)), Vector3(top.x, (top.y + foot) / 2, top.z)))
+	for e in 2: # a short slope up to each end that stands clear of the ground
+		if not q.ramps[e]: continue
+		var end: Vector3 = at.call(float(e), 0.0, -.12)
+		var out: Vector2 = ([q.a, q.b][e] as Vector2) + q.dir * (q.ramps[e] if e else -q.ramps[e])
+		bar.call(wood, end, Vector3(out.x, Course.ground(out.x, out.y) - .12, out.y), w * 2, .24)
+	put(wood.commit(), plain(Color("5d4a37")))
+	put(stone.commit(), on_land("rock", {stones = tex("gravel"), lift = 1.0}))
+
 func _bridges() -> void:
 	var stone := plain(Color("9a9384"))
 	var timber := plain(Color("6b543c"))
 	var dark := plain(Color("14130f"))
 	for q: Dictionary in Course.links:
+		if q.get("span"):
+			_span(q)
+			continue
 		if q.get("hump"):
 			banks.bridge(q)
 			continue

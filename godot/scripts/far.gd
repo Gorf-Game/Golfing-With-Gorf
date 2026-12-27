@@ -18,6 +18,10 @@ func _init(world: World) -> void:
 		sea.set_shader_parameter("depths", world.look.get("depths", Vector3(.018, .045, .062)))
 		world.put(_sea(), sea, Vector3(0, Course.WATER, 0), false)
 		if Course.shore.has("cliff"): _rocks(world)
+		if Course.about.has("river"):
+			sea.set_shader_parameter("river", 1.0)
+			_falls(world)
+	if world.look.get("alp", 0): _wood(world)
 
 ## A ring round the land. It starts a little inside it and lower, so that no gap shows where the two meet.
 func _country() -> ArrayMesh:
@@ -50,6 +54,21 @@ func _country() -> ArrayMesh:
 			if maxf(maxf(pts[k].y, pts[k + 1].y), maxf(pts[k + w].y, pts[k + w + 1].y)) < Course.WATER - 4: continue # deep under the sea
 			idx.append_array([k, k + 1, k + w, k + 1, k + w + 1, k + w])
 	for k in nrm.size(): if nrm[k].y < .4: nrm[k] = Vector3.UP
+	if Course.relief: # a hem hanging from the inner edge: the land has finer steps than this ring, and the sky would show between
+		var x0 := xs.find(Course.X0)
+		var x1 := xs.find(Course.X1)
+		var z0 := zs.find(Course.Z0)
+		var z1 := zs.find(Course.Z1)
+		var round_ := []
+		for i in range(x0, x1): round_.append_array([[z0 * w + i, z0 * w + i + 1], [z1 * w + i, z1 * w + i + 1]])
+		for j in range(z0, z1): round_.append_array([[j * w + x0, j * w + w + x0], [j * w + x1, j * w + w + x1]])
+		for e: Array in round_:
+			var n := pts.size()
+			for k: int in [e[0], e[1], e[0], e[1]]:
+				pts.append(pts[k] - Vector3(0, 3.0 if pts.size() - n > 1 else 0.0, 0))
+				nrm.append(nrm[k])
+				tint.append(tint[k])
+			idx.append_array([n, n + 1, n + 2, n + 1, n + 3, n + 2, n, n + 2, n + 1, n + 1, n + 2, n + 3])
 	var arr := []
 	arr.resize(Mesh.ARRAY_MAX)
 	arr[Mesh.ARRAY_VERTEX] = pts
@@ -66,7 +85,7 @@ func _steps(from: float, to: float) -> PackedFloat32Array:
 	var out := OUT
 	while out > 1:
 		o.append(from - out)
-		out -= clampf(out * .13, 9, 60 if not Course.relief else 150)
+		out -= clampf(out * .13, 9, 60 if not Course.relief else 100 if Course.about.season == "mountain" else 150)
 	var n := roundi((to - from) / 24)
 	for i in n + 1: o.append(lerpf(from, to, float(i) / n))
 	var back := o.duplicate()
@@ -92,6 +111,7 @@ func _sea() -> ArrayMesh:
 			if d < -108:
 				_square(st, c - Vector2.ONE * 48, 96, [1.0, 1.0, 1.0, 1.0])
 				continue
+			if Course.about.has("river"): _flows = _runs(c)
 			var e := []
 			for b in N + 1: for a in N + 1: e.append(clampf(-Course.d_sea(c.x - 48 + a * 96.0 / N, c.y - 48 + b * 96.0 / N) / 100, 0, 1) if near else 1.0)
 			for b in N: for a in N: _square(st, c + Vector2(a * 96.0 / N - 48, b * 96.0 / N - 48), 96.0 / N, [e[b * (N + 1) + a], e[b * (N + 1) + a + 1], e[(b + 1) * (N + 1) + a], e[(b + 1) * (N + 1) + a + 1]])
@@ -129,7 +149,7 @@ func _rocks(world: World) -> void:
 			var p: Vector2 = a[k]
 			var q: Vector2 = a[(k + 1) % a.size()]
 			if maxf(p.x, q.x) < Course.X0 - 200 or minf(p.x, q.x) > Course.X1 + 200 or maxf(p.y, q.y) < Course.Z0 - 200 or minf(p.y, q.y) > Course.Z1 + 200 or p.distance_to(q) > 200: continue
-			for i in int(p.distance_to(q) / 1.2 + rng.randf()):
+			for i in int(p.distance_to(q) / (1.2 if not Course.about.has("river") else 2.6) + rng.randf()):
 				var at := p.lerp(q, rng.randf())
 				if sin(at.x * .037 + 1) + sin(at.y * .043 + at.x * .02) + rng.randf_range(-.9, .9) < -.35: continue # here and there none
 				at += Vector2.from_angle(rng.randf() * TAU) * rng.randf() ** 2 * 26
@@ -147,15 +167,31 @@ func _rocks(world: World) -> void:
 func _strew(world: World, all: Array[Array]) -> void:
 	var mat := world.on_land("rock", {stones = world.tex("gravel"), lift = 1.0 if Course.relief and not Course.seas else 0.0})
 	for v in 3:
+		var tiles := {}
+		for t: Transform3D in all[v]: _sort(tiles, t)
+		_many(tiles, _rock(v), mat)
+
+const TILE := 400.0
+## Things of one kind are drawn a square at a time, so that those out of sight cost nothing.
+func _sort(into: Dictionary, t: Transform3D) -> void:
+	var key := Vector2i(floori(t.origin.x / TILE), floori(t.origin.z / TILE))
+	if not into.has(key): into[key] = []
+	into[key].append(t)
+
+## near and far: seen only from as many metres away as that, 0 for no limit.
+func _many(tiles: Dictionary, mesh: Mesh, mat: Material, near := 0.0, far := 0.0) -> void:
+	for key: Vector2i in tiles:
 		var m := MultiMesh.new()
 		m.transform_format = MultiMesh.TRANSFORM_3D
-		m.mesh = _rock(v)
-		m.instance_count = all[v].size()
-		for i: int in all[v].size(): m.set_instance_transform(i, all[v][i])
+		m.mesh = mesh
+		m.instance_count = tiles[key].size()
+		for i: int in tiles[key].size(): m.set_instance_transform(i, tiles[key][i])
 		var o := MultiMeshInstance3D.new()
 		o.multimesh = m
 		o.material_override = mat
 		o.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
+		o.visibility_range_begin = near
+		o.visibility_range_end = far
 		add_child(o)
 
 ## A lump about a metre in radius, chipped flat here and there.
@@ -178,7 +214,137 @@ static func _rock(v: int) -> ArrayMesh:
 	st.generate_normals()
 	return st.commit()
 
+var _flows: Array[PackedVector2Array] = [] ## the stretches of the river near the square being made
+
 func _square(st: SurfaceTool, at: Vector2, size: float, d: Array) -> void:
 	for k: int in [0, 1, 2, 1, 3, 2]:
-		st.set_color(Color(d[k], 0, 0))
-		st.add_vertex(Vector3(at.x + size * (k & 1), 0, at.y + size * (k >> 1)))
+		var p := at + Vector2(size * (k & 1), size * (k >> 1))
+		st.set_color(Color(d[k], 0, 0) if not _flows else _current(p, d[k]))
+		st.add_vertex(Vector3(p.x, 0, p.y))
+
+## The river's own lines within reach of a square, each from one bend to the next.
+func _runs(c: Vector2) -> Array[PackedVector2Array]:
+	var o: Array[PackedVector2Array] = []
+	var reach := 160.0
+	while not o and reach < 2000:
+		for l: Array in Course.about.river:
+			for k in l.size() - 1:
+				var a := Vector2(l[k][0], l[k][1])
+				var b := Vector2(l[k + 1][0], l[k + 1][1])
+				if Geometry2D.get_closest_point_to_segment(c, a, b).distance_to(c) < reach: o.append(PackedVector2Array([a, b]))
+		reach *= 2
+	return o
+
+## What the water shader wants to know of a place on a river: how far from the bank, which way it runs, and how white it is.
+func _current(p: Vector2, d: float) -> Color:
+	var way := Vector2.ZERO
+	for q in _flows: way += (q[1] - q[0]).normalized() / (pow(Geometry2D.get_closest_point_to_segment(p, q[0], q[1]).distance_to(p), 2) + 60)
+	way = way.normalized() * .5 + Vector2(.5, .5)
+	var f: Array = Course.about.falls
+	return Color(d, way.x, way.y, exp(-Vector2((f[0] + f[2]) / 2, f[1]).distance_to(p) / 70))
+
+## The river above its falls, and the falls: a few great steps, white from bank to bank.
+func _falls(world: World) -> void:
+	var f: Array = Course.about.falls
+	var top := Course.WATER + float(f[4])
+	var st := SurfaceTool.new()
+	st.begin(Mesh.PRIMITIVE_TRIANGLES)
+	st.set_normal(Vector3.UP)
+	for a: Array in Course.about.upper:
+		var p := PackedVector2Array()
+		for q: Array in a: p.append(Vector2(q[0], q[1]))
+		_flows = _runs(Vector2(f[0], f[1] - 60))
+		for k in Geometry2D.triangulate_polygon(p):
+			st.set_color(_current(p[k], .2))
+			st.add_vertex(Vector3(p[k].x, 0, p[k].y))
+	world.put(st.commit(), sea, Vector3(0, top, 0), false)
+	st = SurfaceTool.new()
+	st.begin(Mesh.PRIMITIVE_TRIANGLES)
+	var noise := FastNoiseLite.new()
+	noise.frequency = .06
+	const LONG := 34.0
+	var n := int((f[2] - f[0] + 10) / 1.5)
+	var at := func(i: int, j: int) -> Vector3:
+		var x: float = f[0] - 5 + (f[2] - f[0] + 10) * i / float(n)
+		var s := j / 30.0
+		var wave := noise.get_noise_1d(x) * .12
+		var y := lerpf(top, Course.WATER - .1, smoothstep(0, 1, clampf(s + wave * sin(s * PI), 0, 1)) * .55 + .45 * (floorf(s * 4) + smoothstep(.55, 1, s * 4 - floorf(s * 4))) / 4 if s < 1 else 1.0)
+		return Vector3(x, y + .5 * noise.get_noise_2d(x * 5, s * 200) * sin(s * PI), f[1] - 9 + s * LONG + 5 * noise.get_noise_1d(x * .7 + 90))
+	for i in n:
+		for j in 30:
+			for q: Array in [[0, 0], [1, 0], [1, 1], [0, 0], [1, 1], [0, 1]]:
+				var v: Vector3 = at.call(i + q[0], j + q[1])
+				st.set_uv(Vector2(v.x, (j + q[1]) / 30.0 * LONG * 1.15))
+				st.add_vertex(v)
+	st.index()
+	st.generate_normals()
+	world.put(st.commit(), world.on_land("falls", {}), Vector3.ZERO, false)
+
+## The forest where you do not go: simple spruces, one by one at the edge of it and in clumps further in. None of them stands in a ball's way.
+func _wood(world: World) -> void:
+	var rng := RandomNumberGenerator.new()
+	rng.seed = 33
+	var one := {}
+	var many := {}
+	var put := func(into: Dictionary, x: float, z: float, s: float) -> void:
+		var y := Town._ground(x, z)
+		if y > 560 + 60 * sin(x * .01) or y < Course.WATER + 1.2 or _by_castle(x, z): return
+		_sort(into, Transform3D(Basis(Vector3.UP, rng.randf() * TAU).scaled(Vector3(s, s * rng.randf_range(.85, 1.2), s)), Vector3(x, y - .3, z)))
+	var clear := func(x: float, z: float) -> bool: return Course.d_path(x, z) > 7 and Course.d_lake(x, z) > 9 and Course.d_house(x, z) > 24 and Course.d_tee(x, z) > 26 and Course.d_green(x, z) > 40
+	const NEAR := 8.6
+	for j in int((Course.Z1 - Course.Z0) / NEAR):
+		for i in int((Course.X1 - Course.X0) / NEAR):
+			var x := Course.X0 + (i + rng.randf()) * NEAR
+			var z := Course.Z0 + (j + rng.randf()) * NEAR
+			var d := Course.d_fair(x, z)
+			if d < 52 or d >= 60 and rng.randf() < .35: continue # d_fair says 60 for all that is further
+			if d >= 60 and not _edge(x, z): continue
+			if clear.call(x, z) and not Course.trees_near(x, z).any(func(t: Dictionary) -> bool: return absf(t.x - x) + absf(t.z - z) < 5): put.call(one, x, z, rng.randf_range(.75, 1.3))
+	const WIDE := 27.0
+	const REACH := 700.0
+	for j in range(-int(REACH / WIDE), int((Course.Z1 - Course.Z0 + REACH) / WIDE)):
+		for i in range(-int(REACH / WIDE), int((Course.X1 - Course.X0 + REACH) / WIDE)):
+			var x := Course.X0 + (i + .5 + rng.randf_range(-.3, .3)) * WIDE
+			var z := Course.Z0 + (j + .5 + rng.randf_range(-.3, .3)) * WIDE
+			var inside := x > Course.X0 and x < Course.X1 and z > Course.Z0 and z < Course.Z1
+			if inside and (Course.d_fair(x, z) < 60 or _edge(x, z) or not clear.call(x, z) or Course.d_lake(x, z) < 22 or Course.d_path(x, z) < 20): continue
+			if not inside and Course.d_sea(x, z) < 26: continue
+			put.call(many, x, z, rng.randf_range(.85, 1.25))
+	var mat := world.on_land("wood", {})
+	var plain := world.on_land("woods", {})
+	const SWAP := 300.0
+	_many(one, _spruce([[0, 0, 1.0]], 7, 6), mat, 0.0, SWAP)
+	_many(one, _spruce([[0, 0, 1.0]], 5, 3), plain, SWAP)
+	_many(many, _spruce([[0, 0, 1.0], [8, 3, .9], [-7, 6, 1.1], [2, -9, .85], [-9, -5, .95], [10, -8, 1.05], [4, 11, 1.0], [-3, 13, .8]], 5, 2), plain)
+
+## Whether open ground is near by, so that you may see single trees there.
+func _edge(x: float, z: float) -> bool:
+	for a in 6:
+		var p := Vector2(x, z) + Vector2.from_angle(a * TAU / 6) * 75
+		if Course.d_fair(p.x, p.y) < 45: return true
+	return false
+
+func _by_castle(x: float, z: float) -> bool:
+	return Course.about.houses.any(func(h: Array) -> bool: return h.size() > 6 and h[6] == Town.CASTLE and Vector2(x - h[0], z - h[1]).length() < (170 if x > h[0] else h[2] + 12))
+
+## Spruces about 14 m high: a few ragged skirts, one over the other. at: where each stands and how large.
+static func _spruce(at: Array, sides: int, skirts: int) -> ArrayMesh:
+	var rng := RandomNumberGenerator.new()
+	rng.seed = 5
+	var st := SurfaceTool.new()
+	st.begin(Mesh.PRIMITIVE_TRIANGLES)
+	for q: Array in at:
+		var turn := rng.randf() * TAU
+		for k in skirts:
+			var low := lerpf(.8, 11.6, k / float(skirts))
+			var high := minf(low + 14.0 / skirts * 1.7, 14.5) if k < skirts - 1 else 14.5
+			var r := lerpf(2.9, 1.0, k / float(skirts))
+			for i in sides:
+				var a := turn + k * .5 + i * TAU / sides
+				var b := a + TAU / sides
+				var out := func(u: float) -> Vector3: return Vector3(cos(u) * r, low - .5 * sin(u * 3 + k), sin(u) * r)
+				for v: Array in [[Vector3(0, high, 0), a + .5 * TAU / sides, 1.0], [out.call(a), a, 0.0], [out.call(b), b, 0.0]]:
+					st.set_normal(Vector3(cos(v[1]), .55, sin(v[1])).normalized())
+					st.set_color(Color(v[2], (low + (high - low) * v[2]) / 14.5, rng.randf()))
+					st.add_vertex((v[0] as Vector3) * q[2] + Vector3(q[0], 0, q[1]))
+	return st.commit()

@@ -1,0 +1,15 @@
+shader_type spatial;
+render_mode diffuse_lambert, specular_disabled;
+// The forest further off (scripts/far.gd): as wood.gdshader, but with no ragged rims and few sums, as it fills much of the picture.
+#include "course.gdshaderinc"
+varying vec3 w;
+varying vec3 tint;
+void vertex() {
+	w = (MODEL_MATRIX * vec4(VERTEX, 1.0)).xyz;
+	float a = hs(floor(MODEL_MATRIX[3].xz * 3.0)), b = hs(floor(MODEL_MATRIX[3].zx * 5.0));
+	tint = mix(vec3(0.013, 0.031, 0.013), vec3(0.027, 0.045, 0.017), a) * (0.85 + 0.5 * b) * (0.45 + 0.75 * COLOR.g) * (1.25 - 0.75 * COLOR.r);
+}
+void fragment() {
+	ALBEDO = tint * (0.55 + 0.9 * ns(w.xz * 1.3 + w.y * 1.1)) * cloud(w.xz);
+	ROUGHNESS = 1.0;
+}

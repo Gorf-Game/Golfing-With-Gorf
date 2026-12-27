@@ -211,10 +211,11 @@ func _plant() -> Array:
 		var x := r.randf_range(c.X0 + 3, c.X1 - 3); var z := r.randf_range(c.Z0 + 3, c.Z1 - 3)
 		if c.first_share(x, z) > .99: continue
 		var f: float = c.d_fair(x, z)
-		if c.shore.has("cliff") and c.d_sea(x, z) < 55 and r.randf() > .06: continue # few stand up to the sea wind
+		if c.about.season == "coast" and c.d_sea(x, z) < 55 and r.randf() > .06: continue # few stand up to the sea wind
+		if c.about.season == "mountain" and Vector2(x - c.about.houses[0][0], z - c.about.houses[0][1]).length() < 170 and r.randf() < .9: continue # the hotel shows
 		var rim: bool = c.about.has("fall") and minf(minf(x - c.X0, c.X1 - x), minf(z - c.Z0, c.Z1 - z)) < 26 # and hide where the land ends
 		if c.about.has("desert") and f < c.about.rough + 1.5: continue # nothing but grass is watered
-		if c.id and (f < 11 or f > 60 and not rim and r.randf() < .7): continue # the woods stand along the holes
+		if c.id and (f < 11 or f > 60 and not rim and r.randf() < (.7 if c.about.season != "mountain" else .97)): continue # the woods stand along the holes
 		if c.id == 0 and f < 15 or c.d_green(x, z) < 20 or c.d_lake(x, z) < 12 or c.d_path(x, z) < 2.6 or c.d_bunker(x, z) < 4 or c.d_house(x, z) < 9 or not _line_clear(x, z): continue
 		if sin(x * .045 + 2) + sin(z * .052) + sin((x + z) * .03) < r.randf() * 1.9 - (woods if not rim else 1.9): continue
 		var g := sin(x * .031 + 1.3) + sin(z * .027 + .6) + (r.randf() - .5) * 1.3
@@ -285,6 +286,7 @@ func _kind(x: float, z: float, g: float, r: RandomNumberGenerator) -> int:
 	if c.about.season == "south": return 4 if a < (.85 if c.d_lake(x, z) < 34 else .48) else 0 if g < .3 else 3
 	if c.about.season == "desert": return 5 if a < .62 else 3
 	if c.about.season == "coast": return 3 if a < (.85 if c.d_sea(x, z) < 100 else .42) else 0
+	if c.about.season == "mountain": return 2 if a < (.22 if c.d_lake(x, z) < 45 else .05) else 0 if g < -.2 and a < .8 else 1
 	var mix: Array = c.about.mix # how much pine, spruce, birch and oak
 	if c.d_lake(x, z) < 42 and r.randf() < .5: return 2
 	if g > 1.35 - mix[1] * 2: return 1
@@ -306,6 +308,7 @@ func _colour(kind: String, r: RandomNumberGenerator) -> Color:
 	if c.about.season == "coast" and kind == "oak": return _hsl(.27 + a * .05, .16 + b * .12, .46 + d * .12)
 	if c.about.season == "desert" and kind == "oak": return _hsl(.18 + a * .05, .22 + b * .14, .86 + d * .12) # palo verde and mesquite
 	if c.about.season == "desert" and kind == "gorse": return _hsl(.15 + a * .08, .08 + b * .12, .62 + d * .16)
+	if c.about.season == "mountain" and kind != "birch": return _hsl(.26 + a * .10, .10 + b * .12, .58 + d * .16)
 	if kind == "palm": return _hsl(.20 + a * .07, .16 + b * .16, .50 + d * .12)
 	if c.about.season in ["spring", "south"] and kind != "gorse": return _hsl(.22 + a * .07, .20 + b * .2, .74 + d * .12)
 	return _hsl(.13 + a * .10, .12 + b * .2, .84 + d * .12)
@@ -337,8 +340,8 @@ func _map(bush: Array) -> void:
 			if wet: col = Color("4f7482")
 			else: col = col * clampf(1 + (c.grid[k] - c.grid[mini(k + w + 1, w * c.NZ)]) * .22, .75, 1.25)
 			img.set_pixel(i, j, Color(col, 1))
-	for t: Dictionary in c.trees: _dot(img, t.x, t.z, 1.6 if t.k != 3 else 2.4, Color("3e4c31") if c.about.season in ["summer", "spring", "south", "links", "coast", "desert"] or t.k < 2 else Color("4f4a45") if c.about.season == "winter" else [Color("a8461f"), Color("c4711f"), Color("8f2f1f")][int(absf(t.x * 7)) % 3])
-	for b: Array in bush: _dot(img, b[0], b[1], .7, Color("c9588a") if c.about.season == "spring" else Color("8a7f38") if c.about.season in ["summer", "south", "links", "coast", "desert"] else Color("7a4a26") if c.about.season == "autumn" else Color("6d6862"))
+	for t: Dictionary in c.trees: _dot(img, t.x, t.z, 1.6 if t.k != 3 else 2.4, Color("3e4c31") if c.about.season in ["summer", "spring", "south", "links", "coast", "desert", "mountain"] or t.k < 2 else Color("4f4a45") if c.about.season == "winter" else [Color("a8461f"), Color("c4711f"), Color("8f2f1f")][int(absf(t.x * 7)) % 3])
+	for b: Array in bush: _dot(img, b[0], b[1], .7, Color("c9588a") if c.about.season == "spring" else Color("8a7f38") if c.about.season in ["summer", "south", "links", "coast", "desert", "mountain"] else Color("7a4a26") if c.about.season == "autumn" else Color("6d6862"))
 	for j in c.NZ:
 		for i in c.NX:
 			if c.d_house(c.X0 + i * c.CELL, c.Z0 + j * c.CELL) < 0: img.set_pixel(i, j, Color("8c5a47"))
