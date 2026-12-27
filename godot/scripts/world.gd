@@ -96,9 +96,9 @@ func _ready() -> void:
 	if look.autumn > 0 or look.get("straw", 0): _woods = _under_trees()
 	_light()
 	_ground()
-	_ridges()
+	if not Course.relief: _ridges()
 	_lakes()
-	if Course.seas or look.has("plots"): add_child(Far.new(self))
+	if Course.seas or Course.relief or look.has("plots"): add_child(Far.new(self))
 	if Course.about.has("houses"): add_child(Town.new(self, Course.about.houses))
 	if Course.cuts:
 		banks = Banks.new(self)
@@ -120,6 +120,7 @@ func _ready() -> void:
 		m.set_shader_parameter("straw", look.get("straw", 0.0))
 		m.set_shader_parameter("lush", look.get("lush", 0.0))
 		m.set_shader_parameter("dry", look.get("dry", 0.0))
+		m.set_shader_parameter("rocky", look.get("rocky", 0.0))
 		m.set_shader_parameter("first", float(Course.about.get("rough", 13)))
 		if look.has("sand"): m.set_shader_parameter("sand_c", look.sand)
 		if _woods: m.set_shader_parameter("woods", _woods)
@@ -966,7 +967,7 @@ func follow(cam: Camera3D, ball: Vector3, contour: float) -> void:
 		g.mat.set_shader_parameter("ball", ball)
 	for m: ShaderMaterial in [ground_mat] + _cups: m.set_shader_parameter("contour", contour)
 	# they start upwind, so they blow past you
-	cam.far = maxf(2500, 2 * Vector2(Course.X1 - Course.X0, Course.Z1 - Course.Z0).length())
+	cam.far = maxf(2500 if not Course.relief else 9000, 2 * Vector2(Course.X1 - Course.X0, Course.Z1 - Course.Z0).length())
 	leaves.position = Vector3(cam.position.x, Course.ground(cam.position.x, cam.position.z) + 6.5, cam.position.z) - Vector3(_breeze.x, 0, _breeze.y) * 3 + Vector3(d.x, 0, d.z) * 11
 	_reflect(cam)
 

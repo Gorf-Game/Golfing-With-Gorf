@@ -11,6 +11,7 @@ uniform float frost = 0.0; // 1 on a freezing morning
 uniform float straw = 0.0; // 1 where the ground under the pines is deep in needles
 uniform float lush = 0.0; // 1 for watered, deep green grass
 uniform float dry = 0.0; // 1 on links by the sea: long grass gone to straw, and pale, thirsty turf
+uniform float rocky = 0.0; // 1 where steep ground is bare rock
 uniform float first = 13.0; // how far the shorter rough reaches
 uniform sampler2D woods : filter_linear, repeat_disable; // how much of the ground is under trees
 uniform vec2 drift = vec2(3.0, 1.5); // how the clouds move, metres a second
@@ -23,6 +24,16 @@ float ns(vec2 p) {
 }
 // Mowing stripes: light and dark by turns, with a soft join.
 float stripe(float x) { x = fract(x); return smoothstep(0.46, 0.54, x) * (1.0 - smoothstep(0.96, 1.0, x)) + 0.5 * (1.0 - smoothstep(0.0, 0.04, x)); }
+// Bare rock in rough layers. n: which way it faces. stones: a texture of gravel, which gives it its grain.
+vec3 rock(vec3 w, vec3 n, sampler2D grain) {
+	vec2 u = abs(n.x) > abs(n.z) ? w.zy : w.xy;
+	if (n.y > 0.75) u = w.xz;
+	float layer = w.y * 1.1 + 2.4 * ns(w.xz * 0.11) + 0.8 * ns(u * 0.6), band = ns(vec2(layer * 1.6, 3.0));
+	vec3 g = texture(grain, u / 2.9).rgb, h = texture(grain, u.yx / 11.0).rgb;
+	vec3 c = mix(vec3(0.120, 0.096, 0.070), vec3(0.250, 0.205, 0.150), band * 0.6 + 0.4 * ns(u * vec2(0.5, 1.3)));
+	c *= 0.30 + 0.80 * dot(g, vec3(1.0)) + 0.60 * dot(h, vec3(1.0));
+	return c * (0.62 + 0.38 * smoothstep(0.03, 0.22, abs(fract(layer * 0.8) - 0.5))); // cracks between the layers
+}
 float under(vec2 q) { return autumn + straw > 0.0 ? textureLod(woods, (q - CORNER) / (CELL * CELLS), 0.0).r : 0.0; }
 // Watered grass: greener, and most of all where it would be dry and yellow.
 vec3 greener(vec3 c, float long_) { return mix(c, mix(c, vec3(0.54, 1.0, 0.33) * dot(c, vec3(0.3, 0.6, 0.1)) * 0.98, mix(0.45, 0.80, long_)), lush); }

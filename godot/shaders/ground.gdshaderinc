@@ -156,6 +156,13 @@ void fragment() {
 	c = mix(c, mix(vec3(0.205, 0.290, 0.135), vec3(0.225, 0.312, 0.150), stripe(q.y / 11.0)), shorty);
 	c = mix(c, mix(vec3(0.275, 0.385, 0.195), vec3(0.292, 0.402, 0.208), stripe((q.x * 0.7 + q.y * 0.7) / 2.6)), isG);
 	c = mix(c, sand_c, sand);
+	float bare = 0.0;
+	vec3 lie = vec3(0.0, 1.0, 0.0);
+	if (rocky > 0.0) {
+		lie = normalize((INV_VIEW_MATRIX * vec4(NORMAL, 0.0)).xyz);
+		bare = rocky * smoothstep(0.80, 0.70, lie.y + (ns(q * 0.9) - 0.5) * 0.12) * (1.0 - sand) * smoothstep(1.0, 3.0, G);
+		bare = max(bare, rocky * (1.0 - smoothstep(1.3, 2.4, wp.y - WATER + (ns(q * 0.6) - 0.5) * 1.4)) * (1.0 - sand) * smoothstep(3.0, 9.0, min(F, G)));
+	}
 	// gravel: pressed flat and dusty where the wheels run, loose between them, thinning into the grass at the sides
 	vec2 qs = mat2(vec2(0.8, 0.6), vec2(-0.6, 0.8)) * q;
 	float rut = exp(-pow((fd.a + HALF_PATH - 0.62 + (ns(q * 0.5) - 0.5) * 0.22) / 0.24, 2.0)) * (0.65 + 0.5 * ns(q * 0.7 + 4.0));
@@ -200,7 +207,8 @@ void fragment() {
 		bump += sand * exp(-ds * 0.12) * vec2(0.0, 0.13 * cos(q.y * 34.0 + ns(q * 1.7) * 7.0));
 	}
 	if (way > 0.004) bump += way * exp(-ds * 0.10) * (1.0 - 0.7 * clamp(rut, 0.0, 1.0)) * 0.9 * (vec2(texture(stones, q / 1.2 + vec2(px, 0.0)).a, texture(stones, q / 1.2 + vec2(0.0, px)).a) - st.a);
-	if (lush > 0.0) c = mix(c, greener(c, lng), turfy);
+	if (lush > 0.0) c = mix(c, greener(c, lng), turfy * (1.0 - bare));
+	if (bare > 0.0) { c = mix(c, rock(wp, lie, stones), bare); turfy *= 1.0 - bare; bump *= 1.0 - bare; }
 	if (dry > 0.0) c = mix(c, paler(c, lng * smoothstep(first - 6.0, first + 5.0, min(F, G)) * 0.85 + lng * 0.15, q), turfy);
 	if (straw > 0.0) { // needles, lying every way
 		float lots = straw * smoothstep(0.12, 0.60, under(q) + (ns(q * 0.6) - 0.5) * 0.35 + (ns(q * 3.0) - 0.5) * 0.2) * lng * turfy;

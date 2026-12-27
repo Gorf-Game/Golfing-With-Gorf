@@ -36,7 +36,7 @@ void fragment() {
 	float trail = smoothstep(0.30, 0.95, crest) * smoothstep(0.52, 0.72, lace);
 	float foam = high * max(front * smoothstep(0.25, 0.5, lace), trail * 0.75);
 	foam = max(foam, (1.0 - smoothstep(1.0, 5.5 + 2.0 * sin(TIME * 0.5 + ns(q / 20.0) * 6.0), d)) * smoothstep(0.35, 0.62, lace) * 0.9);
-	foam = max(foam, smoothstep(0.80, 0.90, ns(q / vec2(7.0, 3.0) - go * TIME * 0.2) * 0.6 + ns(q * 0.7) * 0.4) * 0.5 * smoothstep(40.0, 120.0, d)); // white horses
+	foam = max(foam, smoothstep(0.80, 0.90, ns(q / vec2(4.0, 1.6) - go * TIME * 0.2) * 0.5 + ns(q * 1.1) * 0.3 + ns(q / 45.0) * 0.2) * 0.45 * smoothstep(40.0, 90.0, d) * exp(-ds * 0.004)); // white horses
 	foam = clamp(max(foam, hit.z), 0.0, 0.95);
 	under *= 1.0 + 0.7 * high * smoothstep(0.65, 0.92, crest); // light through the rising wave
 	float shade = cloud(q);

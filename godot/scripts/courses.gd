@@ -161,6 +161,11 @@ const LOOKS := {
 		wall = Color("b9a98a"), roof = Color("5a5f66"), flag = Vector3(.72, .56, .04),
 		sky = {low = Vector3(.72, .74, .73), mid = Vector3(.32, .50, .70), top = Vector3(.09, .24, .48), glow = Vector3(.44, .32, .17), shaded = Vector3(.34, .38, .43), sunlit = Vector3(.86, .78, .64), earth = Vector3(.30, .32, .27), clouds = .60}},
 
+	"coast": {sun = Vector3(.58, .47, .52), colour = Color(1.0, .90, .74), energy = 2.5, ambient = .74, haze = Color(.56, .64, .70), fog = .00022, rich = 1.06, hills = [Color("7d8a86"), Color("9aa7a8")], high = 0.0,
+		autumn = 0.0, bare = false, frost = 0.0, leaves = 0, falling = [Color("7f8a3a")], lush = .6, sand = Vector3(.74, .69, .58), rocky = 1.0, forest = .8, blooms = [],
+		wall = Color("e2dac8"), roof = Color("5b544c"), walls = [Color("b9a78a"), Color("d8cfbd"), Color("8d7a62"), Color("a59882"), Color("e4ddcf")], roofs = [Color("5f564c"), Color("4b4844"), Color("6d5a48"), Color("8a5a44")], pitch = .5, flag = Vector3(.72, .56, .04),
+		map = ["6f7748", "7b8350", "7f9150"], shoal = Vector3(.045, .17, .165), depths = Vector3(.008, .050, .085),
+		sky = {low = Vector3(.70, .76, .79), mid = Vector3(.28, .50, .74), top = Vector3(.06, .22, .52), glow = Vector3(.40, .30, .17), sunlit = Vector3(.88, .80, .66), earth = Vector3(.20, .27, .31), clouds = .70}},
 }
 
 ## The places in ALL of the courses you play a round on: all but the driving range.
@@ -184,4 +189,7 @@ const ALL := [
 	{name = "Auldmarram", time = "By the sea", season = "links", plan = Auldmarram.PLAN, twins = Auldmarram.TWINS, land = Auldmarram.LAND, pots = Auldmarram.POTS, out = Auldmarram.OUT, roads = Auldmarram.PATHS, houses = Auldmarram.HOUSES, sea = Auldmarram.SEA, shore = {sand = 26.0, rise = 46.0, dunes = 3.2, bed = .06}, lakes = [],
 		streams = [{at = Auldmarram.BURNS[0], wide = 2.7, bank = .85, deep = .45, wall = true, pace = .9}], bridges = [[-190.2, 1045.9, -176.0, 1046.5, .3, .75], [-85.6, 970.6, -82.9, 977.8, .5, .3], [-209.0, 991.8, -202.1, 996.1, .5, .3], [-168.6, 955.7, -163.9, 949.4, .5, .3], [-182.0, 1071.5, -178.0, 1077.1, .6, .3]],
 		house = [84.4, 1158.4, 13.0, 6.0, .945, 8.6], at = Vector2(1730, -860), rolls = .62, hills = .30, rim = 3.0, trees = 0, bushes = 3600, rough = 9},
+	{name = "Saltcliff", time = "Above the ocean", season = "coast", plan = Saltcliff.PLAN, twins = [], land = Saltcliff.LAND, relief = true, sandy = true, sea = Saltcliff.SEA, islets = Saltcliff.ISLETS, shore = {cliff = 7.0, bed = .22}, roads = Saltcliff.PATHS, houses = Saltcliff.HOUSES, lakes = [],
+		bridges = Saltcliff.BRIDGES,
+		streams = [{at = Saltcliff.BURNS[0], wide = 1.9, bank = .7, reach = 9.0}, {at = Saltcliff.BURNS[1], wide = 1.7, bank = .7, reach = 9.0}, {at = Saltcliff.BURNS[2], wide = 1.5, bank = .6, reach = 8.0}], house = [-664.0, -116.0, 13.0, 6.0, 1.45, 8.6], at = Vector2(1210, 2460), rolls = .22, hills = .5, trees = 2300, woods = 1.15, bushes = 700, rough = 11},
 ]

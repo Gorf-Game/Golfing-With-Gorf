@@ -6,7 +6,7 @@ func _ready() -> void:
 	get_window().mode = Window.MODE_WINDOWED; get_window().size = Vector2i(640, 360)
 	DisplayServer.window_set_vsync_mode(DisplayServer.VSYNC_DISABLED); Engine.max_fps = 0
 	var w := World.new(); add_child(w); w.set_wind(Vector2(3, 1))
-	var cam := Camera3D.new(); cam.fov = 62; cam.near = .06; cam.far = 2500; cam.cull_mask &= ~World.MIRRORED; add_child(cam)
+	var cam := Camera3D.new(); cam.fov = 62; cam.near = .06; cam.far = 9000 if Course.relief else 2500; cam.cull_mask &= ~World.MIRRORED; add_child(cam)
 	var tees := []; var greens := []
 	for i in range(0, 18, 6):
 		var h: Dictionary = Course.holes[i]

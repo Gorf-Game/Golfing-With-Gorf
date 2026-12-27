@@ -27,7 +27,15 @@ func _ready() -> void:
 		secs += time
 	print("drove all paths in ", roundi(secs), " s")
 	var run: Dictionary = Course.holes[0]; var l: Array = Course.lakes[3] if Course.lakes.size() > 3 else []; var at_house := Vector2(Course.house[0], Course.house[1])
-	for q: Array in [["green", run.gx - run.ex * 35, run.gz - run.ez * 35, atan2(run.ex, -run.ez)], ["lake", l[0] - 70 if l else Course.X1 - 180, l[1] if l else 600.0, PI / 2], ["clubhouse", at_house.x, at_house.y - 27, PI], ["edge", 0, -540, 0.0]] if on else [["green", 45, -300, 0.0], ["lake", 20, -205, PI / 2], ["clubhouse", -22, 45, PI], ["edge", 0, -540, 0.0]]: # straight at it for ten seconds
+	var shore := [] # from the last green to the nearest water, where there is a sea to drive into
+	if Course.relief:
+		var last: Dictionary = Course.holes[17]
+		for k in 720:
+			var p := Vector2(last.gx, last.gz) + Vector2.from_angle(k % 24 * TAU / 24) * (20 + k / 24 * 4)
+			if Course.d_sea(p.x, p.y) < -3: shore = [p.x, p.y]; break
+		var to := Vector2(shore[0] - last.gx, shore[1] - last.gz).normalized()
+		shore = [last.gx + to.x * (last.r + 6), last.gz + to.y * (last.r + 6), atan2(to.x, -to.y)]
+	for q: Array in [["green", run.gx - run.ex * 35, run.gz - run.ez * 35, atan2(run.ex, -run.ez)], ["lake", shore[0], shore[1], shore[2]] if shore else ["lake", l[0] - 70 if l else Course.X1 - 180, l[1] if l else 600.0, PI / 2], ["clubhouse", at_house.x, at_house.y - 27, PI], ["edge", 0, -540, 0.0]] if on else [["green", 45, -300, 0.0], ["lake", 20, -205, PI / 2], ["clubhouse", -22, 45, PI], ["edge", 0, -540, 0.0]]: # straight at it for ten seconds
 		b.x = q[1]; b.z = q[2]; b.yaw = q[3]; b.halt(); b.snap = true; b.pose(0, false)
 		for i in 600: step(b, 1, 0)
 		fail(Course.d_green(b.x, b.z) > 0 and not Course.is_wet(b.x, b.z) and Course.d_house(b.x, b.z) > 0 and not Course.is_out(b.x, b.z), "stopped by the " + q[0])
@@ -36,7 +44,7 @@ func _ready() -> void:
 		for i in 300: step(b, 1, 0); fail(Course.hyp(b.x - tree.x, b.z - tree.z) > .4, "stopped by a tree")
 	for i in 18: # parked near every tee and green, somewhere allowed
 		for at: Vector2 in [Vector2(Course.holes[i].tx, Course.holes[i].tz), Vector2(Course.holes[i].gx, Course.holes[i].gz)]:
-			b.x = 999; b.park(at.x, at.y, 0); fail(b.x < 900 and Course.d_green(b.x, b.z) > 0 and not Course.is_wet(b.x, b.z), "parks by hole %d" % (i + 1))
+			b.x = 9999; b.park(at.x, at.y, 0); fail(b.x < 9000 and Course.d_green(b.x, b.z) > 0 and not Course.is_wet(b.x, b.z), "parks by hole %d" % (i + 1))
 	# in, along, out, through the real controls
 	g.roam(false); b.park(g.P.x, g.P.z, 0); g.P.x = b.x - 1.5; g.P.z = b.z; g.ride(); fail(g.phase == "drive", "gets in"); b.v = 12
 	g.ride(); fail(b.stopping, "brakes before getting out")

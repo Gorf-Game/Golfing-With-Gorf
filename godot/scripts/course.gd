@@ -79,6 +79,7 @@ var drawn := false ## its fairways and greens have the shapes they have on a map
 var shape := PackedFloat32Array() ## those shapes, for tools/bake.tscn, before there is a stored course
 var seas: Array[PackedVector2Array] = [] ## the open sea, as outlines that reach far beyond the land
 var shore := {} ## how its edge lies: sand: how wide the beach is, rise: over how far the land comes up from it, dunes: how high they stand behind it, bed: how steeply the bottom falls away
+var relief: Array[Dictionary] = [] ## how high the real land lies, where a course is made after it: a fine net of the course, and a wide one of the country round it. See tools/maps.py
 var _outside := PackedVector2Array() ## what is out of bounds, besides the end of the land
 
 func _open() -> FileAccess:
@@ -110,11 +111,21 @@ func use(which: int) -> void:
 	for a: Array in about.get("sea", []):
 		var p := PackedVector2Array()
 		for q: Array in a: p.append(Vector2(q[0], q[1]))
-		for turn in 2: # round its corners
+		for turn in 1 if about.has("relief") else 2: # round its corners
 			var o := PackedVector2Array()
 			for k in p.size(): o.append(p[k].lerp(p[(k + 1) % p.size()], .25)); o.append(p[k].lerp(p[(k + 1) % p.size()], .75))
 			p = o
 		seas.append(p)
+	relief.clear()
+	if about.has("relief"):
+		var f := FileAccess.open(file("relief", "bin"), FileAccess.READ)
+		for part in 2:
+			var n := {x = f.get_float(), z = f.get_float(), step = f.get_float(), w = int(f.get_float()), h = int(f.get_float())}
+			var raw := f.get_buffer(n.w * n.h * 2)
+			n.y = PackedFloat32Array(); n.y.resize(n.w * n.h)
+			for i: int in n.w * n.h: n.y[i] = raw.decode_s16(i * 2) / 20.0
+			if part: n.sea = f.get_buffer(n.w * n.h)
+			relief.append(n)
 	if drawn: field = shape if shape else _open().get_buffer((NX + 1) * (NZ + 1) * 20).slice((NX + 1) * (NZ + 1) * 4).to_float32_array()
 	_wood.clear()
 	decks = []
@@ -136,7 +147,7 @@ func _plan() -> void:
 		if first:
 			for k in 23: line.append([fair_x(-15.0 * k), -15.0 * k])
 		elif a.size() == 2: line = a.duplicate(true)
-		elif about.has("fall"): # straight from bend to bend, with the corners rounded off
+		elif about.has("fall") or drawn and a.size() > 3: # straight from bend to bend, with the corners rounded off
 			line = a.duplicate(true)
 			for turn in 3:
 				var o := [line[0]]
@@ -206,7 +217,7 @@ func _plan() -> void:
 			var n := {h = [], b = [], l = [], p = [], s = []}
 			if seas: # the bits of shore within COAST, or else only whether it is all sea or all land
 				n.c = PackedVector2Array()
-				for a in seas:
+				for a in seas if not relief or absf(_wide_sea(x, z)) < 126 else []:
 					for k in a.size():
 						if Geometry2D.get_closest_point_to_segment(Vector2(x, z), a[k], a[(k + 1) % a.size()]).distance_to(Vector2(x, z)) < 26 + COAST: n.c.append_array([a[k], a[(k + 1) % a.size()]])
 				n.dry = -COAST if at_sea(Vector2(x, z)) else COAST
@@ -250,10 +261,14 @@ func at_sea(p: Vector2) -> bool:
 	for a in seas: if within(p, a): return true
 	return false
 
-## Whether a point is in an outline. Now and then the engine gives a wrong answer for a single point, level with a corner: so ask again right beside it.
+## Whether a point is in an outline. (Geometry2D's own now and then gives a wrong answer for a point level with a corner.)
 static func within(p: Vector2, outline: PackedVector2Array) -> bool:
-	var a := Geometry2D.is_point_in_polygon(p, outline)
-	return a if a == Geometry2D.is_point_in_polygon(p + Vector2(.013, .0071), outline) else Geometry2D.is_point_in_polygon(p + Vector2(-.0057, .0117), outline)
+	var in_ := false
+	var a := outline[-1]
+	for b in outline:
+		if (a.y > p.y) != (b.y > p.y) and p.x < a.x + (b.x - a.x) * (p.y - a.y) / (b.y - a.y): in_ = not in_
+		a = b
+	return in_
 
 ## How far from the sea a place is. Less than 0 in it. Never more than COAST. Also right for places beyond the land.
 func d_sea(x: float, z: float) -> float:
@@ -265,15 +280,50 @@ func d_sea(x: float, z: float) -> float:
 		var d := COAST
 		for k in range(0, c.size(), 2): d = minf(d, Geometry2D.get_closest_point_to_segment(p, c[k], c[k + 1]).distance_to(p))
 		return -d if at_sea(p) else d
+	if relief: return clampf(_wide_sea(x, z), -COAST, COAST)
 	var d := COAST
 	for a in seas:
 		for k in a.size(): d = minf(d, Geometry2D.get_closest_point_to_segment(p, a[k], a[(k + 1) % a.size()]).distance_to(p))
 	return -d if at_sea(p) else d
 
+## The same for a course with a relief, as near as its wide net knows.
+func _wide_sea(x: float, z: float) -> float:
+	var n: Dictionary = relief[1]
+	var u := clampf((x - n.x) / n.step, 0, n.w - 1.001)
+	var v := clampf((z - n.z) / n.step, 0, n.h - 1.001)
+	var k: int = int(v) * n.w + int(u)
+	var a: PackedByteArray = n.sea
+	return lerpf(lerpf(a.decode_s8(k), a.decode_s8(k + 1), u - int(u)), lerpf(a.decode_s8(k + n.w), a.decode_s8(k + n.w + 1), u - int(u)), v - int(v))
+
+## How high the real land is, with the corners of the net rounded off.
+func _real(n: Dictionary, x: float, z: float) -> float:
+	var u := clampf((x - n.x) / n.step, 1, n.w - 2.001)
+	var v := clampf((z - n.z) / n.step, 1, n.h - 2.001)
+	var i := int(u)
+	var j := int(v)
+	var a := u - i
+	var b := v - j
+	var y: PackedFloat32Array = n.y
+	var p := [(1 - a) * (1 - a) * (1 - a) / 6, (4 - 6 * a * a + 3 * a * a * a) / 6, 0.0, a * a * a / 6]
+	p[2] = 1 - p[0] - p[1] - p[3]
+	var q := [(1 - b) * (1 - b) * (1 - b) / 6, (4 - 6 * b * b + 3 * b * b * b) / 6, 0.0, b * b * b / 6]
+	q[2] = 1 - q[0] - q[1] - q[3]
+	var h := 0.0
+	for e in 4:
+		var k: int = (j + e - 1) * n.w + i - 1
+		h += q[e] * (p[0] * y[k] + p[1] * y[k + 1] + p[2] * y[k + 2] + p[3] * y[k + 3])
+	return h
+
 ## The land brought down to the sea.
 func _coast(h: float, x: float, z: float) -> float:
 	var d := d_sea(x, z)
 	if d >= COAST: return h
+	if shore.has("cliff"): # it breaks off, and more or less steeply from place to place
+		d += 2.2 * sin(x * .19 + 1.3 * sin(z * .11)) * sin(z * .23 + x * .07) + 1.0 * sin(x * .53 - z * .47)
+		var bed := maxf(WATER + minf(d, 0) * float(shore.bed) - .9, -9.0)
+		h = maxf(h, WATER + 1.4)
+		var foot := lerpf(bed, WATER + minf(1.6, (h - WATER) * .25), ss(-3.0, 1.5, d)) # rocks at its foot
+		return lerpf(foot, h, ss(.5, 1.5 + shore.cliff, d))
 	var low := WATER + d * .045 if d > 0 else maxf(WATER + d * float(shore.bed), -9.0)
 	h += shore.dunes * exp(-pow((d - shore.sand - 22) / 13, 2)) * (.55 + .45 * sin(x * .071 + z * .053) * cos(z * .037 - x * .029))
 	return lerpf(low, h, ss(shore.sand * .4, shore.sand * .4 + shore.rise, d))
@@ -287,6 +337,10 @@ func beyond(x: float, z: float) -> float:
 	var u := clampf(x, X0, X1 - .01)
 	var v := clampf(z, Z0, Z1 - .01)
 	var out := hyp(x - u, z - v)
+	if relief:
+		var y := lerpf(_mesh(u, v), _real(relief[1], x, z), ss(0, 120, out))
+		var d := d_sea(x, z)
+		return lerpf(-9.0, maxf(y, WATER + 2), ss(-20, 12, d)) if seas and d < 20 and out > .5 else y
 	var h := lerpf(_mesh(u, v), 7.0 + about.hills * 9 * (sin(x * .0061 + 1) * cos(z * .0052) + .5 * sin(x * .013 - z * .011)) + .004 * out, ss(0, 160, out))
 	return _coast(h, x, z) if seas and out > .5 else h
 
@@ -451,7 +505,7 @@ func _shape(h: Dictionary, which := -1) -> Dictionary:
 	return {back = rng.randf_range(.006, .014), side = rng.randf_range(-.014, .014), step = rng.randf_range(.20, .38), x = cos(way), z = sin(way), at = rng.randf_range(-3.0, 1.0), bumps = bumps}
 
 ## Greens (course times 100 and hole) whose first shape came out too steep or too flat, and which one they have instead.
-const ANOTHER := {1: 1, 2: 2, 3: 4, 5: 6, 12: 6, 104: 6, 105: 6, 109: 3, 113: 7, 204: 1, 206: 5, 208: 6, 211: 8, 302: 6, 303: 2, 309: 5, 310: 4, 312: 8, 314: 4, 406: 5, 417: 4, 602: 1, 604: 3, 605: 2, 611: 1, 613: 1, 616: 3, 617: 7}
+const ANOTHER := {1: 1, 2: 2, 3: 4, 5: 6, 12: 6, 104: 6, 105: 6, 109: 3, 113: 7, 204: 1, 206: 5, 208: 6, 211: 8, 302: 6, 303: 2, 309: 5, 310: 4, 312: 8, 314: 4, 406: 5, 417: 4, 602: 1, 604: 3, 605: 2, 611: 1, 613: 1, 616: 3, 617: 7, 702: 11, 703: 7, 705: 13, 707: 9, 708: 8, 709: 2, 710: 8, 711: 5, 712: 3, 713: 11, 714: 10, 715: 2, 716: 4, 717: 3, 718: 11}
 
 func humps(q: Dictionary, x: float, z: float, e: float) -> float:
 	var k := 1 - ss(-1.5, 3.0 if q.has("island") else 6.0, e)
@@ -607,9 +661,10 @@ func tee_here(x: float, z: float) -> int:
 
 func d_bunker(x: float, z: float) -> float:
 	var d := minf(_sand(x, z), d_pot(x, z)) if pots else _sand(x, z)
-	return minf(d, d_beach(x, z)) if seas and shore.sand else d
+	return minf(d, d_beach(x, z)) if seas and shore.get("sand", 0) else d
 
 func _sand(x: float, z: float) -> float:
+	if about.has("sandy"): return _sample(field, 4, 2, x, z) # they have the shapes they have on a map
 	var d := 1e9
 	for b: Array in near(x, z).b: d = minf(d, blob(x, z, b[0], b[1], b[2]))
 	return d
@@ -676,10 +731,11 @@ func _wide(x: float, z: float) -> float: # the land away from the first hole, be
 	if mats: # you look down on it from the mats, and its far end rises, so that every green shows. Banks round it
 		var d_edge := _field_edge(x, z)
 		h = lerpf(2.9 + .25 * (h - 9.7) + 8 * ss(110, 350, 300 - z) + 4 * ss(281, 296, z), h + 3 * ss(10, 70, d_edge), ss(-6, 46, d_edge))
+	if relief: h = _real(relief[0], x, z) + (_rolls(x, z) - 4.3) * about.rolls
 	var e := minf(minf(x - X0, X1 - x), minf(z - Z0, Z1 - z))
-	h += about.get("rim", 13) * (1 - ss(0, 80, e))
+	if not relief: h += about.get("rim", 13) * (1 - ss(0, 80, e))
 	if about.has("fall"): h += about.fall * (1 - ss(-460, 60, z)) # the whole course falls away from the clubhouse
-	if h < 2.5: h = 2.5 - (2.5 - h) * .25
+	if h < 2.5 and not relief: h = 2.5 - (2.5 - h) * .25
 	if seas: h = _coast(h, x, z)
 	var d := 1e3
 	for l: Array in near(x, z).l: d = minf(d, _lake(l, x, z))
