@@ -187,6 +187,9 @@ const LOOKS := {
 static func played() -> Array:
 	return range(ALL.size()).filter(func(i: int) -> bool: return not ALL[i].has("mats"))
 
+## A few words on where or when it is.
+static func setting(i: int) -> String: return "Endless balls" if ALL[i].has("mats") else ALL[i].time
+
 ## The place of the driving range in ALL.
 static func practice() -> int:
 	for i in ALL.size(): if ALL[i].has("mats"): return i
