@@ -75,7 +75,7 @@ var rise := 0.0
 var dip := 0.0 ## knees bending as you land
 var _yaw_was := 0.0
 
-var sens := 1.0
+var sens := {camera = 1.0, swing = 1.0} ## how far the mouse goes: for the club, and for everything else
 var dropping := false ## your ball is about to be put where you chose to drop it
 var jumps := true ## when you host: players may go straight to their ball or the next tee
 var matched := false ## when you host: match play, not stroke play
@@ -144,7 +144,7 @@ func _ready() -> void:
 	hud.hosting = func() -> bool: return party.net != null and party.host
 	hud.grouped = func() -> bool: return party.net != null
 	hud.dropped.connect(take_drop)
-	hud.sensed.connect(func(to: float) -> void: sens = to)
+	hud.sensed.connect(func(what: String, to: float) -> void: sens[what] = to)
 	hud.join_game.connect(func(code: String, host: bool) -> void:
 		_save()
 		party.start(hud.nick.text, code, host))
@@ -313,7 +313,8 @@ func _load() -> void:
 	var c := ConfigFile.new()
 	c.load("user://settings.cfg")
 	Keys.from(c)
-	sens = clampf(float(c.get_value("game", "sensitivity", 1.0)), .01, 4)
+	sens.camera = clampf(float(c.get_value("game", "sensitivity", 1.0)), .01, 4)
+	sens.swing = clampf(float(c.get_value("game", "swing_sensitivity", sens.camera)), .01, 4) # there was one for both before: the swing starts at that
 	sw.pace = clampi(int(c.get_value("game", "pace", 1)), 0, 2)
 	quality = clampi(int(c.get_value("game", "quality", 1)), 0, 2)
 	fine = clampi(int(c.get_value("game", "fine", 2)), 0, 2)
@@ -358,14 +359,14 @@ func _save() -> void:
 		for k: String in rounds[i]: c.set_value(_part(i), k, rounds[i][k])
 		c.set_value(_part(i), "layout", Courses.ALL[i].get("layout", 1))
 	c.set_value("game", "course", home)
-	c.set_value("game", "sensitivity", sens); c.set_value("game", "pace", sw.pace); c.set_value("game", "quality", quality); c.set_value("game", "fine", fine); c.set_value("game", "chase", chasing); c.set_value("game", "jumps", jumps); c.set_value("game", "match", matched); c.set_value("game", "fps", counting); c.set_value("game", "look", outfit.pack())
+	c.set_value("game", "sensitivity", sens.camera); c.set_value("game", "swing_sensitivity", sens.swing); c.set_value("game", "pace", sw.pace); c.set_value("game", "quality", quality); c.set_value("game", "fine", fine); c.set_value("game", "chase", chasing); c.set_value("game", "jumps", jumps); c.set_value("game", "match", matched); c.set_value("game", "fps", counting); c.set_value("game", "look", outfit.pack())
 	c.set_value("game", "muted", Sfx.muted); c.set_value("game", "name", hud.nick.text)
 	for k: String in Sfx.KINDS: c.set_value("sound", k, Sfx.level[k])
 	Keys.to(c)
 	c.save("user://settings.cfg")
 
 func _options() -> void:
-	hud.show_sens(sens)
+	for k: String in sens: hud.show_sens(k, sens[k])
 	hud.show_options({pace = sw.pace, jumps = int(jumps), scoring = int(matched), chase = int(chasing), quality = quality, fine = fine, fps = int(counting), full = int(_is_full()), sound = int(not Sfx.muted)})
 	if hud.meter.visible != counting: hud.meter.watch(counting)
 	hud.show_sound()
@@ -568,7 +569,7 @@ func _unhandled_input(e: InputEvent) -> void:
 	if paused: return
 	if e is InputEventMouseMotion:
 		# the same units as a browser: physical pixels, less the screen's zoom
-		var k := sens / maxf(1, DisplayServer.screen_get_dpi() / 96.0)
+		var k: float = (sens.swing if _on_club() else sens.camera) / maxf(1, DisplayServer.screen_get_dpi() / 96.0)
 		move(clampf(e.screen_relative.x * k, -250, 250), clampf(e.screen_relative.y * k, -250, 250))
 	elif e is InputEventMouseButton:
 		if relief: return # the pointer is free, to choose with
@@ -619,6 +620,10 @@ func _unhandled_input(e: InputEvent) -> void:
 			elif k == KEY_5: set_club(2 if club == 4 else 4)
 			elif k in [KEY_4, KEY_6, KEY_7, KEY_8, KEY_9]: set_club(k - KEY_1)
 			elif k == KEY_0: set_club(club + 1 if club >= Ball.WEDGE and club < Ball.PUTTER - 1 else Ball.WEDGE)
+
+## The mouse moves the club now, not the view: the last case in move.
+func _on_club() -> bool:
+	return phase == "swing" and not held.scope_up and not hud.wheel.visible
 
 var _aimed := false ## the marks on the ground are out of date. A quick mouse moves many times in a frame, and they need drawing only once
 func move(dx: float, dy: float) -> void:
