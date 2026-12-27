@@ -264,7 +264,8 @@ def folds(p, d, how=0.0022):
 def collar(p, tall=0.046, thick=0.0060, out=0.018, gap=True):
     y = p[..., 1] - (HIP + 0.548) - (p[..., 2] - 0.014) * 0.30
     r = np.hypot(p[..., 0] / 1.0, (p[..., 2] - 0.013) / 0.96)
-    ring = np.maximum(np.abs(r - 0.064 - out * step(tall, 0, y)) - thick, np.maximum(-y - 0.012, y - tall))
+    low = 0.012 + 0.055 * step(0.0, 0.055, p[..., 2])  # at the back it goes on down into the shirt, or there is a slit under it; shaders/cloth.gdshader gives that part the shirt's colour
+    ring = np.maximum(np.abs(r - 0.064 - out * step(tall, 0, y)) - thick, np.maximum(-y - low, y - tall))
     if gap:
         ring = cut(ring, np.maximum(np.abs(p[..., 0]) - 0.012 - 0.5 * np.maximum(y, 0), p[..., 2] + 0.02), 0.004)
     return ring

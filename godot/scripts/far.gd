@@ -174,7 +174,7 @@ static func _rock(v: int) -> ArrayMesh:
 		return p
 	for i in 12:
 		for j in 6: # its underside is never seen
-			for q: Array in [[0, 0], [1, 0], [1, 1], [0, 0], [1, 1], [0, 1]]: st.add_vertex(at.call(i + q[0], j + q[1]))
+			for q: Array in [[0, 0], [1, 1], [1, 0], [0, 0], [0, 1], [1, 1]]: st.add_vertex(at.call(i + q[0], j + q[1]))
 	st.generate_normals()
 	return st.commit()
 

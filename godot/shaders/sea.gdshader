@@ -29,11 +29,11 @@ void fragment() {
 	vec3 look = mix(low, mid, smoothstep(0.0, 0.42, abs(r.y))) * 0.92;
 	vec3 under = mix(shoal, depths, 1.0 - exp(-d * 0.035)) * (0.85 + 0.3 * ns(q / 140.0));
 	// the waves coming in: each a line along the shore that steepens, breaks and spreads out as lace
-	float swell = d / 15.0 + TIME * 0.11 + ns(q / 34.0) * 1.3, crest = fract(swell), id = floor(swell);
+	float swell = d / 15.0 + TIME * 0.11 + ns(q / 34.0) * 1.3 + ns(q / 4.5) * 0.16 + ns(q * 1.4) * 0.05, crest = fract(swell), id = floor(swell);
 	float lace = ns(q * 0.9 + id * 3.0) * 0.5 + ns(q * 2.7) * 0.3 + ns(q * 7.0) * 0.2;
 	float high = smoothstep(46.0, 14.0, d + 20.0 * (hs(vec2(id, 4.0)) - 0.5)) * smoothstep(0.30, 0.55, ns(q / 48.0 + id * 5.0));
 	float front = smoothstep(0.90, 0.97, crest) * (1.0 - smoothstep(0.985, 1.0, crest));
-	float trail = smoothstep(0.30, 0.95, crest) * smoothstep(0.52, 0.72, lace);
+	float trail = smoothstep(0.30, 0.95, crest) * (1.0 - smoothstep(0.975, 1.0, crest)) * smoothstep(0.52, 0.72, lace);
 	float foam = high * max(front * smoothstep(0.25, 0.5, lace), trail * 0.75);
 	foam = max(foam, (1.0 - smoothstep(1.0, 5.5 + 2.0 * sin(TIME * 0.5 + ns(q / 20.0) * 6.0), d)) * smoothstep(0.35, 0.62, lace) * 0.9);
 	foam = max(foam, smoothstep(0.80, 0.90, ns(q / vec2(4.0, 1.6) - go * TIME * 0.2) * 0.5 + ns(q * 1.1) * 0.3 + ns(q / 45.0) * 0.2) * 0.45 * smoothstep(40.0, 90.0, d) * exp(-ds * 0.004)); // white horses

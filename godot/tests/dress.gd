@@ -70,9 +70,23 @@ func _ready() -> void:
 	var glover := Look.new(); glover.v.lefty = 1
 	fail(glover.gloved(1) and not glover.gloved(0), "and wears the one glove on the right hand")
 	fail(furthest < .03, "hands on the club at every size (at most %.3f m off)" % furthest)
+	# a wrist gives only so far: how much the forearm and the hand disagree
+	var bent := func(b: Figure, i: int) -> float: return rad_to_deg(b._bones.get_bone_pose([Figure.FORE_L, Figure.FORE_R][i]).basis.y.angle_to(b.hands[i].basis.orthonormalized() * (Figure.UP_ARM * Vector3([-1, 1][i], 1, 1))))
+	var stood := Figure.new(); add_child(stood); stood.wear(Look.new()); stood.ease(0)
+	fail(bent.call(stood, 1) < 35, "standing with a club the wrist is nearly straight (%.0f degrees)" % bent.call(stood, 1)); stood.queue_free()
+	var most := 0.0
+	for a: float in [0.0, .7, 1.4, 2.2, 2.6, -.7, -1.5, -2.2]:
+		var o := Other.new(0, "x"); add_child(o); o.dress(Look.new().pack())
+		var v := range(Other.SIZE).map(func(_i: int) -> float: return 0.0); v[Other.A] = a; v[Other.HAND] = a
+		o.hear(Other.check({"r": 1.0, "h": 1.0, "c": 6.0, "v": v})); o.v = o.news.v; o._pose(.02)
+		for i in 2: most = maxf(most, bent.call(o.body, i))
+		o.queue_free()
+	fail(most < 65, "nor does it break anywhere in a swing (at most %.0f degrees)" % most)
+	var lighter := ["face_0", "top_polo", "hand_grip", "hair_short", "beard_0"].filter(func(n: String) -> bool: return RenderingServer.mesh_get_surface(Figure.part(n).get_rid(), 0).get("lods", []).size() < 3)
+	fail(lighter.is_empty(), "every part has simpler versions for further away %s" % [lighter])
 	var g: Node3D = load("res://main.tscn").instantiate(); add_child(g); g.outfit = Look.new(); g._save()
 	g.hud._start_b.look.pressed.emit(); await get_tree().process_frame
-	var w: Wardrobe = g.hud.wardrobe; fail(w.visible, "the title screen opens it")
+	var w: Wardrobe = g.hud.wardrobe; fail(w.visible, "the title screen opens it"); fail(get_viewport().disable_3d, "the course is not drawn behind it")
 	for t: String in Wardrobe.TABS:
 		w._tabs[t].pressed.emit(); fail(buttons(w).size() > 5 or t == "Body" and w._rows.find_children("*", "HSlider", true, false).size() == 2, "%s: %d to choose from" % [t, buttons(w).size()])
 	w._tabs.Body.pressed.emit()
@@ -86,7 +100,7 @@ func _ready() -> void:
 	w._tabs.Gloves.pressed.emit()
 	for b: Button in buttons(w): if b.get_meta("spot") == ["glove", 0]: b.pressed.emit(); break
 	var e := InputEventAction.new(); e.action = "ui_cancel"; e.pressed = true; g._unhandled_input(e)
-	fail(not w.visible and g.outfit.v.legs == 2 and g.outfit.v.height == 46 and g.outfit.v.weight == 20 and g.hud.start.visible, "Esc keeps them and goes back")
+	fail(not w.visible and g.outfit.v.legs == 2 and g.outfit.v.height == 46 and g.outfit.v.weight == 20 and g.hud.start.visible, "Esc keeps them and goes back"); fail(not get_viewport().disable_3d, "and the course is drawn again")
 	var c := ConfigFile.new(); c.load("user://settings.cfg"); fail(Look.from(c.get_value("game", "look")).v == g.outfit.v, "they are remembered")
 	g._menu("go"); g.pause(true); g._menu("look"); fail(w.visible, "the Esc menu opens it too"); w.close(); fail(g.hud.menu.visible and g.paused, "and it comes back to the menu"); g.pause(false)
 	print("problems: ", bad); get_tree().quit()

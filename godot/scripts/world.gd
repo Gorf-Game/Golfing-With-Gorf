@@ -158,13 +158,15 @@ func _light() -> void:
 	sun.basis = Basis.looking_at(-dir)
 	sun.light_color = look.colour
 	sun.light_energy = look.energy
-	sun.light_angular_distance = .5
+	sun.light_angular_distance = 0
+	sun.shadow_blur = 1.1
 	sun.layers = 2 # not in the lakes
+	sun.sky_mode = DirectionalLight3D.SKY_MODE_LIGHT_ONLY # the sky paints its own sun. Two suns taking turns would have the light from the whole sky worked out again every frame
 	sun.shadow_enabled = true
 	sun.directional_shadow_mode = DirectionalLight3D.SHADOW_PARALLEL_4_SPLITS
 	sun.directional_shadow_max_distance = 260
-	sun.directional_shadow_split_1 = .035
-	sun.directional_shadow_split_2 = .12
+	sun.directional_shadow_split_1 = .022
+	sun.directional_shadow_split_2 = .09
 	sun.directional_shadow_split_3 = .38
 	sun.directional_shadow_blend_splits = true
 	sun.shadow_bias = .03
@@ -173,7 +175,6 @@ func _light() -> void:
 	# the lakes have a sun of their own, with one plain set of shadows instead of four fine ones: the ripples hide the difference
 	_mirror_sun = sun.duplicate()
 	_mirror_sun.layers = MIRRORED
-	_mirror_sun.light_angular_distance = 0
 	_mirror_sun.directional_shadow_mode = DirectionalLight3D.SHADOW_ORTHOGONAL
 	_mirror_sun.directional_shadow_blend_splits = false
 	_mirror_sun.directional_shadow_max_distance = 150
@@ -197,9 +198,7 @@ func _light() -> void:
 	env.fog_sky_affect = 0.0
 	env.fog_aerial_perspective = .5
 	env.fog_sun_scatter = .25
-	env.ssao_enabled = true
-	env.ssao_radius = 1.4
-	env.ssao_intensity = 2.2
+	# no shading of nooks (SSAO): it showed next to nothing here, and has everything drawn twice
 	env.adjustment_enabled = true
 	env.adjustment_contrast = 1.04
 	env.adjustment_saturation = look.rich
@@ -353,8 +352,6 @@ func _lakes() -> void:
 	var e: Environment = env.duplicate()
 	e.tonemap_mode = Environment.TONE_MAPPER_LINEAR
 	e.tonemap_exposure = 1
-	e.ssao_enabled = false
-	e.ssil_enabled = false
 	e.glow_enabled = false
 	e.adjustment_enabled = false
 	_mirror_cam.environment = e
@@ -402,12 +399,14 @@ func water(dt: float, eye: Vector3) -> void:
 var _look := 0
 var _wet := false
 var _from := Vector3.INF
+var _house_top := -1e9
 ## Whether some of a lake is in the picture and not behind a hill. Tried at points all over it.
 func _lake_seen(l: Array, cam: Camera3D) -> bool:
 	var mid := Vector3(l[0], Course.WATER, l[1])
 	var r: float = maxf(l[2], l[3]) * 1.5
 	var eye := cam.position
-	if eye.distance_to(mid) > r + 420 or not cam.get_frustum().all(func(p: Plane) -> bool: return p.distance_to(mid) < r): return false
+	var sides := cam.get_frustum()
+	if eye.distance_to(mid) > r + 420 or not sides.all(func(p: Plane) -> bool: return p.distance_to(mid) < r): return false
 	if eye.distance_to(mid) < r + 15: return true
 	var along := Vector2(cos(l[4]), sin(l[4]))
 	for ring: float in [0.0, .6, 1.15]:
@@ -415,12 +414,16 @@ func _lake_seen(l: Array, cam: Camera3D) -> bool:
 			var a := i * TAU / 10
 			var p: Vector2 = Vector2(l[0], l[1]) + (along * cos(a) * l[2] + along.orthogonal() * sin(a) * l[3]) * ring
 			if Course.ground(p.x, p.y) > Course.WATER + .2: continue
+			if sides.any(func(q: Plane) -> bool: return q.distance_to(Vector3(p.x, Course.WATER, p.y)) > 4): continue # out of the picture
 			var far := Vector2(eye.x, eye.z).distance_to(p)
 			var steps := clampi(int(far / 5), 4, 60)
 			var clear := true
 			for k in range(1, steps):
 				var t := float(k) / steps
-				if Course.ground(lerpf(eye.x, p.x, t), lerpf(eye.z, p.y, t)) > lerpf(eye.y, Course.WATER, t) + .4:
+				var x := lerpf(eye.x, p.x, t)
+				var z := lerpf(eye.z, p.y, t)
+				var y := lerpf(eye.y, Course.WATER, t)
+				if Course.ground(x, z) > y + .4 or y < _house_top and Course.d_house(x, z) < -.3:
 					clear = false
 					break
 			if clear: return true
@@ -432,19 +435,72 @@ func _reflect(cam: Camera3D) -> void:
 	if _look <= 0 or cam.position.distance_to(_from) > 3:
 		_look = 8
 		_from = cam.position
-		_wet = mirrors > 0 and cam.position.y > Course.WATER and Course.waters.any(_lake_seen.bind(cam))
+		_in_sight = Course.waters.filter(_lake_seen.bind(cam)) if mirrors > 0 and cam.position.y > Course.WATER else []
+		_wet = not _in_sight.is_empty()
 	var seen := _wet and mirrors > 0
+	var was := mirror.render_target_update_mode != SubViewport.UPDATE_DISABLED
 	mirror.render_target_update_mode = SubViewport.UPDATE_ALWAYS if seen else SubViewport.UPDATE_DISABLED
-	_lake.set_shader_parameter("mirrored", 1.0 if mirrors else 0.0)
+	_lake.set_shader_parameter("mirrored", 1.0 if seen else 0.0) # a sliver that was missed shows the colours of the sky
 	if not seen: return
-	var size := Vector2i(Vector2(get_window().size) * (.6 if mirrors > 1 else .45))
+	var full := Vector2(get_window().size)
+	if not was: _crop = Rect2()
+	_crop_to(_lake_rect(cam, full))
+	var size := Vector2i((full * _crop.size * (.6 if mirrors > 1 else .45)).round())
 	if mirror.size != size: mirror.size = size
+	_lake.set_shader_parameter("crop", Vector4(_crop.position.x, _crop.position.y, _crop.size.x, _crop.size.y))
 	var b := cam.global_basis
 	var flip := func(v: Vector3) -> Vector3: return Vector3(v.x, -v.y, v.z)
 	_mirror_cam.global_transform = Transform3D(Basis(flip.call(b.x), -flip.call(b.y), flip.call(b.z)), Vector3(cam.position.x, 2 * Course.WATER - cam.position.y, cam.position.z))
-	_mirror_cam.fov = cam.fov
-	_mirror_cam.near = .3
-	_mirror_cam.far = cam.far
+	# only the part of the picture that a lake can show
+	const NEAR := .3
+	var high := 2 * NEAR * tan(deg_to_rad(cam.fov) / 2)
+	var mid := _crop.get_center() - Vector2(.5, .5)
+	_mirror_cam.set_frustum(high * _crop.size.y, Vector2(mid.x * high * full.x / full.y, -mid.y * high), NEAR, cam.far)
+
+var _in_sight := [] ## the lakes that are in sight
+var _crop := Rect2(0, 0, 1, 1) ## which part of the picture in the lakes is drawn, from its top left
+var _roomy := 0 ## for how many frames a smaller part would have done
+
+## The part of the picture in the lakes that is needed for the ones in sight, with room for the ripples to push it about.
+func _lake_rect(cam: Camera3D, full: Vector2) -> Rect2:
+	const ALL := Rect2(0, 0, 1, 1)
+	var lo := Vector2.INF
+	var hi := -Vector2.INF
+	var to := cam.global_transform.affine_inverse()
+	var tall := tan(deg_to_rad(cam.fov) / 2)
+	for l: Array in _in_sight:
+		var turn := Vector2(cos(l[4]), sin(l[4]))
+		var rim: Array[Vector3] = []
+		for i in 24:
+			var a := i * TAU / 24
+			var p: Vector2 = Vector2(l[0], l[1]) + (turn * cos(a) * l[2] + turn.orthogonal() * sin(a) * l[3]) * 1.5
+			rim.append(to * Vector3(p.x, Course.WATER, p.y))
+		for i in 24:
+			var q := rim[i]
+			var r := rim[(i + 1) % 24]
+			for v: Vector3 in [q] if q.z < -.5 else [] if r.z >= -.5 else [q.lerp(r, (-.5 - q.z) / (r.z - q.z))]: # what is beside or behind you ends where the picture does
+				var u := Vector2(v.x * full.y / full.x, -v.y) / (-v.z * tall) * .5 + Vector2(.5, .5)
+				lo = lo.min(u); hi = hi.max(u)
+			if q.z < -.5 and r.z >= -.5:
+				var v := q.lerp(r, (-.5 - q.z) / (r.z - q.z))
+				var u := Vector2(v.x * full.y / full.x, -v.y) / (-v.z * tall) * .5 + Vector2(.5, .5)
+				lo = lo.min(u); hi = hi.max(u)
+	if lo.x > hi.x: return ALL
+	var out := Rect2(lo.x, 1 - hi.y, hi.x - lo.x, hi.y - lo.y).intersection(ALL)
+	out = out.grow_individual(.05, .09, .05, .09)
+	var from := (out.position * 8).floor() / 8
+	return Rect2(from, ((out.end * 8).ceil() / 8) - from).intersection(ALL)
+
+## Takes more of the picture at once when it is needed, and less only after a while, since every new size costs a moment.
+func _crop_to(want: Rect2) -> void:
+	if not want.has_area(): want = Rect2(0, 0, 1, 1)
+	if not _crop.encloses(want):
+		_crop = want
+		_roomy = 0
+	elif _crop != want:
+		_roomy += 1
+		if _roomy > 90: _crop = want; _roomy = 0
+	else: _roomy = 0
 
 ## A cup in the ground: a cut edge of soil, then the white liner.
 func _cup(at: Vector2) -> void:
@@ -765,6 +821,7 @@ func _house() -> void:
 	for x: float in [-1, 1]:
 		for z: float in [-1, 1]: floor_y = maxf(floor_y, Course.ground(h[0] + x * h[2], h[1] + z * h[3]))
 	root.position = Vector3(h[0], floor_y + .1, h[1])
+	_house_top = floor_y + 3.1
 	root.rotation.y = h[4]
 	add_child(root)
 	var wall := plain(look.get("wall", Color("d9cfb8")))
@@ -924,12 +981,10 @@ func follow(cam: Camera3D, ball: Vector3, contour: float) -> void:
 	leaves.position = Vector3(cam.position.x, Course.ground(cam.position.x, cam.position.z) + 6.5, cam.position.z) - Vector3(_breeze.x, 0, _breeze.y) * 3 + Vector3(d.x, 0, d.z) * 11
 	_reflect(cam)
 
-## 0: none, 1: evenly soft, 2: softer the further they fall, which takes three times the work.
-func shadows(how: int) -> void:
-	sun.shadow_enabled = how > 0
-	_mirror_sun.shadow_enabled = how > 0
-	sun.light_angular_distance = .5 if how > 1 else 0.0
-	sun.shadow_blur = 1.0 if how > 1 else 1.6
+## Evenly soft. Softer the further they fall would take three times the work.
+func shadows(on: bool) -> void:
+	sun.shadow_enabled = on
+	_mirror_sun.shadow_enabled = on
 
 ## Where the net over a green goes: a point it passes through, and which way. Tells whether it lies there; it only moves when it may.
 func lay_net(at: Vector2, way: Vector2, may: bool) -> bool:

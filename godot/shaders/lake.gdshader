@@ -6,6 +6,7 @@ render_mode diffuse_lambert, ambient_light_disabled;
 uniform sampler2D mirror : filter_linear, repeat_disable;
 uniform sampler2D ripples : hint_normal, filter_linear_mipmap_anisotropic, repeat_enable;
 uniform float mirrored = 0.0;
+uniform vec4 crop = vec4(0.0, 0.0, 1.0, 1.0); // the part of the screen that the picture covers
 uniform float blow = 2.0;
 uniform vec3 sun_dir;
 uniform vec4 fish[6]; // x, z, which way, how long. Less than 0 long: a golden one
@@ -42,7 +43,7 @@ void fragment() {
 	if (mirrored > 0.5) {
 		vec2 push = s * vec2(0.9, 1.6) / (1.0 + ds * 0.012);
 		vec2 uv = vec2(SCREEN_UV.x, 1.0 - SCREEN_UV.y) + (VIEW_MATRIX * vec4(push.x, 0.0, push.y, 0.0)).xz * vec2(1.0, -1.0) * 0.55;
-		look = textureLod(mirror, clamp(uv, vec2(0.002), vec2(0.998)), 0.0).rgb;
+		look = textureLod(mirror, clamp((uv - crop.xy) / crop.zw, vec2(0.002), vec2(0.998)), 0.0).rgb;
 	}
 	vec3 under = mix(vec3(0.125, 0.105, 0.055), vec3(0.012, 0.030, 0.026), 1.0 - exp(-deep * 2.2)) * cloud(q);
 	if (ds < 45.0) for (int i = 0; i < 6; i++) { // fish, not far down

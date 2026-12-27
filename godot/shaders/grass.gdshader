@@ -48,6 +48,8 @@ void vertex() {
 		if (m.w < 0.45 && sht > -9.0) hgt = max(hgt, 0.085); // ragged bunker lip
 		if (kind == 1 && sht < 0.1) hgt = 0.0;
 		if (kind == 2) hgt *= step(0.35, dp);
+		// mown blades are thinner than a dot of the screen a few steps away. There they only flicker, and the ground has the look of them
+		if (kind == 0 && sht < 0.6) hgt *= mix(1.0, smoothstep(5.2, 3.6, distance(root, mid)), smoothstep(0.6, 0.0, sht));
 		if (m.z < 0.0 || m.w < 0.0 || m.x < -1.25) hgt = 0.0;
 		if (rocky > 0.0) hgt *= 1.0 - smoothstep(0.65, 0.95, length(sl));
 		hgt *= 1.0 + 0.35 * dry * dp;
@@ -91,6 +93,7 @@ void vertex() {
 			gc = mix(gc, vec3(0.52, 0.58, 0.63), frost * rime(root) * mix(0.15, 0.85, h * h) * mix(0.95, 0.55, cut));
 		}
 		gc *= cloud(root);
+		if (hgt <= 0.0) VERTEX = vec3(0.0, -500.0, 0.0);
 	}
 	sd = bl.z;
 }

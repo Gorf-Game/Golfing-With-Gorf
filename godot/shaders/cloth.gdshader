@@ -25,6 +25,7 @@ varying vec3 way_out;
 #include "weave.gdshaderinc"
 uniform float belly = 0.0; // for tops and trousers: -1 slim, 1 heavy
 uniform vec3 lean = vec3(0.0, 1.0, 0.0); // which way the trunk goes
+uniform vec3 across = vec3(1.0, 0.0, 0.0); // and its right side
 
 void vertex() {
 	at = vec3(UV, UV2.x);
@@ -32,7 +33,8 @@ void vertex() {
 	if (belly != 0.0) { // rounder at the waist, most of all in front
 		float wide = at.y > 1.09 ? 0.125 : 0.080, up = (at.y - 1.09) / wide; // it hangs a little over the belt
 		float out_ = belly * (1.0 - smoothstep(0.17, 0.23, abs(at.x))) * exp(-up * up) * (belly > 0.0 ? mix(0.020, 0.085, smoothstep(0.03, -0.10, at.z)) : 0.008);
-		VERTEX += NORMAL * out_;
+		vec2 d = at.xz / max(length(at.xz), 0.02); // away from the middle, not along NORMAL: that pulls pockets and hems apart
+		VERTEX += (across * d.x + cross(across, lean) * d.y) * out_;
 		NORMAL = normalize(NORMAL + lean * out_ * 2.0 * up / wide);
 	}
 }
@@ -87,6 +89,10 @@ void fragment() {
 		vec3 e = (at - vec3(0.0, 1.486, -0.115)) / vec3(0.050, 0.120, 0.075);
 		float d = (length(e) - 1.0) * 0.05, w = fwidth(d) + 0.0001;
 		second = smoothstep(w, -w, d);
+	}
+	if ((made == 1 || made == 8 || made == 9) && at.z > 0.02 && at.y > 1.38 && abs(at.x) < 0.12) { // at the back a collar goes on down inside the shirt: only what stands above it is the collar
+		float d = at.y - 1.477 - (at.z - 0.014) * 0.30, w = fwidth(d) + 0.0001;
+		second *= smoothstep(-w, w, d);
 	}
 	if (made == 10 && at.z < -0.06 && abs(at.x) < 0.06 && at.y < 1.47) { // and the strings of a hood
 		float d = abs(abs(at.x) - 0.0235) - 0.0030, w = fwidth(d) + 0.0001;

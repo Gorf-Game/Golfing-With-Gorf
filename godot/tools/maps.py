@@ -106,8 +106,8 @@ def main(name):
             p_, q_ = LineString(p), LineString(q); x = p_.intersection(q_)
             for m in getattr(x, "geoms", [x]):
                 if x.is_empty or m.geom_type != "Point" or any(math.hypot((b[0] + b[2]) / 2 - m.x, (b[1] + b[3]) / 2 - m.y) < 9 for b in bridges): continue
-                k = p_.project(m); a, b = p_.interpolate(max(0, k - 4.2)), p_.interpolate(min(p_.length, k + 4.2)); d = math.hypot(b.x - a.x, b.y - a.y)
-                if d > 7: bridges.append([round(v, 1) for v in (a.x, a.y, b.x, b.y)] + [.9, .25])
+                k = p_.project(m); a, b = p_.interpolate(max(0, k - 5)), p_.interpolate(min(p_.length, k + 5)); d = math.hypot(b.x - a.x, b.y - a.y)
+                if d > 8: bridges.append([round(v, 1) for v in (a.x, a.y, b.x, b.y)] + [.9, .25])
     print("bridges", bridges)
     houses = []
     for e in data:

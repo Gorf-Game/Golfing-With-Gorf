@@ -11,16 +11,17 @@ uniform vec3 sunlit = vec3(0.80, 0.62, 0.40);
 uniform vec3 earth = vec3(0.11, 0.14, 0.055);
 uniform float clouds = 0.665; // less for more of them
 global uniform float passed; // TIME itself would have the light from the whole sky worked out again every frame
-uniform int steps = 32;
+uniform int steps = 60;
 uniform sampler2D heaps : repeat_enable, filter_linear_mipmap; // see tools/textures.py
 uniform sampler3D lumps : repeat_enable, filter_linear;
 const float LOW = 900.0; // the flat undersides of the clouds, metres up
 const float TALL = 750.0;
 
-// How thick the cloud is here: h runs from the underside, 0, to the highest top, 1.
-float thick(vec2 q, float h, float lod) {
+// How thick the cloud is here: h runs from the underside, 0, to the highest top, 1. Heap says how near a cloud is: far below 0 where the sky is clear.
+float thick(vec2 q, float h, float lod, out float heap) {
 	vec2 w = q + passed * vec2(3.6, 1.8);
 	float d = textureLod(heaps, w / 9000.0, lod + 2.0).r - clouds - 0.28 * h * h;
+	heap = d;
 	if (d < -0.24) return 0.0;
 	vec3 p = vec3(w.x, h * TALL, w.y);
 	d += (textureLod(lumps, p / 1500.0, 0.0).r - 0.50) * 0.42;
@@ -29,20 +30,26 @@ float thick(vec2 q, float h, float lod) {
 }
 
 // The heaped clouds, walked through from below: their light, and how much of the sky behind still shows.
-vec4 heaped(vec3 v, float y, float s, bool cube, vec2 dot_) {
+// Even steps, close together: fewer of them moved about from dot to dot leave the edges in speckles and stripes.
+vec4 heaped(vec3 v, float y, float s, bool cube) {
 	int many = cube ? 5 : steps;
 	float up = y + 0.035, len = TALL / up / float(many), clear = 1.0; // the ground curves away, so none are endlessly far
-	float at = cube ? 0.5 : 0.25 + 0.5 * fract(52.9829189 * fract(dot(dot_, vec2(0.06711056, 0.00583715))));
 	float lod = clamp(log2(LOW / up / 5200.0 / (y + 0.25)), 0.0, 5.0);
 	vec3 lit = vec3(0.0);
+	float sunny = 0.0, heap = 0.0, other;
+	bool worked = false;
 	for (int i = 0; i < many && clear > 0.03; i++) {
-		float h = (float(i) + at) / float(many);
+		if (heap < -0.36 && (i & 1) == 1 && !cube) continue; // nothing near: every other step will do
+		float h = (float(i) + 0.5) / float(many);
 		vec2 q = v.xz * (LOW + TALL * h) / up;
-		float d = thick(q, h, lod);
-		if (d <= 0.0) continue;
-		float shade = thick(q + sun_dir.xz * 170.0, h + 0.10, lod + 0.5) + 0.7 * thick(q + sun_dir.xz * 420.0, h + 0.24, lod + 1.0);
-		float sunny = exp(-shade * 1.8) * (0.55 + 0.45 * h);
-		vec3 col = mix(shaded, shaded + vec3(0.20, 0.20, 0.19), h) + sunlit * sunny * (1.0 + 1.3 * pow(s, 8.0));
+		float d = thick(q, h, lod, heap);
+		if (d <= 0.0) { worked = false; continue; }
+		if (!worked || cube) { // the light through the cloud changes slowly: once for two steps
+			float shade = thick(q + sun_dir.xz * 170.0, h + 0.10, lod + 0.5, other) + 0.7 * thick(q + sun_dir.xz * 420.0, h + 0.24, lod + 1.0, other);
+			sunny = exp(-shade * 1.8);
+			worked = true;
+		} else worked = false;
+		vec3 col = mix(shaded, shaded + vec3(0.20, 0.20, 0.19), h) + sunlit * sunny * (0.55 + 0.45 * h) * (1.0 + 1.3 * pow(s, 8.0));
 		float gone = exp(-d * min(len, 120.0) * 0.022);
 		lit += clear * (1.0 - gone) * col;
 		clear *= gone;
@@ -54,7 +61,7 @@ void sky() {
 	vec3 v = EYEDIR;
 	float y = max(v.y, 0.0), s = max(dot(v, sun_dir), 0.0);
 	if (AT_HALF_RES_PASS) {
-		vec4 h = y > 0.010 ? heaped(v, y, s, AT_CUBEMAP_PASS, FRAGCOORD.xy) : vec4(0.0, 0.0, 0.0, 1.0);
+		vec4 h = y > 0.010 ? heaped(v, y, s, AT_CUBEMAP_PASS) : vec4(0.0, 0.0, 0.0, 1.0);
 		COLOR = h.rgb; ALPHA = h.a;
 	} else {
 	vec3 c = mix(mix(low, mid, smoothstep(0.0, 0.26, y)), top, smoothstep(0.18, 0.95, y));

@@ -8,10 +8,12 @@ varying vec3 at;
 varying vec3 way_out;
 #include "weave.gdshaderinc"
 uniform float cheeks = 0.0;
+uniform float sleeve = 0.0; // how much of an upper arm is under one: it is left out, or it would come through where the sleeve folds
 
 void vertex() { at = vec3(UV, UV2.x); way_out = CUSTOM0.xyz; }
 
 void fragment() {
+	if (sleeve > 0.0 && dot(vec3(abs(at.x), at.yz) - vec3(0.185, 1.426, 0.0), vec3(0.4226, -0.9063, 0.0)) < sleeve) discard;
 	vec3 n = normalize(way_out), c = tone;
 	vec4 fine = weave(pores, at, n, 0.036), wide = weave(pores, at + 0.4, n, 0.19);
 	float dark = 1.0 - clamp(dot(tone, vec3(0.3, 0.6, 0.1)) * 1.6, 0.0, 1.0);

@@ -32,6 +32,10 @@ void vertex() {
 	along = (MODELVIEW_MATRIX * vec4(TANGENT, 0.0)).xyz;
 	if ((beard == 2 && UV2.x < 0.5) || (beard == 3 && UV2.y < 0.5)) VERTEX = vec3(0.0); // folded away
 	VERTEX = tucked(VERTEX);
+	// further away there are fewer ribbons, see Figure._thinner: the rest are wider
+	float far = -(MODELVIEW_MATRIX * vec4(VERTEX, 1.0)).z;
+	float wider = 0.0007 * smoothstep(4.0, 7.0, far) + 0.0012 * smoothstep(9.0, 14.0, far) + 0.0022 * smoothstep(20.0, 30.0, far);
+	VERTEX += normalize(cross(NORMAL, TANGENT) + 1e-5) * wider * (VERTEX_ID % 2 == 0 ? 1.0 : -1.0);
 }
 
 void fragment() {

@@ -25,16 +25,33 @@ func show_course() -> void:
 func _process(_dt: float) -> void:
 	if is_visible_in_tree(): queue_redraw()
 
+var _centre := Vector2.ZERO ## what is in the middle, how many pixels a metre is, and how far it is turned
+var _zoom := 1.0
+var _turn := 0.0
+
+## Small, you are in the middle. Large, the course is, as big as it goes between the strips. One much longer than it is wide lies on its side.
+func _fit() -> void:
+	_centre = me
+	_zoom = .7 if Course.mats else .5
+	_turn = -facing
+	if not big: return
+	_centre = Vector2(0, 130) if Course.mats else Vector2(Course.X0 + Course.X1, Course.Z0 + Course.Z1) / 2
+	var land := Vector2(460, 460) if Course.mats else Vector2(Course.NX, Course.NZ) * Course.CELL
+	_turn = PI / 2 if land.y > land.x * 1.5 else 0.0
+	if _turn: land = Vector2(land.y, land.x)
+	_zoom = (size.y - BAR * 2) / land.y if Course.mats else minf(size.x / land.x, (size.y - BAR * 2) / land.y)
+
+## Where a place on the course is on the sheet.
+func place(p: Vector2) -> Vector2: return size / 2 + ((p - _centre) * _zoom).rotated(_turn)
+
 func _draw() -> void:
 	var mid := size / 2
-	var zoom := minf(size.x / (Course.NX * Course.CELL), (size.y - BAR * 2) / (Course.NZ * Course.CELL)) if big else .5
-	if Course.mats: zoom = (size.y - BAR * 2) / 460 if big else .7
-	var turn := 0.0 if big else -facing
-	var centre := (Vector2(1, -48) if not Course.mats else Vector2(0, 130)) if big else me
-	var to := func(p: Vector2) -> Vector2: return mid + ((p - centre) * zoom).rotated(turn)
+	_fit()
+	var to := place
+	var turn := _turn
 	draw_rect(Rect2(Vector2.ZERO, size), {"summer": Color("59613f"), "autumn": Color("7a6438"), "winter": Color("8d9896"), "spring": Color("4f6638"), "south": Color("5a6b3c"), "links": Color("8d8250")}.get(Course.about.season, Color(Courses.LOOKS[Course.about.season].get("map", ["667a45"])[0])))
-	draw_set_transform(mid, turn, Vector2.ONE * zoom * Course.CELL)
-	draw_texture(_pic, (Vector2(Course.X0, Course.Z0) - centre) / Course.CELL)
+	draw_set_transform(mid, turn, Vector2.ONE * _zoom * Course.CELL)
+	draw_texture(_pic, (Vector2(Course.X0, Course.Z0) - _centre) / Course.CELL)
 	draw_set_transform(Vector2.ZERO)
 	for h: Dictionary in Course.holes if Course.mats else []: # the yards on each green
 		var p: Vector2 = to.call(Vector2(h.gx, h.gz))

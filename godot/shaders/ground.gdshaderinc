@@ -162,6 +162,9 @@ void fragment() {
 		lie = normalize((INV_VIEW_MATRIX * vec4(NORMAL, 0.0)).xyz);
 		bare = rocky * smoothstep(0.80, 0.70, lie.y + (ns(q * 0.9) - 0.5) * 0.12) * (1.0 - sand) * smoothstep(1.0, 3.0, G);
 		bare = max(bare, rocky * (1.0 - smoothstep(1.3, 2.4, wp.y - WATER + (ns(q * 0.6) - 0.5) * 1.4)) * (1.0 - sand) * smoothstep(3.0, 9.0, min(F, G))) * (1.0 - arid);
+#ifdef BANK
+		bare = 0.0; // grass grows down to a stream
+#endif
 	}
 	// gravel: pressed flat and dusty where the wheels run, loose between them, thinning into the grass at the sides
 	vec2 qs = mat2(vec2(0.8, 0.6), vec2(-0.6, 0.8)) * q;

@@ -475,6 +475,15 @@ func level(x: float, z: float) -> float:
 	var c := cut_at(x, z)
 	return c[2] if c and c[3] == "stream" else WATER
 
+## Whether a place is in running water, not over it on a bridge. You can jump into a stream, but not into a lake or the sea.
+func wading(x: float, z: float) -> bool:
+	var c := cut_at(x, z)
+	return not c.is_empty() and c[3] == "stream" and is_wet(x, z)
+
+## What you stand on: the bed of a stream, or else the ground. By a lake you never go lower than its water.
+func tread(x: float, z: float) -> float:
+	return ground(x, z) if wading(x, z) else top(x, z)
+
 ## What you see from above: the ground, or water over it.
 func top(x: float, z: float) -> float:
 	return maxf(ground(x, z), level(x, z))
@@ -862,7 +871,9 @@ func _decks() -> void:
 	for q in links:
 		for e in 2:
 			var at: Vector2 = [q.a - q.dir * .2, q.b + q.dir * .2][e]
-			if [q.ya, q.yb][e] + q.top - _mesh(at.x, at.y) > .06: q.ramps[e] = RAMP
+			var up: float = [q.ya, q.yb][e] + q.top
+			var off: Vector2 = q.dir.orthogonal() * q.wide * .6
+			if up - _mesh(at.x, at.y) > .06 or up - minf(_mesh(at.x + off.x, at.y + off.y), _mesh(at.x - off.x, at.y - off.y)) > .14: q.ramps[e] = RAMP
 	decks = links
 
 ## The bridge at a place, if there is one: how high you stand on it. Otherwise far below everything.
