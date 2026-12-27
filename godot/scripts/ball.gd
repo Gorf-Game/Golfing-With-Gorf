@@ -76,11 +76,15 @@ const SHOTS := {
 	splash = {n = "Splash", y = .5, l = 1.0, more = 12.0, s = 1.0},
 	punch = {n = "Punch", y = .8, l = .5, more = 0.0, s = .6},
 	bump = {n = "Bump and run", y = .3, l = .6, more = 0.0, s = .35},
+	deck = {n = "Off the deck", y = .935, l = .8, more = 0.0, s = .85},
 	texas = {n = "Texas wedge"}}
+## What is left of the driver without a tee, on top of what the lie takes from any club: its deep face has no room under a ball that sits down.
+const DECK := {"rough": .74, "deep": .7, "sand": .7, "desert": .8, "path": .9}
 const TEXAS := 11.0 ## how fast the putter can send it when it has longer grass to get through, in metres a second
 
-## What you can play with a club from a lie. The first is what you get unless you choose.
-static func shots(club: int, lie: String) -> Array[String]:
+## What you can play with a club from a lie. The first is what you get unless you choose. teed: the ball is on a peg, which the driver is made for.
+static func shots(club: int, lie: String, teed := false) -> Array[String]:
+	if club == 0 and not teed: return ["deck"]
 	var out: Array[String] = ["texas" if club == PUTTER and lie in ["fairway", "rough", "path"] else "normal"]
 	if club == PUTTER: return out
 	if lie == "sand":
@@ -114,7 +118,8 @@ static func shaped(club: int, shot: String) -> Dictionary:
 
 ## How much of a shot is left after what the ball lies in. A splash takes sand on purpose, so it is made for it.
 static func share(c: Dictionary, lie: String) -> float:
-	return 1.0 if c.get("shot") == "splash" and lie == "sand" else Course.share(lie, c.l)
+	if c.get("shot") == "splash" and lie == "sand": return 1.0
+	return Course.share(lie, c.l) * (DECK.get(lie, 1.0) if c.get("shot") == "deck" else 1.0)
 
 static func _carry(c: Dictionary, speed: float) -> float:
 	return flight(c, speed).y

@@ -68,7 +68,7 @@ func _ready() -> void:
 	x.call(true); g.move(80, 0); var tap := InputEventMouseButton.new(); tap.button_index = MOUSE_BUTTON_LEFT; tap.pressed = true; g._unhandled_input(tap)
 	fail(g.shot_now() == "flop" and g.phase == "aim" and not g.hud.wheel.visible, "a click picks too, and does not swing"); x.call(false)
 	g.set_club(0); x.call(true); fail(not g.hud.wheel.visible, "no wheel for a driver"); x.call(false); g.set_club(10)
-	g.set_shot("bump"); g.set_club(0); fail(g.shot_now() == "normal", "a driver plays no bump and run"); g.set_club(8); fail(g.shot_now() == "bump", "but a 9 iron has it again")
+	g.set_shot("bump"); g.set_club(0); fail(g.shot_now() == "deck", "a driver plays no bump and run"); g.set_club(8); fail(g.shot_now() == "bump", "but a 9 iron has it again")
 	g.tick(1.0 / 60); fail(g.hud._shot_b.bump.visible and not g.hud._shot_b.flop.visible and g.hud._shots.modulate.a == 1, "the names on screen")
 	g.press(); for i in 80: g.tick(1.0 / 60)
 	for i in 30: g.move(12, 0); g.tick(1.0 / 60)
