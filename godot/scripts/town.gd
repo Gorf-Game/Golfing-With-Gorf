@@ -5,6 +5,9 @@ enum {HOUSE, FLAT, SPIRE}
 const FLOOR := 3.1
 const WALLS := [Color("a89a80"), Color("b5a78c"), Color("9d937f"), Color("beb399"), Color("8f8778"), Color("c4bcab")]
 const ROOFS := [Color("4a4e54"), Color("565a5e"), Color("5e5650"), Color("70564a")]
+var walls: Array = WALLS
+var roofs: Array = ROOFS
+var pitch := 1.0
 var st := SurfaceTool.new()
 var rng := RandomNumberGenerator.new()
 
@@ -19,8 +22,8 @@ func _club(world: World) -> void:
 	var d: float = h[3]
 	var y := _ground(h[0], h[1])
 	var at := Transform3D(Basis(Vector3.UP, h[4]), Vector3(h[0], y + .3, h[1]))
-	var wall := Color("c9bc9f")
-	var slate := Color("4a4e54")
+	var wall: Color = world.look.wall
+	var slate: Color = world.look.roof
 	const HIGH := 2 * FLOOR + .6
 	_block(at, w - 4.5, d - .8, HIGH, wall)
 	_roof(at, w - 4.5, d - .8, HIGH, 3.4, wall, slate)
@@ -39,10 +42,13 @@ func _club(world: World) -> void:
 
 func _init(world: World, houses: Array) -> void:
 	rng.seed = 5
+	walls = world.look.get("walls", WALLS)
+	roofs = world.look.get("roofs", ROOFS)
+	pitch = world.look.get("pitch", 1.0)
 	st.begin(Mesh.PRIMITIVE_TRIANGLES)
 	for h: Array in houses: _house(h, int(h[6]) if h.size() > 6 else HOUSE)
 	_club(world)
-	world.put(st.commit(), world.on_land("town"), Vector3.ZERO)
+	world.put(st.commit(), world.on_land("town", {stone = 1.0 if walls == WALLS else 0.0}), Vector3.ZERO)
 
 ## A flat face from four corners going round it, seen from outside. size: metres across and up, for the windows.
 func _face(at: Transform3D, p: Array, uv: Array, c: Color, size := Vector2.ZERO) -> void:
@@ -78,9 +84,9 @@ func _house(h: Array, kind: int) -> void:
 			var p := Vector3(a * w, 0, b * d).rotated(Vector3.UP, turn)
 			y = minf(y, _ground(h[0] + p.x, h[1] + p.z))
 	var at := Transform3D(Basis(Vector3.UP, turn), Vector3(h[0], y + .5, h[1]))
-	var wall: Color = WALLS[rng.randi() % WALLS.size()]
-	wall = wall.lerp(WALLS[rng.randi() % WALLS.size()], .4)
-	var slate: Color = ROOFS[mini(int(rng.randf() ** 1.3 * 4), 3)]
+	var wall: Color = walls[rng.randi() % walls.size()]
+	wall = wall.lerp(walls[rng.randi() % walls.size()], .4)
+	var slate: Color = roofs[mini(int(rng.randf() ** 1.3 * 4), 3)]
 	var high: float = h[5] * FLOOR + .5
 	if kind == SPIRE:
 		_block(at, w, w, high, wall, false)
@@ -92,7 +98,7 @@ func _house(h: Array, kind: int) -> void:
 	if kind == FLAT or d > 12: # a flat roof behind a low wall
 		_face(at, [Vector3(-w, high - .1, d), Vector3(-w, high - .1, -d), Vector3(w, high - .1, -d), Vector3(w, high - .1, d)], [Vector2.ZERO, Vector2(0, 2 * d), Vector2(2 * w, 2 * d), Vector2(2 * w, 0)], Color(.36, .36, .35, 0))
 		return
-	var rise := d * (.80 + rng.randf() * .2)
+	var rise := d * (.80 + rng.randf() * .2) * pitch
 	_roof(at, w, d, high, rise, wall, slate)
 	for s: float in [1, -1]:
 		if rng.randf() < .85: # a chimney

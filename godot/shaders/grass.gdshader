@@ -49,6 +49,7 @@ void vertex() {
 		if (kind == 1 && sht < 0.1) hgt = 0.0;
 		if (kind == 2) hgt *= step(0.35, dp);
 		if (m.z < 0.0 || m.w < 0.0 || m.x < -1.25) hgt = 0.0;
+		if (rocky > 0.0) hgt *= 1.0 - smoothstep(0.65, 0.95, length(sl));
 		hgt *= 1.0 + 0.35 * dry * dp;
 		hgt *= ed * (0.6 + 0.8 * ins.w);
 		if (autumn > 0.0) hgt *= 1.0 - 0.82 * under(root); // pressed down by the fallen leaves

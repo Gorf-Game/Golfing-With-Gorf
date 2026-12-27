@@ -2,6 +2,7 @@ shader_type spatial;
 render_mode diffuse_lambert;
 // Houses (scripts/town.gd). COLOR.a: 1 a wall, half a roof, 0 plain. UV: metres along and up it. UV2: how long and high a wall with windows is.
 #include "course.gdshaderinc"
+uniform float stone = 1.0; // 0 for plaster and boards
 varying vec3 w;
 varying vec3 tint;
 void vertex() {
@@ -16,9 +17,9 @@ void fragment() {
 	float glass = 0.0;
 	if (COLOR.a > 0.75) {
 		float row = floor(u.y / 0.32), x = u.x / 0.62 + hs(vec2(row, 5.0)) * 9.0;
-		c *= mix(1.0, 0.80 + 0.36 * hs(vec2(row, floor(x))), fine);
+		c *= mix(1.0, 0.80 + 0.36 * hs(vec2(row, floor(x))), fine * stone);
 		vec2 g = vec2(fract(x) * 0.62, fract(u.y / 0.32) * 0.32);
-		c *= mix(1.0, 0.72 + 0.28 * smoothstep(0.0, 0.03, min(g.x, g.y)), fine * fine);
+		c *= mix(1.0, 0.72 + 0.28 * smoothstep(0.0, 0.03, min(g.x, g.y)), fine * fine * stone);
 		c *= 0.86 + 0.26 * ns(u * vec2(0.5, 0.22) + tint.xy * 40.0); // weather
 		if (UV2.x > 2.5) {
 			float n = max(1.0, floor(UV2.x / 2.9)), wide = UV2.x / n, k = floor(u.x / wide), storey = floor((u.y - 0.3) / 3.1);

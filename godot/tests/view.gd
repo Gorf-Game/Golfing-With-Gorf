@@ -9,7 +9,7 @@ func _ready() -> void:
 		if q == "contour": net = 1
 	get_window().mode = Window.MODE_WINDOWED; get_window().size = size
 	var w := World.new(); add_child(w); w.set_wind(Vector2(3, 1))
-	var cam := Camera3D.new(); cam.fov = 62; cam.near = .06; cam.far = 2500; cam.cull_mask &= ~World.MIRRORED; add_child(cam)
+	var cam := Camera3D.new(); cam.fov = 62; cam.near = .06; cam.far = 9000 if Course.relief else 2500; cam.cull_mask &= ~World.MIRRORED; add_child(cam)
 	for q in a.slice(2):
 		if not "," in q: continue
 		var n := q.get_slice("=", 1).split_floats(",")
