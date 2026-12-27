@@ -15,7 +15,27 @@ var rng := RandomNumberGenerator.new()
 static func tall(h: Array) -> float:
 	if h.size() > 6 and h[6] == STAND: return h[5] * STEP + 1.5
 	if h.size() > 6 and h[6] == CASTLE: return h[5] * FLOOR + 12
-	return h[5] * FLOOR + .5 + (0.0 if h.size() > 6 or minf(h[2], h[3]) > 12 else minf(h[2], h[3]) * .6)
+	var low := minf(h[2], h[3])
+	return base(h) - _ground(h[0], h[1]) + h[5] * FLOOR + .5 + (0.0 if h.size() > 6 else low * .6 if low <= WIDE else _slope(low) * .3)
+
+const WIDE := 12.0 ## half the depth of a building that is too deep for a simple gabled roof
+const SUNK := 3.0 ## how deep the ground floor may lie in a hillside, in metres
+
+## The height of the ground floor. On a slope that is where the ground is highest, unless the building would stand too far out of the hill below it.
+static func base(h: Array) -> float:
+	var g := _corners(h)
+	return maxf(g.max() - maxf(g.max() - g.min() - SUNK, 0) * .7, g.min()) + .3
+
+## The height of the ground at the four corners, in the order in which _block goes round.
+static func _corners(h: Array) -> Array[float]:
+	var out: Array[float] = []
+	for s: Vector2 in [Vector2(-1, 1), Vector2(1, 1), Vector2(1, -1), Vector2(-1, -1)]:
+		var p := Vector3(s.x * h[2], 0, s.y * h[3]).rotated(Vector3.UP, h[4])
+		out.append(_ground(h[0] + p.x, h[1] + p.z))
+	return out
+
+## How far in from the eaves the roof of a deep building slopes, before it is flat on top.
+static func _slope(d: float) -> float: return d if d < 20 else 11.0
 
 const STEP := .62 ## how much higher each row of a stand is than the one before it
 
@@ -77,6 +97,8 @@ func _init(world: World, houses: Array) -> void:
 	roofs = world.look.get("roofs", ROOFS)
 	pitch = world.look.get("pitch", 1.0)
 	st.begin(Mesh.PRIMITIVE_TRIANGLES)
+	st.set_custom_format(0, SurfaceTool.CUSTOM_RG_FLOAT)
+	st.set_custom(0, Color(0, 0, 0))
 	for h: Array in houses: _house(h, int(h[6]) if h.size() > 6 else HOUSE)
 	_club(world)
 	world.put(st.commit(), world.on_land("town", {stone = 1.0 if walls == WALLS else 0.0}), Vector3.ZERO)
@@ -91,15 +113,19 @@ func _face(at: Transform3D, p: Array, uv: Array, c: Color, size := Vector2.ZERO)
 		st.set_uv(uv[k])
 		st.add_vertex(at * (p[k] as Vector3))
 
-## A block with windows, from this far down to its eaves.
-func _block(at: Transform3D, w: float, d: float, high: float, c: Color, windows := true, down := 5.0) -> void:
+## A block with windows, from this far down to its eaves. ground: how high the ground is at its corners, for windows and doors to go by.
+func _block(at: Transform3D, w: float, d: float, high: float, c: Color, windows := true, down := 5.0, ground: Array = [0.0, 0.0, 0.0, 0.0]) -> void:
+	var k := 0
 	for s: Array in [[Vector3(-w, 0, d), Vector3(w, 0, d)], [Vector3(w, 0, d), Vector3(w, 0, -d)], [Vector3(w, 0, -d), Vector3(-w, 0, -d)], [Vector3(-w, 0, -d), Vector3(-w, 0, d)]]:
 		var a: Vector3 = s[0]
 		var b: Vector3 = s[1]
 		var long := a.distance_to(b)
 		var up := Vector3(0, high, 0)
 		var low := Vector3(0, -down, 0)
+		st.set_custom(0, Color(ground[k], ground[(k + 1) % 4], 0))
+		k += 1
 		_face(at, [a + low, a + up, b + up, b + low], [Vector2(0, -down), Vector2(0, high), Vector2(long, high), Vector2(long, -down)], Color(c, 1), Vector2(long, high) if windows else Vector2.ZERO)
+	st.set_custom(0, Color(0, 0, 0))
 
 func _house(h: Array, kind: int) -> void:
 	var w: float = h[2]
@@ -114,12 +140,10 @@ func _house(h: Array, kind: int) -> void:
 	if d > w: # the roof runs along the longer side
 		var t := w; w = d; d = t
 		turn += PI / 2
-	var y := 1e9
-	for a: float in [-1, 1]:
-		for b: float in [-1, 1]:
-			var p := Vector3(a * w, 0, b * d).rotated(Vector3.UP, turn)
-			y = minf(y, _ground(h[0] + p.x, h[1] + p.z))
-	var at := Transform3D(Basis(Vector3.UP, turn), Vector3(h[0], y + .5, h[1]))
+	var as_is := [h[0], h[1], w, d, turn]
+	var y := base(as_is)
+	var ground := _corners(as_is).map(func(g: float) -> float: return g - y)
+	var at := Transform3D(Basis(Vector3.UP, turn), Vector3(h[0], y, h[1]))
 	var wall: Color = walls[rng.randi() % walls.size()]
 	wall = wall.lerp(walls[rng.randi() % walls.size()], .4)
 	var slate: Color = roofs[mini(int(rng.randf() ** 1.3 * 4), 3)]
@@ -130,8 +154,11 @@ func _house(h: Array, kind: int) -> void:
 		var c := [Vector3(-w, high, w), Vector3(w, high, w), Vector3(w, high, -w), Vector3(-w, high, -w)]
 		for k in 4: _face(at, [c[k], top, c[(k + 1) % 4]], [Vector2.ZERO, Vector2(w, w * 6), Vector2(w * 2, 0)], Color(wall.darkened(.12), 1))
 		return
-	_block(at, w, d, high, wall)
-	if kind == FLAT or d > 12: # a flat roof behind a low wall
+	_block(at, w, d, high, wall, true, 3 - ground.min(), ground)
+	if kind == HOUSE and d > WIDE:
+		_deep(at, w, d, high, slate, wall)
+		return
+	if kind == FLAT: # a flat roof behind a low wall
 		_face(at, [Vector3(-w, high - .1, d), Vector3(-w, high - .1, -d), Vector3(w, high - .1, -d), Vector3(w, high - .1, d)], [Vector2.ZERO, Vector2(0, 2 * d), Vector2(2 * w, 2 * d), Vector2(2 * w, 0)], Color(.36, .36, .35, 0))
 		return
 	var rise := d * (.80 + rng.randf() * .2) * pitch
@@ -156,6 +183,27 @@ func _roof(at: Transform3D, w: float, d: float, high: float, rise: float, wall: 
 		_face(at, [Vector3(-w * s, low, (d + e) * s), Vector3(-w * s, ridge, 0), Vector3(w * s, ridge, 0), Vector3(w * s, low, (d + e) * s)],
 			[Vector2.ZERO, Vector2(0, rise * 1.35), Vector2(2 * w, rise * 1.35), Vector2(2 * w, 0)], Color(slate, .5))
 		_face(at, [Vector3(w * s, high, d * s), Vector3(w * s, ridge - .02, 0), Vector3(w * s, high, -d * s)], [Vector2(0, high), Vector2(d, ridge), Vector2(2 * d, high)], Color(wall, 1))
+
+## The roof of a deep building: it slopes up from all four sides, to a ridge or, on the deepest, to a flat top. Its eaves hang over a pale board.
+func _deep(at: Transform3D, w: float, d: float, high: float, slate: Color, wall: Color) -> void:
+	const OVER := .7
+	var run := _slope(d)
+	var rise := run * .62 * lerpf(1, pitch, .5)
+	var low := high - .12
+	var out := [Vector3(-w - OVER, low, d + OVER), Vector3(w + OVER, low, d + OVER), Vector3(w + OVER, low, -d - OVER), Vector3(-w - OVER, low, -d - OVER)]
+	var top := [Vector3(run - w, high + rise, d - run), Vector3(w - run, high + rise, d - run), Vector3(w - run, high + rise, run - d), Vector3(run - w, high + rise, run - d)]
+	var up := Vector3(0, .28, 0)
+	var steep := Vector2(run + OVER, rise).length()
+	for k in 4:
+		var n := (k + 1) % 4
+		var long: float = out[k].distance_to(out[n])
+		_face(at, [out[k], out[k] + up, out[n] + up, out[n]], [Vector2.ZERO, Vector2.ZERO, Vector2.ZERO, Vector2.ZERO], Color(wall.lightened(.35), 0))
+		_face(at, [out[k] + up, top[k], top[n], out[n] + up], [Vector2.ZERO, Vector2(run, steep), Vector2(long - run, steep), Vector2(long, 0)], Color(slate, .5))
+	_face(at, [out[0], out[1], out[2], out[3]], [Vector2.ZERO, Vector2.ZERO, Vector2.ZERO, Vector2.ZERO], Color(wall.darkened(.25), 0)) # what one sees of it from under the eaves
+	if d > run: _face(at, [top[0], top[3], top[2], top[1]], [Vector2.ZERO, Vector2(0, 2 * (d - run)), Vector2(2 * (w - run), 2 * (d - run)), Vector2(2 * (w - run), 0)], Color(slate.lightened(.08), 0))
+	for i in int(w / 14): # chimneys and vents along the top
+		var x := (i - (int(w / 14) - 1) / 2.0) * 22
+		_stack(at * Transform3D(Basis.IDENTITY, Vector3(x, 0, 0)), .55, .9, high + rise - .8, high + rise + 1.2, wall.darkened(.1))
 
 ## A grand hotel like a castle: a great tower in the middle, two long wings, a lesser tower at either end, and turrets at the corners, all with steep roofs. Its front looks along its own +z.
 func _castle(at: Transform3D, w: float, d: float, floors: int) -> void:
