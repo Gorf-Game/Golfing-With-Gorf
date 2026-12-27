@@ -14,6 +14,7 @@ const FULL := .0098 ## and any other club
 const EASY := Vector2(.008, .055) ## how far off line the club may be before it bends the shot, and how much further the worst hook or slice is, in metres
 const DECK := Vector2(.004, .036) ## the same for a driver off the ground, which forgives much less
 const MISS := .018 ## a small miss, for showing what one costs
+const STEEPEST := 70.0 ## the highest a ball leaves, in degrees: close under the face of a bunker a flop would otherwise go straight up, or backwards
 const TOPPED := .8 ## how thin a strike hardly gets off the ground
 
 signal impact
@@ -209,8 +210,8 @@ func strike(ball: Ball, aim: float, uphill: float, across: float, lie: String, m
 		sp *= (1 - .3 * poor) * lerpf(1, .65, top_it)
 		loft = lerpf(loft * (1 - .5 * poor), 1, top_it)
 	if lie == "deep": loft *= .88 # it comes out low and hot
-	elif lie == "sand": loft += 5 if club.l >= 30 else -2 # a wedge splashes it up on a cushion of sand
-	var la := 0.0 if putt else maxf(loft + chosen.z + uphill * .75, 1 if deck else 3) * D
+	elif lie == "sand" and club.l < 30: loft -= 2
+	var la := 0.0 if putt else clampf(loft + chosen.z + uphill * .75, 1 if deck else 3, STEEPEST) * D
 	ball.vx = sin(dir) * cos(la) * sp
 	ball.vy = sin(la) * sp
 	ball.vz = -cos(dir) * cos(la) * sp
