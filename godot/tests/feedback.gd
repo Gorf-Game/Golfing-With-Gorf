@@ -26,6 +26,7 @@ func _ready() -> void:
 						var ok := absf(f.speed - g.sw.rate) < 1e-9 and f.struck and f.visible and f.trace.size() > 2
 						if c == Ball.PUTTER: ok = ok and (f.title == "On line") == (absf(rad_to_deg(asin(side))) < .5) and (f.title == "On line" or f.title == ("Pushed " if side * way > 0 else "Pulled ") + ("right" if side > 0 else "left"))
 						elif f.title == "Topped": ok = ok and g.bat().get("shot") == "deck" and up < 3
+						elif f.title == "Thin": ok = ok and g.bat().get("shot") == "deck"
 						elif f.title in ["Fade", "Slice"]: ok = ok and turn * way > 0
 						elif f.title in ["Draw", "Hook"]: ok = ok and turn * way < 0
 						else: ok = ok and absf(turn) < 3.5

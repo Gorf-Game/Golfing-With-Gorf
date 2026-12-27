@@ -77,6 +77,7 @@ func result(sw: Swing, r: Dictionary) -> void:
 		elif absf(curve) < .12 and speed > HARD and absf(hit_off) <= lane: reason = "Swung too hard, but you got away with it"
 		elif absf(curve) < .12 and absf(hit_off) > lane: reason = "Off line, but your spin evened it out" if absf(r.spin_tilt) > absf(r.slope_tilt) else "Off line, but the slope evened it out"
 		if r.thin >= Swing.TOPPED: title = "Topped"
+		elif r.thin >= .6 and absf(curve) < .55: title = "Thin" # it is down again before it can curve
 		if r.thin >= .3: reason = "Hit thin: " + ("swung too hard" if sw.rate > 1.1 and absf(hit_off) <= bend else "too far out" if hit_off > lane else "pulled in" if hit_off < -lane else "swung too hard" if sw.rate > HARD else "a poor lie for a driver")
 	queue_redraw()
 
@@ -117,7 +118,7 @@ func _shape(c: Vector2) -> void:
 			var t := i / 20.0
 			var side := t * clampf(start / 4, -1, 1) * 34 if putt else t * clampf(start / 6, -1, 1) * 12 + t * t * curve * 34
 			p.append(foot + Vector2(side, -t * 54))
-		var colour := GOOD if title in ["Straight", "On line"] else WARN if title in ["Hook", "Slice", "Topped"] else PALE
+		var colour := GOOD if title in ["Straight", "On line"] else WARN if title in ["Hook", "Slice", "Topped", "Thin"] else PALE
 		draw_polyline(p, colour, 3, true)
 		var d := (p[20] - p[18]).normalized() * 9
 		for s: float in [-2.5, 2.5]: draw_line(p[20], p[20] + d.rotated(s), colour, 3, true)

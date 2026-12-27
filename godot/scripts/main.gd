@@ -76,8 +76,9 @@ var dip := 0.0 ## knees bending as you land
 var _yaw_was := 0.0
 
 var sens := {camera = 1.0, swing = 1.0} ## how far the mouse goes: for the club, and for everything else
-var dropping := false ## your ball is about to be put where you chose to drop it
 var jumps := true ## when you host: players may go straight to their ball or the next tee
+var format := 0 ## when you host: everyone their own ball, or a team game: see Sides
+var dropping := false ## your ball is about to be put where you chose to drop it
 var matched := false ## when you host: match play, not stroke play
 var quality := 1
 var fine := 2 ## how much of the screen's resolution the course is drawn in, see _options
@@ -144,6 +145,7 @@ func _ready() -> void:
 	hud.hosting = func() -> bool: return party.net != null and party.host
 	hud.grouped = func() -> bool: return party.net != null
 	hud.dropped.connect(take_drop)
+	hud.moved.connect(party.move)
 	hud.sensed.connect(func(what: String, to: float) -> void: sens[what] = to)
 	hud.join_game.connect(func(code: String, host: bool) -> void:
 		_save()
@@ -194,10 +196,12 @@ func _begin() -> void:
 	scores.clear()
 	hole = party.g.h
 	for i in hole: scores.append(0) # holes you were not here for stay blank
+	party.sides.begin()
 	restart()
 	later(func() -> void:
 		buggy.park(ball.x, ball.z, aim, party.slot)
 		if Course.mats: hud.say("Driving range", "Everyone hits as many balls as they like", 3.5)
+		elif party.sides.on(): hud.say("Match play" if party.match_play() else ["", "Alternate shot", "Scramble", "Scramble"][party.sides.mode], party.sides.intro(), 5)
 		else: hud.say("Play away" if hole == 0 else "The group is on the %s" % nth(hole), "Match play. The lowest score on a hole wins it" if party.match_play() else "Stroke play. The furthest from the pin plays first", 3.5), .8)
 
 ## Your round on this course, as you left it.
@@ -325,6 +329,7 @@ func _load() -> void:
 	fine = clampi(int(c.get_value("game", "fine", 2)), 0, 2)
 	jumps = bool(c.get_value("game", "jumps", true))
 	matched = bool(c.get_value("game", "match", false))
+	format = clampi(int(c.get_value("game", "format", 0)), 0, Sides.TOGETHER)
 	chasing = bool(c.get_value("game", "chase", true))
 	outfit = Look.from(c.get_value("game", "look", []))
 	sw.way = -1.0 if outfit.lefty() else 1.0
@@ -364,7 +369,7 @@ func _save() -> void:
 		for k: String in rounds[i]: c.set_value(_part(i), k, rounds[i][k])
 		c.set_value(_part(i), "layout", Courses.ALL[i].get("layout", 1))
 	c.set_value("game", "course", home)
-	c.set_value("game", "sensitivity", sens.camera); c.set_value("game", "swing_sensitivity", sens.swing); c.set_value("game", "pace", sw.pace); c.set_value("game", "swing_short", sw.usual[0]); c.set_value("game", "swing_long", sw.usual[1]); c.set_value("game", "quality", quality); c.set_value("game", "fine", fine); c.set_value("game", "chase", chasing); c.set_value("game", "jumps", jumps); c.set_value("game", "match", matched); c.set_value("game", "fps", counting); c.set_value("game", "look", outfit.pack())
+	c.set_value("game", "sensitivity", sens.camera); c.set_value("game", "swing_sensitivity", sens.swing); c.set_value("game", "pace", sw.pace); c.set_value("game", "swing_short", sw.usual[0]); c.set_value("game", "swing_long", sw.usual[1]); c.set_value("game", "quality", quality); c.set_value("game", "fine", fine); c.set_value("game", "chase", chasing); c.set_value("game", "jumps", jumps); c.set_value("game", "match", matched); c.set_value("game", "format", format); c.set_value("game", "fps", counting); c.set_value("game", "look", outfit.pack())
 	c.set_value("game", "muted", Sfx.muted); c.set_value("game", "name", hud.nick.text)
 	for k: String in Sfx.KINDS: c.set_value("sound", k, Sfx.level[k])
 	Keys.to(c)
@@ -372,7 +377,7 @@ func _save() -> void:
 
 func _options() -> void:
 	for k: String in sens: hud.show_sens(k, sens[k])
-	hud.show_options({pace = sw.pace, jumps = int(jumps), scoring = int(matched), chase = int(chasing), quality = quality, fine = fine, fps = int(counting), full = int(_is_full()), sound = int(not Sfx.muted)})
+	hud.show_options({pace = sw.pace, jumps = int(jumps), scoring = int(matched), format = format, chase = int(chasing), quality = quality, fine = fine, fps = int(counting), full = int(_is_full()), sound = int(not Sfx.muted)})
 	if hud.meter.visible != counting: hud.meter.watch(counting)
 	hud.show_sound()
 	for i in world.grass.size():
@@ -472,6 +477,9 @@ func _choose(what: String, i: int) -> void:
 		"scoring":
 			matched = i == 1
 			party.let_match(matched)
+		"format":
+			format = i
+			party.let_format(i)
 	_options()
 	_save()
 
@@ -592,6 +600,7 @@ func _unhandled_input(e: InputEvent) -> void:
 		elif e.pressed and e.button_index == MOUSE_BUTTON_WHEEL_DOWN: set_club(mini(club + 1, Ball.PUTTER))
 		elif e.pressed and e.button_index == MOUSE_BUTTON_WHEEL_UP: set_club(maxi(club - 1, 0))
 	elif e is InputEventKey and not e.echo and relief and e.pressed and e.physical_keycode in [KEY_1, KEY_2]: take_drop(e.physical_keycode - KEY_1)
+	elif e is InputEventKey and not e.echo and e.pressed and e.physical_keycode in [KEY_1, KEY_2, KEY_3, KEY_4, KEY_5] and party.sides.ready(): party.sides.pick(e.physical_keycode - KEY_1)
 	elif e is InputEventKey and not e.echo:
 		if Keys.is_it(e, "jump") and phase == "drive": pass
 		elif Keys.is_it(e, "jump"):
@@ -795,6 +804,7 @@ func here() -> Dictionary:
 
 ## Gets the hole ready: no strokes, a new wind, and the ball in your pocket for its tee.
 func new_hole() -> void:
+	_aside = Vector3.INF
 	_no_relief()
 	_timers.clear()
 	drop = 0
@@ -1132,6 +1142,7 @@ func _impact() -> void:
 		hits += 1
 		_same = {aim = aim, club = club, pitch = pitch, shot = shot}
 	shots.append({c = club, d = -1.0, to = "", n = c.n})
+	if party.sides.on(): shots[-1].who = party.name_
 	shot = "normal"
 	_path.clear()
 	shake = 0.0 if c.putt else eff
@@ -1180,8 +1191,9 @@ func _rest() -> void:
 	_lie = lie
 	_log({"green": "Green", "path": "Path"}.get(lie, WHERE.get(lie, "")))
 	hud.say(Course.dist_text(shots[-1].d), note)
+	party.sides.landed(ball.x, ball.z)
 	var near := Vector2(ball.x - eye.x, ball.z - eye.z).length() < 4
-	if near: later(func() -> void: walk(Callable()), 1.7)
+	if near and not (party.sides.on() and party.sides.members(party.sides.mine()).size() > 1): later(func() -> void: walk(Callable()), 1.7)
 	else: _come_back(func() -> void: roam(true), 1.9)
 
 ## Does something after a while. If the camera is off with the ball by then, it fades out first.
@@ -1203,24 +1215,45 @@ func _splash() -> void:
 		hud.say("In the water", "%s away" % Course.dist_text(shots[-1].d))
 		_come_back(_next_ball, 2.2)
 		return
+	if party.sides.tries():
+		var q := _by_the_water()
+		_lost_try("In the water", q.x, q.z, 1)
+		return
 	_penalty("In the water", "One penalty stroke")
-	later(func() -> void:
-		var x: float = ball.dry.x
-		var z: float = ball.dry.y
-		for i in 80:
-			if Course.d_lake(x, z) >= 8: break
-			var d := Vector2(Course.d_lake(x + .5, z) - Course.d_lake(x - .5, z), Course.d_lake(x, z + .5) - Course.d_lake(x, z - .5)).normalized()
-			x += d.x * .6
-			z += d.y * .6
-		var isle := here().has("island")
-		if isle: # nowhere to drop on the island, so there is a place for it on the near bank
-			var s: float = here().length
-			while s > 20 and Course.d_lake(x, z) < 8 or s == here().length:
-				s -= 1
-				var q := Course.along(here(), s)
-				x = q[0]
-				z = q[1]
-		_offer("In the water", [_again_here(), _spot_to_drop("Drop on the bank in front of the island" if isle else "Drop by the water, where it went in", x, z, 0)]), 1.7)
+	later(func() -> void: _offer("In the water", [_again_here(), _by_the_water()]), 1.7)
+
+## In a scramble your team decides which ball to play, and only pays for one that is lost if it picks that one.
+func _lost_try(title: String, x: float, z: float, cost: int) -> void:
+	phase = "wait"
+	hud.say(title, "It costs your team nothing unless you pick this ball")
+	party.sides.landed(x, z, cost)
+	_come_back(func() -> void:
+		_put_ball(x, z)
+		roam(true), 2.0)
+
+func _put_ball(x: float, z: float) -> void:
+	ball.x = x
+	ball.z = z
+	ball.y = Course.ground(x, z) + Ball.RADIUS
+
+## Where to drop after a ball in the water.
+func _by_the_water() -> Dictionary:
+	var x: float = ball.dry.x
+	var z: float = ball.dry.y
+	for i in 80:
+		if Course.d_lake(x, z) >= 8: break
+		var d := Vector2(Course.d_lake(x + .5, z) - Course.d_lake(x - .5, z), Course.d_lake(x, z + .5) - Course.d_lake(x, z - .5)).normalized()
+		x += d.x * .6
+		z += d.y * .6
+	var isle := here().has("island")
+	if isle: # nowhere to drop on the island, so there is a place for it on the near bank
+		var s: float = here().length
+		while s > 20 and Course.d_lake(x, z) < 8 or s == here().length:
+			s -= 1
+			var q := Course.along(here(), s)
+			x = q[0]
+			z = q[1]
+	return _spot_to_drop("Drop on the bank in front of the island" if isle else "Drop by the water, where it went in", x, z, 0)
 
 ## how: from a ball that rolls in, .2, to a full shot, 1.
 func splash_at(at: Vector2, going: Vector2, how: float) -> void:
@@ -1233,6 +1266,10 @@ func _out() -> void:
 	_log("Out of bounds")
 	if Course.mats:
 		_range_rest()
+		return
+	if party.sides.tries():
+		var e := _edge_of_play()
+		_lost_try("Out of bounds", e.x, e.y, 2)
 		return
 	_penalty("Out of bounds", "")
 	later(func() -> void:
@@ -1268,10 +1305,11 @@ func _edge_of_play() -> Vector2:
 
 func _offer(title: String, spots: Array) -> void:
 	relief.assign(spots)
+	var next := party.sides.after()
 	var list := []
 	for r in relief:
 		var n: int = 1 + r.cost
-		list.append([r.say, "%d penalty stroke%s. Your %s shot, %s to the pin." % [n, "" if n == 1 else "s", nth(strokes + r.cost), Course.dist_text(Vector2(r.x, r.z).distance_to(Course.pin))]])
+		list.append([r.say, "%d penalty stroke%s. %s %s shot, %s to the pin." % [n, "" if n == 1 else "s", next + " plays the" if next else "Your", nth(strokes + r.cost), Course.dist_text(Vector2(r.x, r.z).distance_to(Course.pin))]])
 	hud.offer_drop(title, list)
 	if not paused: _capture(false)
 
@@ -1284,16 +1322,15 @@ func take_drop(i: int) -> void:
 	if i >= relief.size() or paused: return
 	var r := relief[i]
 	_no_relief()
-	dropping = true
 	_capture(true)
 	for n: int in r.cost:
 		strokes += 1
 		shots.append({pen = true})
+	dropping = true
 	var put := func() -> void:
 		dropping = false
-		ball.x = r.x
-		ball.z = r.z
-		ball.y = Course.ground(r.x, r.z) + Ball.RADIUS
+		_put_ball(r.x, r.z)
+		party.sides.landed(r.x, r.z)
 	if not r.walk: walk(put)
 	else:
 		dimming = chase.on
@@ -1311,7 +1348,8 @@ func _holed() -> void:
 		_come_back(_next_ball, 3)
 		return
 	scores.append(strokes)
-	if scores.size() == 18 and not 0 in scores:
+	party.sides.holed()
+	if scores.size() == 18 and scores.min() > 0 and not party.sides.on(): # what a team scored is not your own best round
 		totals.append(total())
 		if totals.size() > 200: totals = totals.slice(-200)
 	_save()
@@ -1320,26 +1358,92 @@ func _holed() -> void:
 	_come_back(_finish, 1.5 if chase.on else .9)
 
 func total() -> int:
-	return scores.reduce(func(a: int, b: int) -> int: return a + b, 0)
+	return scores.reduce(func(a: int, b: int) -> int: return a + maxi(b, 0), 0)
 
 ## The hole is over: say how it went, and send you to the next tee.
 func _finish() -> void:
+	ended = time
 	var over: int = strokes - here().par
 	var n : String = "Hole in one" if strokes == 1 else {-3: "Albatross", -2: "Eagle", -1: "Birdie", 0: "Par", 1: "Bogey", 2: "Double bogey"}.get(over, "%d over par" % over)
 	var par := 0
-	for i in scores.size(): par += Course.holes[i].par if scores[i] else 0
+	for i in scores.size(): par += Course.holes[i].par if scores[i] > 0 else 0
 	var so := "level par" if total() == par else "%d %s par" % [absi(total() - par), "over" if total() > par else "under"]
+	var gone := scores[-1] < 0 # nobody holed out for you
+	var giver := party.given() if scores[-1] == Tally.GIVEN else ""
+	if gone: n = "The %s is yours" % nth(hole) if scores[-1] == Tally.GIVEN else "%s conceded the %s" % ["You" if not party.sides.on() or party.sides.ball.by == party.net.me else party.named(party.sides.ball.by), nth(hole)]
 	if scores.size() >= 18:
 		phase = "done"
 		hud.pin.text = "Round finished"
-		hud.sub.text = "%d strokes, %s" % [total(), so]
-		hud.say(n, "Round finished in %d, %s. %s" % [total(), so, "Click to play again." if not party.on else "Click for the next round once everyone is in." if party.host else "The host starts the next round."], 0)
+		var whole: bool = scores.min() >= 0 # a conceded hole has no score
+		hud.sub.text = "%d strokes, %s" % [total(), so] if whole else ""
+		hud.say(n, "Round finished%s. %s" % [" in %d, %s" % [total(), so] if whole else "", "Click to play again." if not party.on else "Click for the next round once everyone is in." if party.host else "The host starts the next round."], 0)
 		show_card(true)
 		return
 	hole += 1
 	new_hole()
-	roam(true)
-	hud.say(n, "%d on the %s, %s so far. The %s tee is next." % [scores[-1], nth(hole - 1), so, nth(hole)], 5)
+	if not phase in ["roam", "drive"]: roam(true) # unless you were on your way while a partner holed out
+	if gone: hud.say(n, "%sThe %s tee is next." % [giver + " conceded it. " if giver else "", nth(hole)], 5)
+	else: hud.say(n, "%d on the %s, %s so far. The %s tee is next." % [scores[-1], nth(hole - 1), so, nth(hole)], 5)
+
+var ended := -9.0 ## when your last hole ended
+const HOLD := 1.5 ## seconds to hold the key before the hole is conceded
+var conceding := 0.0
+
+## Whether you may concede: in match play, with your ball on the green, and not in the middle of a shot. It need not be your turn.
+func may_concede() -> bool:
+	if not party.contest() or in_hand or paused or relief or not phase in ["aim", "roam", "drive"] or scores.size() != hole: return false
+	if held.card_up or held.scope_up or hud.chart.visible: return false
+	var b := Vector2(party.sides.ball.x, party.sides.ball.z) if party.sides.on() else Vector2(ball.x, ball.z)
+	return (not party.sides.on() or party.sides.ball.n > 0) and Course.surface(b.x, b.y) == "green"
+
+func _concede(dt: float) -> void:
+	var may := may_concede()
+	conceding = conceding + dt if may and Keys.down("concede") else 0.0
+	if conceding >= HOLD:
+		may = false
+		_without_score(Tally.GAVE)
+	elif phase in ["aim", "roam", "drive"] and scores.size() == hole and party.given():
+		may = false
+		_without_score(Tally.GIVEN)
+	hud.show_concede(may, conceding / HOLD)
+
+## The hole ends for you without holing out: you conceded it, or it was given to you.
+func _without_score(n: int) -> void:
+	conceding = 0
+	scores.append(n)
+	party.sides.holed()
+	_finish()
+
+## A partner has played your team's ball, or the team has picked one: it lies there now, and everyone goes on from it. See Sides.
+func take_over(b: Dictionary) -> void:
+	var o: Array = b.o
+	var lost := false
+	if o.size() == scores.size() + 1 and o.slice(0, -1) == Array(scores) or o.size() >= 18:
+		scores.assign(o)
+		hole = scores.size() - 1
+		strokes = scores[-1]
+		_finish()
+		if phase == "done": return
+	elif o.size() != scores.size() or o.slice(0) != Array(scores): # you have only just joined them
+		lost = o.size() != scores.size()
+		scores.assign(o)
+		if lost:
+			hole = o.size()
+			new_hole()
+	strokes = b.s
+	shots = Sides.unpack(b.k)
+	if b.n:
+		var moved := in_hand or Vector2(ball.x - b.x, ball.z - b.z).length() > .01
+		in_hand = false
+		_put_ball(b.x, b.z)
+		ball.dry = Vector2(b.x, b.z)
+		_lie = Course.surface(b.x, b.z)
+		if moved:
+			_aside = Vector3.INF # you stand where it was
+			if phase == "aim": roam(false)
+			lined = {}
+		elif phase == "aim": aids()
+	if lost: walk(Callable())
 
 func toggle_card() -> void:
 	show_card(not held.card_up)
@@ -1362,7 +1466,7 @@ func show_card(on: bool) -> void:
 	var n := 0
 	for s in shots:
 		n += 1
-		c.shots.append("Shot %d: %s" % [n, "penalty stroke" if s.has("pen") else "%s, %s, %s" % [s.n, Course.dist_text(s.d), s.to.to_lower()] if s.d >= 0 else "%s, in the air" % s.n])
+		c.shots.append("Shot %d: %s" % [n, "penalty stroke" if s.has("pen") else (s.who + ", " if s.get("who") else "") + "%s, %s, %s" % [s.n, Course.dist_text(s.d), s.to.to_lower()] if s.d >= 0 else "%s, in the air" % s.n])
 	c.foot = "Best round %d, average %d over %d." % [totals.min(), roundi(float(totals.reduce(func(a: int, b: int) -> int: return a + b, 0)) / totals.size()), totals.size()] if totals else "Finish all eighteen holes to post a round."
 	_match_words()
 	held.refresh()
@@ -1944,6 +2048,7 @@ func tick(dt: float) -> void:
 	fx.tick(dt)
 	world.water(dt, cam.position)
 	world.wild.tick(dt, cam, Vector2(cam.position.x, cam.position.z), ball.pos() if ball.moving else Vector3.INF, hole, fx)
+	_concede(dt)
 	_view(dt)
 	_show(dt)
 
@@ -2054,6 +2159,7 @@ func _show(dt: float) -> void:
 	_spin(dt)
 	_ball_mesh.basis = _turn.scaled(Vector3.ONE * (clampf((at.distance_to(cam.position) - 3) * .5, 1, 3) if chase.on and ball.moving else 1.0)) # a little larger in flight, or you would lose it
 	_ball_mesh.visible = not in_hand or phase in ["aim", "swing", "back", "menu"]
+	if party.sides.mate_hits() and not ball.moving: _ball_mesh.visible = false # it is the one they are playing
 	if not ball.moving and not in_hand and drop == 0: _ball_mesh.position.y -= {"deep": .012, "sand": .014, "rough": .005}.get(_lie, 0.0) # it sits down in grass and sand
 	var putt: bool = Ball.CLUBS[club].putt
 	var walking := phase in ["roam", "drive"]
@@ -2135,6 +2241,7 @@ func _show(dt: float) -> void:
 		hud.set_fill(b.charge / Buggy.BOOST[1])
 		hud.gauge.text = ("Let go for a big boost" if b.charge > Buggy.BOOST[1] else "Let go to boost" if b.charge > Buggy.BOOST[0] else "Drifting") if b.drift else Keys.fill("{walk} to drive, {ride} to get out") if absf(b.v) < .5 else "%d mph" % roundi(absf(b.v) * 2.237)
 	elif walking and (airborne or vel.length() > 7.6): hud.gauge.text = "%d mph" % roundi(vel.length() * 2.237)
+	elif walking and party.sides.have_hit() and party.open(hole): hud.gauge.text = party.wait_words()
 	elif walking: hud.gauge.text = (("Click to hit balls" if Course.mats else "Click to tee off" if party.open(hole) else "Waiting for the others") if in_hand else "Click to line up") if near_ball() and party.my_turn() else party.wait_words() if near_ball() else Keys.fill("{ride} to ride with ") + party.named(_lift) if _lift else Keys.fill("{ride} to drive") if buggy.gap(P.x, P.z) < 4 else (Keys.fill("{go} to go to %s, {call} for the buggy") % ("your mat" if Course.mats else "the tee" if in_hand else "your ball") if party.may_jump() else Keys.fill("Go to %s, {call} for the buggy") % ("your mat" if Course.mats else "the tee" if in_hand else "your ball"))
 	elif swinging: hud.gauge.text = "About " + Course.dist_text(metres(top)) if top > .03 else "Take the club back"
 	elif phase == "aim": hud.gauge.text = ("Full stroke rolls about %s here" % Course.dist_text(bat().d) if bat().has("shot") else "Lines run downhill, red is steep") if putt else risk_words() if risks() else "Full swing lands about %s away" % Course.dist_text(Course.hyp(landing().x - ball.x, landing().z - ball.z))

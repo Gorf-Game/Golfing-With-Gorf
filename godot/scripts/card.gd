@@ -20,6 +20,8 @@ func _init() -> void:
 
 func _cell(text: String, r: Rect2, f: Font, px: int, col := INK, left := false) -> void:
 	var w := f.get_string_size(text, HORIZONTAL_ALIGNMENT_LEFT, -1, px).x
+	if left and w > r.size.x - 14: # a long name, or a whole team
+		px = maxi(13, int(px * (r.size.x - 14) / w))
 	draw_string(f, Vector2(r.position.x + (12.0 if left else (r.size.x - w) / 2), r.get_center().y + px * .36), text, HORIZONTAL_ALIGNMENT_LEFT, r.size.x - 14 if left else -1.0, px, col)
 
 ## Birdies are ringed and bogeys boxed, as on a real card.
@@ -71,6 +73,7 @@ func _draw() -> void:
 					_:
 						var s: Array = players[i - 3].s
 						if tally and h.n - 1 < tally.by.size() and tally.by[h.n - 1] == i - 3: draw_rect(r.grow(-3), Color("9fc487", .75))
+						if h.n - 1 < s.size() and s[h.n - 1] < 0: _cell("conceded" if s[h.n - 1] == Tally.GAVE else "given", r, _t, 16, PENCIL)
 						if h.n - 1 < s.size() and s[h.n - 1] > 0:
 							_score(s[h.n - 1], h.par, r)
 							sum += s[h.n - 1]
@@ -93,6 +96,7 @@ func _draw() -> void:
 					var all := 0
 					var par := 0
 					for k in players[i - 3].s.size():
+						if players[i - 3].s[k] <= 0: continue
 						all += players[i - 3].s[k]
 						par += Course.holes[k].par
 					var sum_up := "%d (%s)" % [all, Card.over(all - par)]

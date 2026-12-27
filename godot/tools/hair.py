@@ -1,4 +1,4 @@
-"""Grows the hair and the beards: thin ribbons, each with a few dozen hairs drawn on it. Usage: python3 tools/hair.py <folder> [styles]   (needs numpy, scipy and Pillow; beards need the fuzz_*.json of tools/heads.py there)
+"""Grows the hair and the beards: thin ribbons, each with a few dozen hairs drawn on it. Usage: python3 tools/hair.py <folder> [styles]   (needs numpy, scipy and Pillow; beards need the fuzz_*.json of tools/heads.py there; "beards" makes those of every face it finds)
 
 Every ribbon starts on the scalp and walks along the way the hair is combed, keeping off the skull. Writes hair_<style>.json for tools/figure.tscn,
 and with the word "strands" the picture assets/textures/strands.png.
@@ -172,10 +172,12 @@ def styles():
         L = np.clip(0.135 + (p[:, 1] - 0.0) * 1.35, 0.09, 0.32)
         return [ribbons(p, way, L, 13, 0.0125, lambda q, t: 0.0050 + 0.013 * st(0.03, -0.03, q[:, 1]) + 0.004 * top(q), wild=0.10, stay=0.35, fall=0.4, curl=0.0016, turns=1.5)]
 
-    def to_point(at, n, front, fan, back):
+    def to_point(at, n, front, over=0.0):
+        """Combed to one place. over: hair from the front goes that much higher first, not across the forehead."""
+        aim = lambda q: at + np.array([0, 1.0, 0]) * over * st(0.045, -0.050, q[:, 2:3])
         p = roots(n, low=-0.05, front=front)
-        L = np.linalg.norm(p - at, axis=1) * 1.13
-        c, w, l = ribbons(p, lambda q, t: flat(at - q, grad(F.skull, q)) * 1.0 + (at - q) * 4 * t, L, 7, 0.0095, lambda q, t: 0.0045 + 0.002 * np.sin(np.pi * t), wild=0.035, stay=0.8)
+        L = np.linalg.norm(p - at, axis=1) * (1.13 + (0.22 * st(0.045, -0.050, p[:, 2]) if over else 0))
+        c, w, l = ribbons(p, lambda q, t: flat(aim(q) - q, grad(F.skull, q)) * 1.0 + (at - q) * 4 * t * (1 - st(0.045, -0.050, q[:, 2:3]) * (over > 0)), L, 7, 0.0095, lambda q, t: 0.0045 + 0.002 * np.sin(np.pi * t), wild=0.035, stay=0.8)
         w8 = np.linspace(0, 1, c.shape[1])[None, :, None] ** 3
         c = c * (1 - w8) + (at + (c - at) * 0.12) * w8
         return c, w, l
@@ -192,7 +194,7 @@ def styles():
         c += rng.normal(0, 0.0012, (n, 1, 3)) * t[None, :, None] * 3 + 0.002 * np.sin(t[None, :, None] * 9 + a[:, None, None]) * t[None, :, None]
         c = c[:, :, :] * 1.0
         c[:, 1:] = c[:, 1:] + (c[:, 1:] - c[:, :-1]) * 0
-        return [to_point(at, 3000, 0.058, 0, 0), (c, rng.uniform(0.007, 0.012, n), r)]
+        return [to_point(at, 3000, 0.058), (c, rng.uniform(0.007, 0.012, n), r)]
 
     def bun():
         at = np.array([0, 0.090, 0.104])
@@ -206,9 +208,84 @@ def styles():
         an = t * 3.6
         c = (s[:, None] * np.cos(an)[None, :, None] + u[:, None] * np.sin(an)[None, :, None]) * (r * np.cos(tilt))[:, None, None] + (ax * (r * np.sin(tilt))[:, None])[:, None]
         c = c * [1.05, 0.95, 0.95] + at + np.array([0, 0.006, 0.010])
-        return [to_point(at, 3000, 0.058, 0, 0), (c, rng.uniform(0.006, 0.010, n), (r - 0.028) / 0.007)]
+        return [to_point(at, 3000, 0.058), (c, rng.uniform(0.006, 0.010, n), (r - 0.028) / 0.007)]
 
-    return {"short": short, "parting": parting, "curly": curly, "long": long, "ponytail": ponytail, "bun": bun}
+    def bob():
+        """To the jaw, with a fringe swept to one side, turned in at the ends."""
+        p = roots(3400, low=-0.052, front=0.058)
+        side = np.where(p[:, 0] > -0.030, 1.0, -1.0)
+        def way(q, t):
+            y = q[:, 1:2]
+            up = st(0.015, 0.085, y)
+            a = np.stack([side * 1.0, 0 * side - 0.30, 0.30 + 0.9 * st(-0.045, -0.080, q[:, 2])], -1)
+            behind = np.clip((0.000 - q[:, 2:3]) * 16, 0, 1.0)
+            hang = np.concatenate([-np.sign(q[:, 0:1]) * 0.9 * st(-0.06, -0.10, y), 0 * y - 1, behind], -1)
+            return a * up + hang * (1 - up)
+        L = np.clip(0.082 + p[:, 1] * 1.28, 0.028, 0.225)
+        return [ribbons(p, way, L, 12, 0.0120, lambda q, t: 0.0055 + 0.016 * st(0.04, -0.03, q[:, 1]) * st(-0.13, -0.09, q[:, 1]) + 0.005 * top(q), wild=0.06, stay=0.40, fall=0.3)]
+
+    def waves():
+        """Over the shoulders, in waves."""
+        p = roots(2500, low=-0.055, front=0.058)
+        side = np.where(p[:, 0] > 0.022, 1.0, -1.0)
+        def way(q, t):
+            y = q[:, 1:2]
+            up = st(0.02, 0.085, y)
+            a = np.stack([side * 0.9, 0 * side - 0.25, 0.50 + 1.1 * st(-0.035, -0.075, q[:, 2])], -1)
+            behind = np.clip((0.018 - q[:, 2:3]) * 18, 0, 1.2)
+            return a * up + np.concatenate([0 * y, 0 * y - 1, behind], -1) * (1 - up)
+        L = np.clip(0.165 + p[:, 1] * 1.40, 0.10, 0.36)
+        c, w, l = ribbons(p, way, L, 16, 0.0130, lambda q, t: 0.0060 + 0.018 * st(0.03, -0.04, q[:, 1]) + 0.004 * top(q), wild=0.08, stay=0.35, fall=0.4)
+        t = np.linspace(0, 1, c.shape[1])[None, :]
+        a = np.arctan2(p[:, 0], p[:, 2])[:, None]  # neighbours wave together
+        wave = 0.0075 * np.clip(t * 2.2 - 0.6, 0, 1) * np.sin(c[..., 1] * 95 + 1.7 * np.sin(a * 3))
+        out = unit(c * [1, 0, 1])
+        c = c + out * (wave + 0.004 * np.clip(t * 2.2 - 0.6, 0, 1))[..., None]
+        return [(c, w, l)]
+
+    def tail(path, thick, n, wide=(0.007, 0.012)):
+        a, r = rng.random(n) * 6.283, np.sqrt(rng.random(n))
+        c = path[None] + np.stack([np.cos(a)[:, None] * r[:, None] * thick, 0 * a[:, None] * thick, np.sin(a)[:, None] * r[:, None] * thick], -1)
+        t = np.linspace(0, 1, len(path))
+        c += rng.normal(0, 0.0012, (n, 1, 3)) * t[None, :, None] * 3 + 0.002 * np.sin(t[None, :, None] * 9 + a[:, None, None]) * t[None, :, None]
+        return c, rng.uniform(*wide, n), r
+
+    def low():
+        """A long ponytail from the nape: under every hat."""
+        at = np.array([0, -0.026, 0.112])
+        t = np.linspace(0, 1, 15)
+        path = np.stack([0 * t, np.interp(t, [0, 0.08, 0.25, 1], [0.0, -0.002, -0.040, -0.300]), np.interp(t, [0, 0.10, 0.3, 0.7, 1], [0, 0.012, 0.022, 0.030, 0.026])], -1) + at
+        return [to_point(at, 3000, 0.058, 0.13), tail(path, np.interp(t, [0, 0.12, 0.5, 0.85, 1], [0.009, 0.019, 0.022, 0.015, 0.005]), 440)]
+
+    def plait():
+        """Three strands laid over each other, with a tuft at the end."""
+        at = np.array([0, -0.022, 0.110])
+        t = np.linspace(0, 1, 34)
+        path = np.stack([0 * t, np.interp(t, [0, 0.06, 0.2, 1], [0.0, -0.004, -0.036, -0.270]), np.interp(t, [0, 0.08, 0.25, 0.7, 1], [0, 0.012, 0.020, 0.028, 0.025])], -1) + at
+        o = [to_point(at, 3000, 0.058, 0.13)]
+        slim = np.interp(t, [0, 0.1, 0.6, 1], [0.7, 1, 0.92, 0.62])
+        for k in range(3):
+            a = t * 2 * np.pi * 4.5 + k * 2 * np.pi / 3
+            mid = path + np.stack([0.0125 * np.sin(a) * slim, 0 * t, 0.0070 * np.sin(2 * a) * slim], -1)
+            o.append(tail(mid, 0.0088 * slim, 120, (0.0045, 0.0075)))
+        s = np.linspace(0, 1, 34)
+        end = path[-1] + np.stack([0 * s, 0.012 - 0.062 * s, -0.004 * s], -1)
+        o.append(tail(end, np.interp(s, [0, 0.12, 0.2, 0.6, 1], [0.011, 0.006, 0.007, 0.012, 0.004]), 130, (0.005, 0.008)))
+        return o
+
+    def knot():
+        """A bun low on the back of the head: under every hat."""
+        at = np.array([0, -0.030, 0.108])
+        n = 620
+        ax = unit(rng.normal(size=(n, 3)) * [0.4, 0.3, 0.4] + unit(np.array([0, -0.15, 1.0])))
+        s = unit(np.cross(ax, rng.normal(size=(n, 3))))
+        u = np.cross(ax, s)
+        t = np.linspace(0, 1, 11)
+        r, tilt, an = 0.026 + 0.007 * rng.random(n), rng.uniform(-0.6, 0.6, n), t * 3.6
+        c = (s[:, None] * np.cos(an)[None, :, None] + u[:, None] * np.sin(an)[None, :, None]) * (r * np.cos(tilt))[:, None, None] + (ax * (r * np.sin(tilt))[:, None])[:, None]
+        return [to_point(at, 3000, 0.058, 0.13), (c * [1.15, 0.95, 0.85] + at + np.array([0, 0.0, 0.013]), rng.uniform(0.006, 0.010, n), (r - 0.026) / 0.007)]
+
+    return {"short": short, "parting": parting, "curly": curly, "long": long, "ponytail": ponytail, "bun": bun, "bob": bob, "waves": waves, "low": low, "plait": plait, "knot": knot}
 
 
 def beard(i, folder, n=2900):
@@ -271,5 +348,6 @@ if __name__ == "__main__":
         if not want or k in want:
             mesh(f(), "hair_" + k, out)
     if not want or "beards" in want:
-        for i in range(12):
-            beard(i, out)
+        for i in range(99):
+            if os.path.exists(f"{out}/fuzz_{i}.json"):
+                beard(i, out)
