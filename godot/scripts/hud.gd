@@ -449,7 +449,7 @@ func _menu() -> void:
 	var v := card(_full(CenterContainer.new(), menu), 380)
 	v.add_theme_constant_override("separation", 10)
 	_paused = _label(34, 600, PALE); v.add_child(_paused)
-	for q: Array in [["resume", "Resume", MAIN], ["restart", "Restart hole", PLAIN], ["fresh", "Start a new round", PLAIN], ["look", "Your golfer", PLAIN], ["options", "Options", PLAIN], ["update", "Restart to update", PLAIN], ["title", "Quit to main menu", PLAIN], ["quit", "Quit to desktop", PLAIN]]:
+	for q: Array in [["resume", "Resume", MAIN], ["play_on", "Play on", PLAIN], ["restart", "Restart hole", PLAIN], ["fresh", "Start a new round", PLAIN], ["look", "Your golfer", PLAIN], ["options", "Options", PLAIN], ["update", "Restart to update", PLAIN], ["title", "Quit to main menu", PLAIN], ["quit", "Quit to desktop", PLAIN]]:
 		if q[0] == "title": var gap := Control.new(); gap.custom_minimum_size.y = 6; v.add_child(gap)
 		var b := _button(q[1], q[2])
 		b.pressed.connect(func() -> void: pressed.emit(q[0]))
@@ -489,6 +489,8 @@ func open_menu(on: bool, p: Party) -> void:
 	menu.visible = on
 	_menu_b.restart.visible = not p.on and not Course.mats
 	_menu_b.fresh.visible = (not p.on or p.host) and not Course.mats
+	_menu_b.play_on.visible = p.slow() != ""
+	_menu_b.play_on.text = "Play on without %s" % p.slow()
 	_menu_b.title.text = "Leave the group" if p.on else "Quit to main menu"
 	_paused.text = "Game %s" % p.code if p.on else "Paused"
 	if on: _menu_b.resume.grab_focus()

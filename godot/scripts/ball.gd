@@ -50,6 +50,7 @@ var gripped := true ## rolling without skidding, as a putt does from the start
 var moving := false
 var time := 0.0
 var still := 0.0
+var rolled := 0.0 ## for how long it has been rolling
 var dry := Vector2.ZERO
 
 static func _static_init() -> void:
@@ -204,8 +205,11 @@ func step(dt: float) -> void:
 	_pole(was)
 	if Course.decks: _rails(was)
 	_walls()
-	if (Course.is_out(x, z) if rolling or y < Course.ground(x, z) + .1 else Course.past_end(x, z)) or time > 45:
+	if Course.is_out(x, z) if rolling or y < Course.ground(x, z) + .1 else Course.past_end(x, z) or time > 90:
 		_end(went_out)
+	elif time > 60 and y < Course.ground(x, z) + .5: # it has had long enough, and lies where it is
+		vx = 0; vy = 0; vz = 0
+		_end(stopped)
 
 # what is under the ball; the tests put it on flat ground
 func _ground(px: float, pz: float) -> float: return Course.ground(px, pz)
@@ -373,6 +377,8 @@ func _bounce(g: float, name: String) -> void:
 	curl = 0
 	bounced.emit(name, down, pos(), atan2(vx, -vz))
 
+const TIRED := 14.0 ## after so many seconds of rolling the grass holds a ball more and more
+
 ## Returns true when the ball has finished. It skids first, until its spin matches its speed, and then rolls.
 func _roll(dt: float) -> bool:
 	var name := _surface(x, z)
@@ -394,6 +400,8 @@ func _roll(dt: float) -> bool:
 	var sl := _slope(x, z)
 	var sp := Course.hyp(vx, vz)
 	var drag: float = s.a + (s.c * sp if landed else s.c * sp * BRUSH if name != "green" else 0.0) # long grass holds a fast ball harder
+	rolled += dt
+	drag *= 1 + .25 * maxf(0, rolled - TIRED) # or it could swing to and fro in a hollow for a minute
 	var gx := -7.0 * sl.x
 	var gz := -7.0 * sl.y
 	var pull := Course.hyp(gx, gz)
@@ -434,7 +442,7 @@ func _roll(dt: float) -> bool:
 			return true
 		vx -= px / d * dt * 9
 		vz -= pz / d * dt * 9
-	still = still + dt if q < .05 else 0.0
+	still = still + dt if q < (.05 if rolled < TIRED else .12) else 0.0
 	if still > .25:
 		vx = 0
 		vy = 0

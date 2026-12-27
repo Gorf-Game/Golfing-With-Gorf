@@ -26,6 +26,8 @@ func me(hole: int, s: int, far: float, o: Array) -> void:
 func t(secs := .1) -> void:
 	for i in maxi(1, int(secs * 60)): g.party._process(1.0 / 60); g.tick(1.0 / 60)
 func who() -> String: t(); var q: Dictionary = g.party.turn(); return g.party.named(q.id) if q else ""
+func key(code: Key) -> void:
+	var e := InputEventKey.new(); e.physical_keycode = code; e.keycode = code; e.pressed = true; g._unhandled_input(e); t(.6)
 func snap(name: String) -> void:
 	if not to: return
 	RenderingServer.render_loop_enabled = true
@@ -46,17 +48,23 @@ func _ready() -> void:
 	g._menu("options"); g.hud.options.open_tab("Game"); fail(g.hud.options._rows.scoring.visible, "the host can also change it in the options"); await snap("options"); g.hud.options.close()
 	g.party.play(); t(1.5)
 	fail(g.party.match_play() and g.party.g.pl.size() == 3, "a match of three starts")
+	# before everyone is there
+	same(g.party.wait_words(), "Waiting for Ann and Bob to load the course", "nobody has loaded yet"); fail(not g.party.my_turn() and g.phase == "roam", "so nobody can play")
+	put(1, 0, 0, 300); t(); same(g.party.wait_words(), "Waiting for Ann to load the course", "one is still missing"); g.phase = "aim"; g.press(); same(g.phase, "aim", "and you still cannot swing")
+	put(0, 0, 0, 300); t(); fail(g.phase == "aim" and g.party.my_turn(), "all are there: you are up")
+	g.party.play(); t(1.5); fail(not g.party.my_turn(), "a new round straight after waits for everyone again")
 	# the tee
 	put(0, 0, 0, 300); put(1, 0, 0, 300); me(0, 0, 0, [])
 	same(who(), "Me", "on the first tee the order of joining counts")
 	me(0, 1, 160, []); same(who(), "Ann", "then the next on the tee, however close the others are")
-	g.phase = "aim"; g.press(); same(g.phase, "aim", "you cannot swing before your turn"); await snap("waiting")
+	same(g.phase, "roam", "you step back from the ball before your turn"); fail(g.near_ball(), "and wait beside it"); await snap("waiting")
+	g.press(); same(g.phase, "roam", "a click does not line you up"); key(KEY_F); same(g.phase, "roam", "nor does the key for your ball"); g.phase = "aim"; g.press(); same(g.phase, "aim", "nor can you swing"); same(g.hud.small.text, "Wait for Ann to tee off", "it says who you wait for"); t()
 	put(0, 0, 1, 170); same(who(), "Bob", "everybody tees off first")
 	put(1, 0, 1, 150, true); same(who(), "Bob", "while a ball rolls nobody else plays")
 	# through the green
 	put(1, 0, 1, 150); same(who(), "Ann", "the furthest from the pin plays")
 	put(0, 0, 2, 9); same(who(), "Me", "then the next furthest"); fail(g.party.my_turn(), "which is you"); fail(g.hud.big.text == "Your turn", "and it says so")
-	g.phase = "aim"; g.press(); same(g.phase, "swing", "now you can swing"); g.release(); t(1)
+	same(g.phase, "aim", "and you stand at your ball again"); g.press(); same(g.phase, "swing", "now you can swing"); g.release(); t(1)
 	me(0, 2, 2, []); put(1, 0, 2, 40); same(who(), "Bob", "off the green before on it")
 	# someone just off the green, nearer than a long putt
 	var h: Dictionary = Course.holes[0]; var edge := 0.0
@@ -73,11 +81,13 @@ func _ready() -> void:
 	me(1, 1, 90, [4]); same(who(), "Ann", "and last the last")
 	put(0, 0, 3, 0, false, [4]); same(who(), "Ann", "also while still walking off the green")
 	# someone who does not play
-	put(0, 1, 0, 300, false, [4]); t(50); fail(g.party.turn().id == ids[0], "there is time to walk to the ball")
-	t(12); same(g.party.named(g.party.turn().id), "Bob", "after a minute the next may play")
+	put(0, 1, 0, 300, false, [4]); t(80); same(g.party.slow(), "", "there is time to walk to the ball")
+	t(300); same(who(), "Ann", "nobody is let through by the clock"); g.phase = "aim"; g.press(); fail(g.phase != "swing", "however long it takes"); t()
+	same(g.party.slow(), "Ann", "but you may choose to play on"); g.pause(true); fail(g.hud._menu_b.play_on.visible, "in the menu"); await snap("play on"); g._menu("play_on"); same(who(), "Bob", "then the next one is up")
 	put(1, 1, 2, 5, false, [3]); t(.2); fail(g.party.my_turn(), "and the one after that")
-	put(0, 1, 1, 200, false, [4]); same(who(), "Ann", "back in line after a shot")
-	put(0, 1, 1, 200, true, [4]); t(62); fail(g.party.turn().id == n.me, "nor does a swing held for ever stop the rest")
+	put(0, 1, 0, 300, false, [4]); n.known[ids[0]].pres.p.x = [1.0, 0.0, [ids[0], 1.0, 0.0]]; same(who(), "Ann", "who comes back can have their turn")
+	put(0, 1, 1, 200, false, [4]); same(who(), "Ann", "and plays in order again")
+	put(0, 1, 1, 200, true, [4]); t(100); same(who(), "Ann", "a swing held for long stops the rest"); g._menu("play_on"); fail(g.party.turn().id == n.me, "until you play on"); g.party.g.sk = []
 	# someone leaves on their turn
 	put(0, 1, 2, 180, false, [4]); same(who(), "Ann", "Ann's turn")
 	var kept: Dictionary = n.known[ids[0]]; n.known.erase(ids[0]); g.party._seen[ids[0]] = -99.0; g.party._sync()
@@ -103,6 +113,9 @@ func sums() -> void:
 	same(Tally.stands(two, Tally.holes([rep(4, 18), rep(4, 13) + rep(3, 3) + rep(9, 2)])), "Ann wins the match 3 and 2", "which stays as it was")
 	same(Tally.stands(two, Tally.holes([rep(4, 18), rep(4, 17) + [5]])), "You win the match 1 up", "on the last")
 	same(Tally.stands(two, Tally.holes([rep(4, 18), rep(4, 18)])), "The match is halved", "halved")
+	var card := func(all: Array) -> Array: var m := Tally.holes(all); return range(all.size()).map(func(i: int) -> String: return Tally.short(m, i))
+	same(card.call([[4, 4], [4, 5]]), ["1 up", "1 down"], "on the card"); same(card.call([[4], [4]]), ["all square", "all square"], "level on the card")
+	same(card.call([rep(4, 16), rep(4, 13) + rep(3, 3)]), ["lost", "3 & 2"], "won early on the card"); same(card.call([[4], [5], [5]]), ["1 won", "0 won", "0 won"], "three on the card")
 	var x := Tally.holes([[4, 0, 3], [4, 5, 4], [5, 6]]); same([x.by, x.won], [[-1, 1], [0, 1, 0]], "ties, holes somebody missed, and one still open")
 	same(Tally.strokes(two, [rep(4, 18), rep(4, 17) + [6]]), "You win by 2 strokes", "strokes")
 	same(Tally.strokes(["You", "Ann", "Bob"], [rep(4, 18), rep(4, 18), rep(5, 18)]), "You and Ann tie on 72", "a tie")
