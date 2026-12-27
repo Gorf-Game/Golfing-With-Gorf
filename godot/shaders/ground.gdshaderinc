@@ -45,10 +45,12 @@ float stream(vec2 q) {
 }
 #endif
 #if defined(FLOOR) || defined(BANK)
+varying float gully; // how much of a side of a stream is bare rock
 varying float inside; // the sand at the bottom of a pot, with a shape of its own: how far it is from the wall
 void vertex() {
 	wp = (MODEL_MATRIX * vec4(VERTEX, 1.0)).xyz;
 	inside = COLOR.r * 4.0;
+	gully = COLOR.g;
 	hollow = 0.0;
 }
 #else
@@ -212,7 +214,8 @@ void fragment() {
 	if (way > 0.004) bump += way * exp(-ds * 0.10) * (1.0 - 0.7 * clamp(rut, 0.0, 1.0)) * 0.9 * (vec2(texture(stones, q / 1.2 + vec2(px, 0.0)).a, texture(stones, q / 1.2 + vec2(0.0, px)).a) - st.a);
 	if (lush > 0.0) c = mix(c, greener(c, lng), turfy * (1.0 - bare));
 #ifdef BANK
-	if (jungle > 0.0) c = mix(rock(wp, lie, stones) * 0.75, vec3(0.034, 0.056, 0.016), 0.55 + 0.4 * smoothstep(0.35, 0.65, ns(q * 0.9 + wp.y) * 0.6 + ns(q * 3.7) * 0.4)); // wet rock and moss
+	if (jungle > 0.0) bump *= 0.0;
+	if (jungle > 0.0) c = mix(rock(wp, lie, stones) * 0.9, vec3(0.050, 0.085, 0.022) * (0.6 + 0.8 * ns(q * 5.0 + wp.y * 4.0)), mix(0.55, 0.05, gully * smoothstep(0.85, 0.5, lie.y)) + 0.45 * smoothstep(0.40, 0.62, ns(q * 0.9 + wp.y) * 0.6 + ns(q * 3.7 - wp.y * 2.0) * 0.4)); // wet rock and moss
 #endif
 	if (jungle > 0.0) c *= 1.0 - 0.38 * turfy * smoothstep(3.0, 14.0, F); // it soon grows darker beside the fairway
 	if (jungle > 0.0) c = mix(c, mix(vec3(0.030, 0.026, 0.015), vec3(0.036, 0.062, 0.018), smoothstep(0.35, 0.65, ns(q * 0.23) * 0.6 + ns(q * 1.3) * 0.4)) * (0.6 + 0.8 * ns(q * 3.1)), jungle * turfy * smoothstep(20.0, 42.0, F + (ns(q * 0.08) - 0.5) * 22.0)); // leaf mould and moss

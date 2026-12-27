@@ -263,7 +263,11 @@ func _plan() -> void:
 			if r == q or r.flat != null: continue
 			for k in r.pts.size():
 				if r.pts[k].distance_to(end) > r.half[k] + 1: continue
-				for e in q.pts.size(): q.y[e] = minf(q.y[e], r.y[k] + maxf(0, q.s[-1] - q.s[e] - r.half[k] - 1) * .25)
+				for e in q.pts.size():
+					var up: float = maxf(0, q.s[-1] - q.s[e] - r.half[k] - 1) * .25
+					var land: float = minf(q.y[e] + q.over[e], r.y[k] + r.over[k] + up)
+					q.y[e] = minf(q.y[e], r.y[k] + up)
+					q.over[e] = maxf(0, land - q.y[e])
 				while q.meets > q.pts.size() or q.meets > 1 and range(r.pts.size()).any(func(o: int) -> bool: return r.pts[o].distance_to(q.pts[q.meets - 1]) < r.half[o]): q.meets = mini(q.meets, q.pts.size()) - 1
 				break
 	_yard = _wide(house[0], house[1]) - .4 if id else 0.0
@@ -396,11 +400,12 @@ func _cut_out() -> void:
 				left = STEP
 			left -= from.distance_to(p[k + 1])
 		line.append(p[-1])
-		var q := {pts = line, half = PackedFloat32Array(), y = PackedFloat32Array(), s = PackedFloat32Array(), bank = a.get("bank", .8), deep = a.get("deep", .5), wall = a.get("wall", false), pace = a.get("pace", 1.0), reach = a.get("reach", 14.0), step = float(a.get("step", 0)), flat = a.get("flat"), meets = 1 << 20}
+		var q := {pts = line, half = PackedFloat32Array(), y = PackedFloat32Array(), over = PackedFloat32Array(), s = PackedFloat32Array(), bank = a.get("bank", .8), deep = a.get("deep", .5), wall = a.get("wall", false), pace = a.get("pace", 1.0), reach = a.get("reach", 14.0), step = float(a.get("step", 0)), flat = a.get("flat"), meets = 1 << 20}
 		for k in line.size():
 			q.s.append(0.0 if not k else q.s[-1] + line[k].distance_to(line[k - 1]))
 			q.half.append(a.wide / 2 * (1 + a.get("vary", .12) * (sin(q.s[-1] * .11) + .6 * sin(q.s[-1] * .27 + 1))))
 			q.y.append(0.0)
+			q.over.append(0.0)
 		if a.has("broad"): # a pond: half its width at so many places, evenly spaced along it
 			for k in line.size():
 				var at: float = q.s[k] / q.s[-1] * (a.broad.size() - 1)
@@ -431,15 +436,16 @@ func _levels(q: Dictionary) -> void:
 			var steep := (even[maxi(k - 5, 0)] - even[mini(k + 5, y.size() - 1)]) / (STEP * 10)
 			least = minf(least, lerpf(even[k], even[k] - fposmod(even[k], q.step), ss(.07, .13, steep)))
 			q.y[k] = least
+			q.over[k] = even[k] - least # the land comes down evenly: under each fall the water lies in a gully, which grows shallower towards the next
 var _dry := false
 
 ## How far outside a pot a point is.
 static func _pot(p: Dictionary, x: float, z: float) -> float:
 	return blob(((x - p.x) * p.c + (z - p.z) * p.s) / p.long, (z - p.z) * p.c - (x - p.x) * p.s, 0, 0, p.r)
 
-## The nearest stream: how far outside it a point is, the stream, its level and how far along. Only for places near one.
+## The nearest stream: how far outside it a point is, the stream, its level, how far along, and how much higher than usual its banks are. Only for places near one.
 func _stream(x: float, z: float) -> Array:
-	var best := [1e3, null, WATER, 0.0]
+	var best := [1e3, null, WATER, 0.0, 0.0]
 	for e: Array in near(x, z).s:
 		var q: Dictionary = e[0]
 		var k: int = e[1]
@@ -447,7 +453,7 @@ func _stream(x: float, z: float) -> Array:
 		var ab: Vector2 = q.pts[k + 1] - a
 		var t := clampf((x - a.x) * ab.x / ab.length_squared() + (z - a.y) * ab.y / ab.length_squared(), 0, 1)
 		var d := hyp(a.x + ab.x * t - x, a.y + ab.y * t - z) - lerpf(q.half[k], q.half[k + 1], t)
-		if d < best[0]: best = [d, q, lerpf(q.y[k], q.y[k + 1], t), lerpf(q.s[k], q.s[k + 1], t)]
+		if d < best[0]: best = [d, q, lerpf(q.y[k], q.y[k + 1], t), lerpf(q.s[k], q.s[k + 1], t), lerpf(q.over[k], q.over[k + 1], t)]
 	return best
 
 func d_stream(x: float, z: float) -> float:
@@ -486,9 +492,10 @@ func cut_at(x: float, z: float) -> Array:
 		if d < 0: _cut = [d, p, p.y, "pot"]; return _cut
 	if streams:
 		var q := _stream(x, z)
-		if q[0] < 0: _cut = [q[0], q[1], q[2], "stream"]
+		if q[0] < 0: _cut = [q[0], q[1], q[2], "stream", q[4]]
 	return _cut
 
+const STEEP := 1.5 ## how wide the rocky side of a gully is
 const SIDE := 2.0 ## how much wider than high a grassy bank is
 
 ## How high the ground is this far inside a pot or stream.
@@ -497,7 +504,7 @@ static func _floor(c: Array, d: float) -> float:
 	var q: Dictionary = c[1]
 	if q.wall: return c[2] - .10 - (q.deep - .10) * ss(.1, 1.1, -d)
 	var side: float = q.bank * SIDE
-	return lerpf(c[2] + q.bank, c[2] - .06, ss(0, side, -d)) - (q.deep - .06) * ss(side * .9, side + 1.4, -d)
+	return lerpf(c[2] + q.bank, c[2] - .06, ss(0, side, -d)) - (q.deep - .06) * ss(side * .9, side + 1.4, -d) + (c[4] * (1 - ss(0, STEEP, -d)) if q.step else 0.0)
 
 ## The level of the water at a place: a stream has its own.
 func level(x: float, z: float) -> float:
@@ -822,7 +829,7 @@ func _wide(x: float, z: float) -> float: # the land away from the first hole, be
 		if d < 14: h = lerpf(-3.8, lerpf(minf(h, .5), h, ss(3, 14, d)), ss(-5.5, 4, d))
 	if streams and not _dry: # and comes down to its streams
 		var q := _stream(x, z)
-		if q[0] < 60 and q[0] < q[1].reach: h = lerpf(h, lerpf(q[2] + q[1].bank, h, ss(0, q[1].reach, q[0])), ss(2, 24, d_sea(x, z)) if seas else 1.0) # but not across the beach
+		if q[0] < 60 and q[0] < q[1].reach: h = lerpf(h, lerpf(q[2] + q[4] + q[1].bank, h, ss(0, q[1].reach, q[0])), ss(2, 24, d_sea(x, z)) if seas else 1.0) # but not across the beach
 	return h
 
 func _land(x: float, z: float) -> float:
@@ -854,7 +861,7 @@ func _raw(x: float, z: float) -> float:
 				open = maxf(open, ss(creek - 9, creek, at[1]))
 			if streams:
 				var s := _stream(x, z)
-				if s[0] < 60 and (s[1].step or s[1].flat != null): cap = maxf(cap, lerpf(s[2] + s[1].bank, cap, ss(0, s[1].reach + 8, s[0]))) # nor under the stream
+				if s[0] < 60 and (s[1].step or s[1].flat != null): cap = maxf(cap, lerpf(s[2] + s[4] + s[1].bank, cap, ss(0, s[1].reach + 8, s[0]))) # nor under the stream
 			h = lerpf(minf(h, cap), h, open)
 	if drawn:
 		var e := d_green(x, z)
