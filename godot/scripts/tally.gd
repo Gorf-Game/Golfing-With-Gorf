@@ -36,7 +36,11 @@ static func _top(won: Array[int]) -> Dictionary:
 	return {who = order[0] if up else -1, up = up}
 
 static func _does(name: String, verb: String) -> String:
-	return "%s %s" % [name, verb if name == "You" else verb + "s"]
+	return "%s %s" % [name, verb if _several(name) else verb + "s"]
+
+## "You", or a team such as "Ann and Bob".
+static func _several(name: String) -> bool:
+	return name == "You" or " and " in name
 
 ## How the match stands. names: "You" for yourself.
 static func stands(names: Array, t: Dictionary) -> String:
@@ -45,7 +49,7 @@ static func stands(names: Array, t: Dictionary) -> String:
 	var to_go := "%d to play" % t.left if t.left else ""
 	if names.size() == 2:
 		if top.who < 0: return "All square, " + to_go if to_go else "The match is halved"
-		return "%s %s %d up, %s" % [names[top.who], "are" if names[top.who] == "You" else "is", top.up, to_go]
+		return "%s %s %d up, %s" % [names[top.who], "are" if _several(names[top.who]) else "is", top.up, to_go]
 	if top.who < 0:
 		var best: int = t.won.max()
 		if not to_go: return "The match is tied on %s" % many(best)
@@ -72,6 +76,7 @@ static func strokes(names: Array, all: Array, count := 18) -> String:
 	if sums.size() < 2: return ""
 	sums.sort_custom(func(a: Array, b: Array) -> bool: return a[0] < b[0])
 	var best := sums.filter(func(q: Array) -> bool: return q[0] == sums[0][0]).map(func(q: Array) -> String: return q[1])
+	if best.size() > 1 and best.any(func(n: String) -> bool: return " and " in n): return "Both teams took %d" % sums[0][0]
 	if best.size() > 1: return "%s tie on %d" % [" and ".join(best), sums[0][0]]
 	var by: int = sums[1][0] - sums[0][0]
 	return "%s by %d stroke%s" % [_does(best[0], "win"), by, "" if by == 1 else "s"]

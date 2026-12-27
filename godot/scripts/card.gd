@@ -17,6 +17,8 @@ func _init() -> void:
 
 func _cell(text: String, r: Rect2, f: Font, px: int, col := INK, left := false) -> void:
 	var w := f.get_string_size(text, HORIZONTAL_ALIGNMENT_LEFT, -1, px).x
+	if left and w > r.size.x - 14: # a long name, or a whole team
+		px = maxi(13, int(px * (r.size.x - 14) / w))
 	draw_string(f, Vector2(r.position.x + (12.0 if left else (r.size.x - w) / 2), r.get_center().y + px * .36), text, HORIZONTAL_ALIGNMENT_LEFT, r.size.x - 14 if left else -1.0, px, col)
 
 ## Birdies are ringed and bogeys boxed, as on a real card.

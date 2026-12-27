@@ -7,6 +7,7 @@ signal club_picked(i: int)
 signal pressed(what: String)
 signal course(i: int)
 signal dropped(i: int)
+signal moved(id: String) ## to the other team
 signal sensed(to: float) ## the mouse sensitivity
 signal join_game(code: String, host: bool)
 
@@ -61,6 +62,7 @@ var _lobby_code: Label
 var _copy: Button
 var _lobby_go: Button
 var _lobby_who: VBoxContainer
+var _lobby_who2: VBoxContainer ## the second team
 var _why: Label
 var _solo_row: Control
 var courses: Array[Button] = [] ## one for each course, on the title screen
@@ -212,6 +214,7 @@ func _ready() -> void:
 	map = CourseMap.new()
 	map.size = Vector2(190, 190)
 	play.add_child(map)
+	_choice_box()
 	scope = _full(Scope.new(), self)
 	fade = _full(ColorRect.new(), self)
 	fade.color = Color("dcd8cc"); fade.modulate.a = 0; fade.mouse_filter = Control.MOUSE_FILTER_IGNORE
@@ -339,11 +342,16 @@ func _play_together(v: VBoxContainer) -> void:
 		DisplayServer.clipboard_set(_lobby_code.text.right(4))
 		_copy.text = "Copied"
 		get_tree().create_timer(1.5).timeout.connect(func() -> void: _copy.text = "Copy code"))
-	_lobby_who = VBoxContainer.new(); l.add_child(_lobby_who)
-	_lobby_text = _label(17, 500, PALE); l.add_child(_lobby_text)
+	var who := HBoxContainer.new(); who.add_theme_constant_override("separation", 40); l.add_child(who)
+	_lobby_who = VBoxContainer.new(); who.add_child(_lobby_who)
+	_lobby_who2 = VBoxContainer.new(); who.add_child(_lobby_who2)
+	_lobby_text = _label(17, 500, PALE); _lobby_text.autowrap_mode = TextServer.AUTOWRAP_WORD_SMART; _lobby_text.custom_minimum_size.x = 600; l.add_child(_lobby_text)
 	_lobby_jump = HBoxContainer.new(); _lobby_jump.add_theme_constant_override("separation", 16); l.add_child(_lobby_jump)
 	var jump := _label(18, 600, PALE); jump.text = "Teleport to your ball"; _lobby_jump.add_child(jump)
 	_lobby_jump.add_child(choice(["Off", "On"], _jump_b, func(i: int) -> void: options.chosen.emit("jumps", i)))
+	_lobby_game = HBoxContainer.new(); _lobby_game.add_theme_constant_override("separation", 16); l.add_child(_lobby_game)
+	var game := _label(18, 600, PALE); game.text = "Game"; _lobby_game.add_child(game)
+	_lobby_game.add_child(choice(Options.PICKS.format[1], _game_b, func(i: int) -> void: options.chosen.emit("format", i)))
 	_lobby_match = HBoxContainer.new(); _lobby_match.add_theme_constant_override("separation", 16); l.add_child(_lobby_match)
 	var scoring := _label(18, 600, PALE); scoring.text = "Scoring"; _lobby_match.add_child(scoring)
 	_lobby_match.add_child(choice(["Stroke play", "Match play"], _match_b, func(i: int) -> void: options.chosen.emit("scoring", i)))
@@ -383,14 +391,24 @@ func _list(to: Control, lines: Array, px: int) -> void:
 	if to.get_meta("lines", []) == lines: return
 	to.set_meta("lines", lines)
 	for c in to.get_children(): c.free()
-	for q: Array in lines: to.add_child(_dot_line(q[0], q[1], px))
+	for q: Array in lines:
+		var r := _dot_line(q[0], q[1], px)
+		if q.size() > 3:
+			var b := _button(q[3])
+			b.add_theme_font_size_override("font_size", 15)
+			for s: String in ["normal", "hover", "pressed", "focus"]: b.get_theme_stylebox(s).content_margin_top = 3; b.get_theme_stylebox(s).content_margin_bottom = 3
+			(r.get_child(1) as Control).custom_minimum_size.x = 140
+			b.pressed.connect(func() -> void: moved.emit.call_deferred(q[2])) # the button goes with the list
+			r.add_child(b)
+		to.add_child(r)
 
 ## Who is where, under the distance to the pin.
-func show_group(lines: Array) -> void:
-	_group_box.visible = lines.size() > 1
+func show_group(lines: Array, team := false) -> void:
+	_group_box.visible = lines.size() > 1 or team
 	_list(_group, lines, 15)
 	_group_box.reset_size()
 
+const GAMES := ["", "Alternate shot: partners share a ball and take turns to hit it. The first in each team tees off on the odd holes.\n", "Scramble: everyone hits, the team picks the best ball, and all play on from there.\n", "Scramble: you are all one team against par. Everyone hits, you pick the best ball, and all play on from there.\n"]
 func lobby(p: Party) -> void:
 	var inside := p.net != null
 	_lobby.visible = inside
@@ -402,17 +420,31 @@ func lobby(p: Party) -> void:
 	why("")
 	var ready := p.net.up and not p.g.is_empty()
 	_lobby_code.text = "Code: " + p.code if ready else "Connecting to " + p.code if not p.host and not p.net._hosting else "Setting up the game"
-	var lines := []
-	if ready:
-		for i in p.g.pl.size(): lines.append([Other.COL[i], p.named(p.g.pl[i]) + (" (you)" if p.g.pl[i] == p.net.me else "")])
-	_list(_lobby_who, lines, 20)
+	var range_: bool = ready and Courses.ALL[p.g.c].has("mats")
+	var form: int = p.g.get("f", 0) if ready and not range_ else 0
+	var teams := form in [Sides.ALTERNATE, Sides.SCRAMBLE]
+	for t in 2:
+		var lines := []
+		if teams: lines.append([Color.TRANSPARENT, "Team %d" % (t + 1)])
+		for i in p.g.pl.size() if ready and (teams or t == 0) else 0:
+			var id: String = p.g.pl[i]
+			if teams and p.g.get("tm", {}).get(id, 0) != t: continue
+			var q := [Other.COL[i], p.named(id) + (" (you)" if id == p.net.me else "")]
+			if teams and p.host and p.g.st != "play": q.append_array([id, "To team %d" % (2 - t)])
+			lines.append(q)
+		_list([_lobby_who, _lobby_who2][t], lines, 20)
+	var bar := p.not_yet() if ready and p.host else ""
+	_lobby_go.disabled = bar != ""
+	_lobby_game.visible = ready and p.host and not range_
 	var where: String = "" if not ready else "Driving range. Everyone hits as many balls as they like.\n" if Courses.ALL[p.g.c].has("mats") else "Course: %s, %s.\n" % [Courses.ALL[p.g.c].name, Courses.ALL[p.g.c].time.to_lower()]
 	_lobby_go.visible = ready and p.host
 	_lobby_go.text = "Start" if ready and Courses.ALL[p.g.c].has("mats") else "Start the round"
 	_lobby_jump.visible = ready and p.host
-	_lobby_match.visible = ready and p.host and not Courses.ALL[p.g.c].has("mats")
+	_lobby_match.visible = ready and p.host and not range_ and form != Sides.TOGETHER
 	if ready and not p.host and p.g.st != "play": where += "Teleport to your ball: %s.\n" % ("on" if p.g.tp else "off")
-	if ready and not p.host and p.g.st != "play" and not Courses.ALL[p.g.c].has("mats"): where += "%s.\n" % ("Match play, the most holes won wins" if p.g.mp else "Stroke play, the fewest strokes wins")
+	if ready and form: where += GAMES[form]
+	if bar: where += bar + "\n"
+	if ready and not p.host and p.g.st != "play" and not range_ and form != Sides.TOGETHER: where += "%s.\n" % ("Match play, the most holes won wins" if p.g.mp else "Stroke play, the fewest strokes wins")
 	_copy.visible = ready
 	_lobby_text.text = "New players cannot reach you right now. Trying again, so keep this open." if ready and not p.net.reachable() else where + ("This can take a few seconds." if not ready else ("Give this code to your friends. They type it in and press Join with code." if p.g.pl.size() < 2 else "Start when everyone is here. People can still join later.") if p.host else "Joining the round" if p.g.st == "play" else "Waiting for the host to start")
 
@@ -420,6 +452,8 @@ var _lobby_jump: HBoxContainer
 var _jump_b := []
 var _lobby_match: HBoxContainer
 var _match_b := []
+var _lobby_game: HBoxContainer
+var _game_b := []
 var _check: Button
 var _corner: HBoxContainer ## bottom right on the title screen
 var checking := false
@@ -484,6 +518,7 @@ func show_options(all: Dictionary) -> void:
 	for k: String in all: options.mark(k, all[k])
 	lit(_jump_b, all.jumps)
 	lit(_match_b, all.scoring)
+	lit(_game_b, all.format)
 
 func open_menu(on: bool, p: Party) -> void:
 	menu.visible = on
@@ -537,6 +572,28 @@ func show_sound() -> void:
 func back_from_wardrobe() -> void:
 	if menu.visible: _menu_b.look.grab_focus()
 	elif start.visible: _start_b.look.grab_focus()
+
+## In a scramble: which ball your team plays on from. The keys choose, so that you can walk round and look first.
+var _choice: PanelContainer
+var _choice_l: Label
+var _choice_now := []
+func show_choice(all: Array) -> void:
+	if all == _choice_now: return
+	_choice_now = all
+	_choice.visible = not all.is_empty()
+	_choice_l.text = "\n".join(all)
+	_choice.reset_size()
+
+func _choice_box() -> void:
+	_choice = PanelContainer.new(); play.add_child(_choice)
+	var st := StyleBoxFlat.new(); st.bg_color = Color(INK, .88); st.set_corner_radius_all(14); st.set_content_margin_all(18); _choice.add_theme_stylebox_override("panel", st)
+	_choice.set_anchors_and_offsets_preset(Control.PRESET_CENTER_BOTTOM); _choice.grow_horizontal = Control.GROW_DIRECTION_BOTH; _choice.grow_vertical = Control.GROW_DIRECTION_BEGIN
+	_choice.offset_top = -120; _choice.offset_bottom = -120
+	var v := VBoxContainer.new(); v.add_theme_constant_override("separation", 6); _choice.add_child(v)
+	var top := _label(22, 600, PALE); top.text = "Which ball do you play from?"; v.add_child(top)
+	_choice_l = _label(18, 500, PALE); _choice_l.label_settings.line_spacing = 6; v.add_child(_choice_l)
+	var low := _label(15, 500, PALE); low.text = "Press its number. Whoever presses first decides for the team."; low.modulate.a = .8; v.add_child(low)
+	_choice.visible = false
 
 ## After water or out of bounds: where do you want to play from?
 var _drop: Control
