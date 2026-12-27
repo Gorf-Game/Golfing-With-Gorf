@@ -150,7 +150,7 @@ func _process(dt: float) -> void:
 	var w := clampf(_blow / 8, 0, 1)
 	_tune("wind", .05 + .30 * w * w)
 	_tune("trees", (.03 + .16 * w) * (.35 + .65 * _near_now))
-	_tune("brook", lerpf(_run.brook.volume_linear, .5 * _run_by * _run_by, 1 - exp(-dt * 3)))
+	_tune("brook", lerpf(_run.brook.volume_linear, .09 * _run_by * _run_by, 1 - exp(-dt * 3))) # quiet: right beside it about as loud as the wind
 	_bird -= dt
 	if _bird < 0:
 		_bird = randf_range(5, 17) * (3.0 if Course.bare else 1.0) # few sing in winter
