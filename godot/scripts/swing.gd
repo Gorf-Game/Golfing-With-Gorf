@@ -205,6 +205,7 @@ func strike(ball: Ball, aim: float, uphill: float, across: float, lie: String, m
 	ball.gripped = true
 	ball.moving = true
 	ball.time = 0
+	ball.rolled = 0
 	ball.still = 0
 	var note := ""
 	if not putt:
