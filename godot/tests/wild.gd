@@ -1,11 +1,11 @@
 extends Node
-## Lets the animals live for a while on every course, and checks where they go and what they cost. godot --headless tests/wild.tscn
+## Lets the animals live for a while on every course, and checks where they go and what they cost. godot --headless tests/wild.tscn -- [which course]
 var bad := 0
 func fail(ok: bool, what: String) -> void:
 	print("ok   " if ok else "FAIL ", what); bad += int(not ok)
 func _ready() -> void:
 	seed(5)
-	for c in Courses.practice():
+	for c: int in Courses.played() if not OS.get_cmdline_user_args() else [int(OS.get_cmdline_user_args()[0])]:
 		Course.use(c)
 		var w := World.new(); add_child(w)
 		var cam := Camera3D.new(); cam.far = 2500; cam.cull_mask &= ~World.MIRRORED; add_child(cam)

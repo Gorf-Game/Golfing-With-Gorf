@@ -98,13 +98,15 @@ func _ready() -> void:
 	_ground()
 	_ridges()
 	_lakes()
+	if Course.seas or look.has("plots"): add_child(Far.new(self))
+	if Course.about.has("houses"): add_child(Town.new(self, Course.about.houses))
 	if Course.cuts:
 		banks = Banks.new(self)
 		add_child(banks)
 	_plants()
 	_grass()
 	_flags()
-	_house()
+	if not Course.about.has("houses"): _house()
 	_bridges()
 	if Course.mats:
 		bays = Bays.new(self)
@@ -528,6 +530,7 @@ func _ridges() -> void:
 			y *= look.get("high", 1.0) * more
 			var x: float = mid.x + cos(a) * q[0] * more
 			var z: float = mid.y + sin(a) * q[0] * more
+			if Course.seas and Course.at_sea(Vector2(x, z)): y = -10 # only the open horizon
 			st.add_vertex(Vector3(x, -20, z))
 			st.add_vertex(Vector3(x, y, z))
 		var m := plain(q[2])

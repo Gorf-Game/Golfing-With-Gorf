@@ -277,20 +277,21 @@ func _banks(was: Vector3) -> void:
 	vz = (vz - e * into * n.y) * .7
 	if into < -1.5: hit_bank.emit(-into)
 
-## Bounces off the clubhouse.
+## Bounces off the clubhouse, and any other.
 func _walls() -> void:
-	if absf(x - Course.house[0]) > 18 or absf(z - Course.house[1]) > 18 or Course.d_house(x, z) > RADIUS: return
-	var p := Course.house_xy(x, z)
-	if y > Course.ground(Course.house[0], Course.house[1]) + Course.house[5]: # on the roof: slide off
+	var h: Array = Course.building(x, z, RADIUS)
+	if not h: return
+	var p := Course.house_xy(h, x, z)
+	if y > Course.ground(h[0], h[1]) + h[5]: # on the roof: slide off
 		vy = maxf(vy, 2)
 		return
-	var c := cos(Course.house[4])
-	var s := sin(Course.house[4])
-	var side: bool = absf(p.x) - Course.house[2] > absf(p.y) - Course.house[3]
+	var c := cos(h[4])
+	var s := sin(h[4])
+	var side: bool = absf(p.x) - h[2] > absf(p.y) - h[3]
 	var nx: float = (c if side else s) * signf(p.x if side else p.y)
 	var nz: float = (-s if side else c) * signf(p.x if side else p.y)
 	var vn := vx * nx + vz * nz
-	var out := RADIUS * 1.5 - Course.d_house(x, z)
+	var out := RADIUS * 1.5 - maxf(absf(p.x) - h[2], absf(p.y) - h[3])
 	x += nx * out
 	z += nz * out
 	if vn >= 0: return

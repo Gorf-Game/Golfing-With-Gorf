@@ -21,8 +21,8 @@ varying float hollow; // how far the ground here lies below what is round it
 uniform vec4 pots[12]; // x, z, size, how many times longer than wide
 uniform vec2 turns[12];
 uniform int many_pots = 0;
-uniform vec4 brook[64]; // from x, z to x, z
-uniform vec2 breadth[64];
+uniform vec4 brook[96]; // from x, z to x, z
+uniform vec2 breadth[96];
 uniform int many_brook = 0;
 float pot(vec2 q) {
 	float d = 60.0;
@@ -129,7 +129,7 @@ void fragment() {
 #endif
 	vec4 fd = smooth_field(q);
 #ifdef CUT
-	fd.b = to_pot + 0.04;
+	fd.b = fd.b < -1.6 && to_pot > 3.0 ? fd.b : to_pot + 0.04; // well inside sand that is no pot: a beach
 #endif
 #ifdef FLOOR
 	fd = vec4(20.0, 20.0, -0.4 - inside, 20.0);

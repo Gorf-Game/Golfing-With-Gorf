@@ -13,6 +13,10 @@ CELL = 1.5
 SPEC = {
     "auldmarram": dict(at=(56.352, -2.8135), turn=.5586, land=(-400, -1290, 384, 1728), course="Old Course",
         mine=lambda t: t.get("name") and not t.get("golf:course:name"), roads=("Grannie Clark's Wynd", "The Links", "Old Station Road"), clubhouse="The Royal and Ancient",
+        # the shore, tidied up from the map, and far out to sea
+        sea=[[(4500, 1480), (509, 1480), (394, 1404), (285, 1344), (225, 1290), (204, 1186), (196, 1100), (170, 1030), (118, 985), (110, 916), (186, 664), (277, 311), (353, 72), (563, -547), (663, -927), (682, -1287), (626, -1678), (519, -1753), (312, -1540), (215, -1465), (86, -1406), (-38, -1268), (-150, -1153), (-287, -1022), (-420, -891), (-563, -779), (-676, -782), (-1002, -852), (-1500, -900), (-2500, -1200), (-4500, -1500), (-4500, -2300), (4500, -2300)]],
+        open=70, burn=([], 0, None, [(160, 996)]), # carried on into the sea
+        town=dict(area=[(-560, 1130), (-250, 1085), (-168, 1110), (-91, 1160), (30, 1240), (110, 1290), (330, 1420), (420, 1500), (380, 1900), (-700, 1900)], at=(-100, 1400), turn=.62, thin=900, spires=[(-60, 1370, 3.4, 6.0), (150, 1480, 4.2, 8.0), (-330, 1450, 3.0, 5.0)]),
         out=[(150, 1310), (100, 1262), (60, 1246), (30, 1226), (-2, 1206), (-91, 1149), (-168, 1099), (-192, 1104), (-216, 1080), (-245, 1052), (-271, 1026), (-298, 990), (-326, 954), (-347, 915), (-343, 904), (-324, 829), (-309, 777), (-294, 724), (-291, 707), (-300, 685), (-319, 643), (-338, 604), (-350, 600), (-410, 600), (-410, 1310)]),
 }
 
@@ -48,6 +52,9 @@ def main(name):
         at[-1] = (p.x, p.y); r = min(mine.exterior.distance(p) * 1.08, 16)
         out.append(f"\t{{par = {par}, at = {[[round(v, 1) for v in q] for q in at]}, r = {r:.1f}, path = 1, traps = []}}"); print(i + 1, "par", par, round(LineString(at).length * 1.0936), "yd, green", round(greens[g].area), "m2, room", round(r, 1))
     fair = unary_union([shape(e) for e in data if tag(e).get("golf") == "fairway"]).intersection(course.buffer(3)); mown = unary_union([greens[g] for g in used])
+    if s.get("open"): # mown right up to the tees, and between fairways that nearly touch
+        fair = fair.buffer(7).buffer(-7).intersection(course.buffer(3))
+        fair = unary_union([fair] + [LineString(at).intersection(Point(at[0]).buffer(75)).buffer(15) for par, at, g in holes if par > 3 and fair.distance(Point(at[0])) < s["open"]])
     pots = []
     for e in data:
         if tag(e).get("golf") != "bunker": continue
@@ -62,6 +69,7 @@ def main(name):
     streams = [LineString(line(e)) for e in data if tag(e).get("waterway") == "stream" and not tag(e).get("tunnel")]
     streams = linemerge([l for l in streams if l.intersects(land.buffer(-20))]); streams = getattr(streams, "geoms", [streams])
     streams = [getattr(l.intersection(land.buffer(-24)), "geoms", [l.intersection(land.buffer(-24))])[0] for l in streams if l.distance(course) < 60]
+    if "burn" in s: streams = [LineString(s["burn"][0] + list(l.coords)[s["burn"][1]:s["burn"][2]] + s["burn"][3]) for l in streams[:1]]
     streams = [[[round(v, 1) for v in q] for q in l.simplify(.7).coords] for l in streams if l.length > 40]
     paths = []
     for e in data:
@@ -78,6 +86,18 @@ def main(name):
         q = list(p.minimum_rotated_rectangle.exterior.coords); u, v = [np.subtract(q[k + 1], q[k]) for k in (0, 1)]
         m = p.minimum_rotated_rectangle.centroid; k = math.sqrt(max(p.area / p.minimum_rotated_rectangle.area, .6))
         houses.append([round(m.x, 1), round(m.y, 1), round(float(np.hypot(*u)) / 2 * k, 1), round(float(np.hypot(*v)) / 2 * k, 1), round(-math.atan2(u[1], u[0]), 3), float(t.get("building:levels", 3 if p.area > 250 else 2)), t.get("name", "")])
+    if "town" in s: # the rest of the town, made up: rows of houses further back, fewer the further out
+        rng = np.random.default_rng(4); water = unary_union([Polygon(q) for q in s["sea"]]); t = s["town"]; c1, s1 = math.cos(t["turn"]), math.sin(t["turn"])
+        area = Polygon(t["area"]).difference(water.buffer(60)).difference(course.buffer(75)); taken = unary_union([Point(h[0], h[1]).buffer(max(h[2], h[3]) + 9) for h in houses])
+        a = np.arange(-900, 900, 1.0)
+        for v in np.arange(-900, 900, 27):
+            u = -900.0
+            while u < 900:
+                w = rng.uniform(5, 11); u += w * 2 + (0.0 if rng.random() < .55 else rng.uniform(4, 22)); x = t["at"][0] + (u - w) * c1 + v * s1; z = t["at"][1] - (u - w) * s1 + v * c1; p = Point(x, z)
+                if not area.contains(p) or taken.intersects(p.buffer(w)) or rng.random() < p.distance(course) / t["thin"]: continue
+                houses.append([round(x, 1), round(z, 1), round(w, 1), round(rng.uniform(3.8, 5.4), 1), round(t["turn"], 3), float(rng.choice([2, 2, 2, 3, 3])), ""])
+        for x, z, r, floors in t["spires"]: houses.append([x, z, r, r, t["turn"], floors, "", 2])
+    houses = [h[:6] + h[7:] for h in houses]
     scrub = unary_union([shape(e) for e in data if tag(e).get("natural") == "scrub"]).intersection(land)
     X, Z = np.meshgrid(x0 + np.arange(nx + 1) * CELL, z0 + np.arange(nz + 1) * CELL); P = shapely.points(X.ravel(), Z.ravel())
     def far(area, most=60):
@@ -88,10 +108,9 @@ def main(name):
     rows = lambda a: "[\n\t" + ",\n\t".join(", ".join(json.dumps([float(u) for u in v]) for v in a[i:i + 6]) for i in range(0, len(a), 6)) + "]"
     text = f"class_name {name.capitalize()} extends RefCounted\n## Made by tools/maps.py from OpenStreetMap ((c) OpenStreetMap contributors, ODbL). Change it there.\nconst LAND := {list(s['land'])}\nconst PLAN := [\n" + ",\n".join(out) + "]\n"
     text += f"## Holes that share a green.\nconst TWINS := {twins}\nconst POTS := {rows(pots)}\nconst BURNS := {json.dumps(streams)}\nconst PATHS := {json.dumps(paths)}\n## Out of bounds: the town.\nconst OUT := {[[float(v) for v in q] for q in s['out']]}\n"
-    text += "## Beside the course: middle, half width, half depth, turn, floors.\nconst HOUSES := " + rows([h[:6] for h in houses]) + "\n"
+    if "sea" in s: text += f"const SEA := {[[[float(v) for v in q] for q in a] for a in s['sea']]}\n"
+    text += "## Beside the course: middle, half width, half depth, turn, floors, and 2 for a church spire.\nconst HOUSES := " + rows(houses) + "\n"
     (HERE.parent / f"scripts/{name}.gd").write_text(text)
     print(len(pots), "bunkers,", len(streams), "streams,", len(paths), "paths,", len(houses), "houses, scrub", round(scrub.area), "m2; par", sum(h[0] for h in holes))
-    for h in houses:
-        if h[6]: print(h)
 
 main(sys.argv[1])

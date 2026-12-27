@@ -55,10 +55,10 @@ static func tell(m: ShaderMaterial, mid: Vector2, half: float) -> void:
 			if absf(q.pts[k].x - mid.x) > far or absf(q.pts[k].y - mid.y) > far: continue
 			seg.append(Vector4(q.pts[k].x, q.pts[k].y, q.pts[k + 1].x, q.pts[k + 1].y))
 			broad.append(Vector2(q.half[k], q.half[k + 1]))
-	if a.size() > 12 or seg.size() > 64: push_error("too many cuts in one square of the ground: %d pots, %d of stream" % [a.size(), seg.size()])
+	if a.size() > 12 or seg.size() > 96: push_error("too many cuts in one square of the ground: %d pots, %d of stream" % [a.size(), seg.size()])
 	m.set_shader_parameter("many_pots", mini(a.size(), 12))
-	m.set_shader_parameter("many_brook", mini(seg.size(), 64))
-	a.resize(12); turns.resize(12); seg.resize(64); broad.resize(64)
+	m.set_shader_parameter("many_brook", mini(seg.size(), 96))
+	a.resize(12); turns.resize(12); seg.resize(96); broad.resize(96)
 	m.set_shader_parameter("pots", a)
 	m.set_shader_parameter("turns", turns)
 	m.set_shader_parameter("brook", seg)
@@ -116,6 +116,17 @@ func _pot(p: Dictionary, wall: Material, sand: Material) -> void:
 
 func _stream(q: Dictionary, stone: Material) -> void:
 	var n: int = q.pts.size()
+	if q.wall: # it comes out from under the ground, through a block of stone
+		var out: Vector2 = (q.pts[1] - q.pts[0]).normalized()
+		var root := Node3D.new()
+		var top: float = Course._mesh(q.pts[0].x, q.pts[0].y) + .45
+		root.position = Vector3(q.pts[0].x, top, q.pts[0].y)
+		root.rotation.y = atan2(out.x, out.y)
+		add_child(root)
+		var deep: float = q.half[0] + 1.0
+		world._box(Vector3(q.half[0] * 2 + 1.4, 3.0, deep), Vector3(0, -1.5, -deep / 2), World.plain(Color("85806f")), root)
+		var gap: float = top - q.y[0] - .75
+		world._box(Vector3(q.half[0] * 1.3, gap + .6, .1), Vector3(0, -.75 - (gap + .6) / 2, .0), World.plain(Color("0b0c0a")), root)
 	var way: Array[Vector2] = []
 	for k in n: way.append((q.pts[mini(k + 1, n - 1)] - q.pts[maxi(k - 1, 0)]).normalized())
 	var water := world.on_land("brook", {ripples = world.ripples, stones = world.tex("gravel"), deep = q.deep})

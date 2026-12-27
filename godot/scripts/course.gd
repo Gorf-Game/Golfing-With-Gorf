@@ -77,6 +77,8 @@ func _init() -> void:
 
 var drawn := false ## its fairways and greens have the shapes they have on a map (tools/maps.py), kept in field. Elsewhere they are worked out from its holes
 var shape := PackedFloat32Array() ## those shapes, for tools/bake.tscn, before there is a stored course
+var seas: Array[PackedVector2Array] = [] ## the open sea, as outlines that reach far beyond the land
+var shore := {} ## how its edge lies: sand: how wide the beach is, rise: over how far the land comes up from it, dunes: how high they stand behind it, bed: how steeply the bottom falls away
 var _outside := PackedVector2Array() ## what is out of bounds, besides the end of the land
 
 func _open() -> FileAccess:
@@ -103,11 +105,21 @@ func use(which: int) -> void:
 	drawn = about.has("twins")
 	_outside.clear()
 	for q: Array in about.get("out", []): _outside.append(Vector2(q[0], q[1]))
+	seas.clear()
+	shore = about.get("shore", {})
+	for a: Array in about.get("sea", []):
+		var p := PackedVector2Array()
+		for q: Array in a: p.append(Vector2(q[0], q[1]))
+		for turn in 2: # round its corners
+			var o := PackedVector2Array()
+			for k in p.size(): o.append(p[k].lerp(p[(k + 1) % p.size()], .25)); o.append(p[k].lerp(p[(k + 1) % p.size()], .75))
+			p = o
+		seas.append(p)
 	if drawn: field = shape if shape else _open().get_buffer((NX + 1) * (NZ + 1) * 20).slice((NX + 1) * (NZ + 1) * 4).to_float32_array()
 	_wood.clear()
 	decks = []
 	_plan()
-	if FileAccess.file_exists(file("course", "bin")): _load()
+	if not shape and FileAccess.file_exists(file("course", "bin")): _load()
 
 ## The name of a file that every course has its own of.
 func file(what: String, ending: String) -> String:
@@ -192,11 +204,18 @@ func _plan() -> void:
 			var x := X0 + (i + .5) * TILE
 			var z := Z0 + (j + .5) * TILE
 			var n := {h = [], b = [], l = [], p = [], s = []}
+			if seas: # the bits of shore within COAST, or else only whether it is all sea or all land
+				n.c = PackedVector2Array()
+				for a in seas:
+					for k in a.size():
+						if Geometry2D.get_closest_point_to_segment(Vector2(x, z), a[k], a[(k + 1) % a.size()]).distance_to(Vector2(x, z)) < 26 + COAST: n.c.append_array([a[k], a[(k + 1) % a.size()]])
+				n.dry = -COAST if at_sea(Vector2(x, z)) else COAST
 			for p in pots:
 				if hyp(p.x - x, p.z - z) < 26 + 12 + p.r * 1.2 * p.long: n.p.append(p)
 			for q in streams:
 				for k in q.pts.size() - 1:
 					if Geometry2D.get_closest_point_to_segment(Vector2(x, z), q.pts[k], q.pts[k + 1]).distance_to(Vector2(x, z)) < 26 + 3 + q.reach + q.half[k]: n.s.append([q, k])
+			if about.has("houses"): n.w = about.houses.filter(func(h: Array) -> bool: return hyp(h[0] - x, h[1] - z) < 26 + 8 + hyp(h[2], h[3]))
 			for h in holes:
 				if mats: # only what is near its green or the mats: the field between them is no hole's own
 					if minf(hyp(x - h.gx, z - h.gz), hyp(maxf(absf(x - h.tx) - h.tw, 0), z - h.tz)) < 26 + 40: n.h.append(h)
@@ -223,6 +242,53 @@ func _plan() -> void:
 		both[1].gy = both[0].gy
 	for p in pots: p.y = _raw(p.x, p.z) - p.deep
 	for h in holes: h.pin = Vector2(48, -333) if h.old else _pin(h)
+
+# ---------- the sea ----------
+const COAST := 110.0 ## further from the shore than this, it makes no difference
+
+func at_sea(p: Vector2) -> bool:
+	for a in seas: if within(p, a): return true
+	return false
+
+## Whether a point is in an outline. Now and then the engine gives a wrong answer for a single point, level with a corner: so ask again right beside it.
+static func within(p: Vector2, outline: PackedVector2Array) -> bool:
+	var a := Geometry2D.is_point_in_polygon(p, outline)
+	return a if a == Geometry2D.is_point_in_polygon(p + Vector2(.013, .0071), outline) else Geometry2D.is_point_in_polygon(p + Vector2(-.0057, .0117), outline)
+
+## How far from the sea a place is. Less than 0 in it. Never more than COAST. Also right for places beyond the land.
+func d_sea(x: float, z: float) -> float:
+	var p := Vector2(x, z)
+	if x >= X0 and x <= X1 and z >= Z0 and z <= Z1:
+		var n := near(x, z)
+		var c: PackedVector2Array = n.c
+		if c.is_empty(): return n.dry
+		var d := COAST
+		for k in range(0, c.size(), 2): d = minf(d, Geometry2D.get_closest_point_to_segment(p, c[k], c[k + 1]).distance_to(p))
+		return -d if at_sea(p) else d
+	var d := COAST
+	for a in seas:
+		for k in a.size(): d = minf(d, Geometry2D.get_closest_point_to_segment(p, a[k], a[(k + 1) % a.size()]).distance_to(p))
+	return -d if at_sea(p) else d
+
+## The land brought down to the sea.
+func _coast(h: float, x: float, z: float) -> float:
+	var d := d_sea(x, z)
+	if d >= COAST: return h
+	var low := WATER + d * .045 if d > 0 else maxf(WATER + d * float(shore.bed), -9.0)
+	h += shore.dunes * exp(-pow((d - shore.sand - 22) / 13, 2)) * (.55 + .45 * sin(x * .071 + z * .053) * cos(z * .037 - x * .029))
+	return lerpf(low, h, ss(shore.sand * .4, shore.sand * .4 + shore.rise, d))
+
+## How far outside the sand of the beach a place is.
+func d_beach(x: float, z: float) -> float:
+	return d_sea(x, z) - shore.sand * (1 + .22 * sin(x * .05 + z * .067) + .12 * sin(z * .19 - x * .13))
+
+## The country beyond the land you play on, which is only there to be seen.
+func beyond(x: float, z: float) -> float:
+	var u := clampf(x, X0, X1 - .01)
+	var v := clampf(z, Z0, Z1 - .01)
+	var out := hyp(x - u, z - v)
+	var h := lerpf(_mesh(u, v), 7.0 + about.hills * 9 * (sin(x * .0061 + 1) * cos(z * .0052) + .5 * sin(x * .013 - z * .011)) + .004 * out, ss(0, 160, out))
+	return _coast(h, x, z) if seas and out > .5 else h
 
 # ---------- pots and streams ----------
 func _cut_out() -> void:
@@ -540,7 +606,8 @@ func tee_here(x: float, z: float) -> int:
 	return -1
 
 func d_bunker(x: float, z: float) -> float:
-	return minf(_sand(x, z), d_pot(x, z)) if pots else _sand(x, z)
+	var d := minf(_sand(x, z), d_pot(x, z)) if pots else _sand(x, z)
+	return minf(d, d_beach(x, z)) if seas and shore.sand else d
 
 func _sand(x: float, z: float) -> float:
 	var d := 1e9
@@ -559,6 +626,7 @@ static func _off(l: Array, x: float, z: float) -> float:
 
 func d_lake(x: float, z: float) -> float:
 	var d := d_stream(x, z)
+	if seas: d = minf(d, d_sea(x, z))
 	for l: Array in near(x, z).l: d = minf(d, _lake(l, x, z))
 	return d
 
@@ -612,6 +680,7 @@ func _wide(x: float, z: float) -> float: # the land away from the first hole, be
 	h += about.get("rim", 13) * (1 - ss(0, 80, e))
 	if about.has("fall"): h += about.fall * (1 - ss(-460, 60, z)) # the whole course falls away from the clubhouse
 	if h < 2.5: h = 2.5 - (2.5 - h) * .25
+	if seas: h = _coast(h, x, z)
 	var d := 1e3
 	for l: Array in near(x, z).l: d = minf(d, _lake(l, x, z))
 	var out := d
@@ -622,14 +691,14 @@ func _wide(x: float, z: float) -> float: # the land away from the first hole, be
 	h = lerpf(-3.6, h, ss(-7, 17, d))
 	if streams and not _dry: # and comes down to its streams
 		var q := _stream(x, z)
-		if q[0] < 60 and q[0] < q[1].reach: h = lerpf(q[2] + q[1].bank, h, ss(0, q[1].reach, q[0]))
+		if q[0] < 60 and q[0] < q[1].reach: h = lerpf(h, lerpf(q[2] + q[1].bank, h, ss(0, q[1].reach, q[0])), ss(2, 24, d_sea(x, z)) if seas else 1.0) # but not across the beach
 	return h
 
 func _land(x: float, z: float) -> float:
 	if id: # level ground round the clubhouse
 		var o := hyp(x - house[0], z - house[1])
-		if links: return _raised(x, z, _wide(x, z)) if o > 42 else lerpf(_yard, _wide(x, z), ss(4, 26, d_house(x, z)))
-		return _wide(x, z) if o > 42 else lerpf(_yard, _wide(x, z), ss(4, 26, d_house(x, z)))
+		if links: return _raised(x, z, _wide(x, z)) if o > 42 else lerpf(_yard, _wide(x, z), ss(4, 26, _box(house, x, z)))
+		return _wide(x, z) if o > 42 else lerpf(_yard, _wide(x, z), ss(4, 26, _box(house, x, z)))
 	var k := first_share(x, z)
 	return _first(x, z) if k >= 1 else _wide(x, z) if k <= 0 else lerpf(_wide(x, z), _first(x, z), k)
 
@@ -803,21 +872,33 @@ func is_wet(x: float, z: float) -> bool:
 	return d_lake(x, z) < 11 and height(x, z) < WATER - .15 and (not decks or deck(x, z) < -1e2)
 
 func is_out(x: float, z: float) -> bool:
-	return past_end(x, z) or _outside and Geometry2D.is_point_in_polygon(Vector2(x, z), _outside)
+	return past_end(x, z) or _outside and within(Vector2(x, z), _outside)
 
 ## Past the end of the land, where even a ball in the air is lost. It may fly over the rest of what is out of bounds.
 func past_end(x: float, z: float) -> bool:
 	return x < X0 + EDGE or x > X1 - EDGE or z < Z0 + EDGE or z > Z1 - EDGE
 
-## Where in the clubhouse's own directions a point is, and how far outside its walls.
-func house_xy(x: float, z: float) -> Vector2:
-	var c := cos(house[4])
-	var s := sin(house[4])
-	return Vector2((x - house[0]) * c - (z - house[1]) * s, (x - house[0]) * s + (z - house[1]) * c)
+## Where in a building's own directions a point is, and how far outside its walls.
+static func house_xy(h: Array, x: float, z: float) -> Vector2:
+	var c := cos(h[4])
+	var s := sin(h[4])
+	return Vector2((x - h[0]) * c - (z - h[1]) * s, (x - h[0]) * s + (z - h[1]) * c)
 
+static func _box(h: Array, x: float, z: float) -> float:
+	var p := house_xy(h, x, z)
+	return maxf(absf(p.x) - h[2], absf(p.y) - h[3])
+
+## How far outside the walls of the clubhouse, or of any other house near by.
 func d_house(x: float, z: float) -> float:
-	var p := house_xy(x, z)
-	return maxf(absf(p.x) - house[2], absf(p.y) - house[3])
+	var d := _box(house, x, z)
+	if about.has("houses"): for h: Array in near(x, z).w: d = minf(d, _box(h, x, z))
+	return d
+
+## The building a place is in: middle, half width, half depth, turn and how high it is over the ground. Empty if it is in none.
+func building(x: float, z: float, room := 0.0) -> Array:
+	if absf(x - house[0]) < 18 and absf(z - house[1]) < 18 and _box(house, x, z) <= room: return house
+	if about.has("houses"): for h: Array in near(x, z).w: if _box(h, x, z) <= room: return [h[0], h[1], h[2], h[3], h[4], Town.tall(h)]
+	return []
 
 static func canopy(k: int, y: float) -> float:
 	var q: Dictionary = SPECIES[k]

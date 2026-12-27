@@ -1,5 +1,5 @@
 extends Node
-## The greens: how much they slope, whether a ball comes to rest on them, and how far a putt breaks. godot --headless tests/greens.tscn
+## The greens: how much they slope, whether a ball comes to rest on them, and how far a putt breaks. godot --headless tests/greens.tscn -- [which course]
 var bad := 0
 func fail(ok: bool, what: String) -> void:
 	print("ok   " if ok else "FAIL ", what); bad += int(not ok)
@@ -23,7 +23,7 @@ func putt(from: Vector2, turn: float, speed: float) -> Dictionary:
 	return out
 
 func _ready() -> void:
-	for c in Courses.practice():
+	for c: int in Courses.played() if not OS.get_cmdline_user_args() else [int(OS.get_cmdline_user_args()[0])]:
 		var t := Time.get_ticks_msec()
 		Course.use(c)
 		t = Time.get_ticks_msec() - t
