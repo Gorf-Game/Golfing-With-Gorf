@@ -72,8 +72,8 @@ static func _fit(c: Dictionary) -> void:
 ## The other ways to use a club. y: share of its full carry, l: what its launch is multiplied by, more: degrees on top, s: share of its backspin.
 const SHOTS := {
 	normal = {n = "Normal"},
+	splash = {n = "Splash", y = .5, l = 1.0, more = 5.0, s = .9},
 	flop = {n = "Flop", y = .55, l = 1.0, more = 17.0, s = 1.0},
-	splash = {n = "Splash", y = .5, l = 1.0, more = 12.0, s = 1.0},
 	punch = {n = "Punch", y = .8, l = .5, more = 0.0, s = .6},
 	bump = {n = "Bump and run", y = .3, l = .6, more = 0.0, s = .35},
 	deck = {n = "Off the deck", y = .935, l = .8, more = 0.0, s = .85},
@@ -89,6 +89,7 @@ static func shots(club: int, lie: String, teed := false) -> Array[String]:
 	if club == PUTTER: return out
 	if lie == "sand":
 		if club >= WEDGE: out.append("splash")
+		if club > WEDGE: out.append("flop")
 		return out
 	if club > WEDGE: out.append("flop")
 	if club >= 4 and lie != "deep": out.append("bump")

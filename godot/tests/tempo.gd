@@ -4,6 +4,7 @@ class Flat extends Ball: ## a ball on an endless flat fairway
 	func _ground(_x: float, _z: float) -> float: return 0.0
 	func _surface(_x: float, _z: float) -> String: return "fairway"
 	func _slope(_x: float, _z: float) -> Vector2: return Vector2.ZERO
+	func _trees(_dt: float) -> void: pass
 var bad := 0
 func check(ok: bool, what: String) -> void:
 	print("ok   " if ok else "FAIL ", what); bad += int(not ok)
@@ -51,7 +52,7 @@ func _ready() -> void:
 			var all := luck.map(func(f: float) -> Vector2: return hit(c, r, f)); var side := 0.0; var far := 0.0; var fair := 0
 			for v: Vector2 in all: side += absf(v.x) / 21; far += v.y / 21; fair += int(absf(v.x) < 16)
 			print("     %s at %d%%: straight %.0f yd, on average %.0f yd and %.0f aside, worst %.0f yd and %.0f aside, %d of 21 within 16 yd" % [n, r * 100, hit(c, r, 0).y, far, side, all[20].y, all[20].x, fair])
-			check(hit(c, r, 0).y > full.y + 1 and all[20].y < hit(c, r, 0).y and absf(all[20].x + all[0].x) < 4 and side > 0, "a gamble at %d%%" % (r * 100))
+			check(hit(c, r, 0).y > full.y + 1 and all[20].y < hit(c, r, 0).y and absf(all[20].x + all[0].x) < 1 and side > 0, "a gamble at %d%%" % (r * 100))
 	# in the game
 	var g: Node3D = load("res://main.tscn").instantiate(); add_child(g); g.set_process(false)
 	g._menu("relearn"); g.scores.clear(); g.hole = 0; g.new_hole(); g._menu("go"); g.set_wind(Vector2.ZERO)
