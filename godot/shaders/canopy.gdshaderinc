@@ -12,14 +12,14 @@ void vertex() {
 }
 void fragment() {
 	float ds = length(CAMERA_POSITION_WORLD - w);
-#ifdef NEAR
 	vec3 n = normalize((INV_VIEW_MATRIX * vec4(NORMAL, 0.0)).xyz);
 	vec2 at = abs(n.y) > 0.6 ? w.xz : abs(n.x) > abs(n.z) ? w.zy : w.xy;
+#ifdef NEAR
 	vec4 one = texture(leaves, at / 1.9), two = texture(leaves, at.yx / 1.3 + 0.37);
 	float edge = abs(dot(normalize(NORMAL), VIEW)), thin = max(one.a, two.a);
 	if (thin < 0.5 && ns(at * 0.8) > 0.25 + edge * 0.6 || ns(at * 2.3) * 0.6 + ns(at * 6.0) * 0.4 > 0.42 + edge * 1.6) discard;
 #endif
-	vec2 q = w.xz * 0.9 + w.y * vec2(0.55, -0.7);
+	vec2 q = at * 0.9;
 	float leaf = ns(q * 1.1) * 0.55 + mix(0.5, ns(q * 4.3), exp(-ds * 0.006)) * 0.45;
 	ALBEDO = tint * (0.25 + 1.5 * smoothstep(0.15, 0.85, leaf)) * cloud(w.xz);
 #ifdef NEAR

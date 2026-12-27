@@ -42,7 +42,7 @@ void fragment() {
 		vec3 lie = normalize((INV_VIEW_MATRIX * vec4(NORMAL, 0.0)).xyz);
 		float top = ns(q / 9.0) * 0.6 + ns(q / 4.0) * 0.4;
 		c = mix(vec3(0.017, 0.040, 0.014), vec3(0.062, 0.108, 0.030), top) * (0.60 + 0.55 * ns(q / 90.0));
-		c = mix(c, pali(w), smoothstep(0.90, 0.62, lie.y));
+		if (lie.y < 0.90) c = mix(c, pali(w), smoothstep(0.90, 0.62, lie.y));
 		float bay = smoothstep(3300.0, 3420.0, -q.y + 700.0 * (ns(vec2(q.x / 900.0, 1.0)) - 0.5) + 160.0 * ns(q / 130.0)) * smoothstep(8.0, 2.0, w.y - WATER);
 		c = mix(c, mix(vec3(0.10, 0.25, 0.27), vec3(0.035, 0.115, 0.19), smoothstep(3500.0, 4600.0, -q.y)), bay);
 	}
