@@ -99,7 +99,10 @@ func _init(world: World, houses: Array) -> void:
 	st.begin(Mesh.PRIMITIVE_TRIANGLES)
 	st.set_custom_format(0, SurfaceTool.CUSTOM_RG_FLOAT)
 	st.set_custom(0, Color(0, 0, 0))
-	for h: Array in houses: _house(h, int(h[6]) if h.size() > 6 else HOUSE)
+	for i in houses.size():
+		if i % 20 == 0: Loading.of(i, houses.size())
+		var h: Array = houses[i]
+		_house(h, int(h[6]) if h.size() > 6 else HOUSE)
 	_club(world)
 	world.put(st.commit(), world.on_land("town", {stone = 1.0 if walls == WALLS else 0.0}), Vector3.ZERO)
 

@@ -237,6 +237,7 @@ func _plan() -> void:
 				bunkers.append([q[0] - q[3] * sd, q[1] + q[2] * sd, rng.randf_range(5.5, 8.0)])
 	_cut_out()
 	for j in TZ:
+		Loading.of(j, TZ)
 		for i in TX:
 			var x := X0 + (i + .5) * TILE
 			var z := Z0 + (j + .5) * TILE

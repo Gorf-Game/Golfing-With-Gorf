@@ -184,7 +184,10 @@ static var _again := false
 static var _goodbye := "" ## shown on the title screen after you leave a game
 
 func _begin() -> void:
-	if phase == "menu": _keep()
+	if phase == "menu":
+		_cover(party.g.c, "Driving range" if Courses.ALL[party.g.c].has("mats") else Courses.ALL[party.g.c].name, "Playing with " + party.others() if party.others() else Courses.setting(party.g.c))
+		if Loading.up(): Loading.now.hold = func() -> String: return "Loading..." if phase == "fading" else party.wait_words() if party.on and party.missing() else ""
+		_keep()
 	if party.g.c != Course.id:
 		_build(party.g.c)
 		totals.assign(rounds[Course.id].totals)
@@ -198,11 +201,24 @@ func _begin() -> void:
 	for i in hole: scores.append(0) # holes you were not here for stay blank
 	party.sides.begin()
 	restart()
-	later(func() -> void:
-		buggy.park(ball.x, ball.z, aim, party.slot)
+	later(func() -> void: buggy.park(ball.x, ball.z, aim, party.slot), .8)
+	_greet = func() -> void:
 		if Course.mats: hud.say("Driving range", "Everyone hits as many balls as they like", 3.5)
 		elif party.sides.on(): hud.say("Match play" if party.match_play() else ["", "Alternate shot", "Scramble", "Scramble"][party.sides.mode], party.sides.intro(), 5)
-		else: hud.say("Play away" if hole == 0 else "The group is on the %s" % nth(hole), "Match play. The lowest score on a hole wins it" if party.match_play() else "Stroke play. The furthest from the pin plays first", 3.5), .8)
+		else: hud.say("Play away" if hole == 0 else "The group is on the %s" % nth(hole), "Match play. The lowest score on a hole wins it" if party.match_play() else "Stroke play. The furthest from the pin plays first", 3.5)
+
+var _greet := Callable() ## what you are told as a round with others begins, once you can see the course
+
+## The loading screen, over this course. Not in tests that hold the game inside a scene of their own.
+func _cover(course: int, title: String, words: String) -> void:
+	if get_tree().current_scene == self: Loading.cover(get_tree(), course, title, words)
+
+## The same on the way into a round of your own.
+func _cover_round(course: int, fresh: bool) -> void:
+	if Loading.up(): return
+	var at: int = _left_at()[course]
+	if Courses.ALL[course].has("mats"): _cover(course, "Driving range", "Hit as many balls as you like")
+	else: _cover(course, Courses.ALL[course].name, "%s, hole %d" % [Courses.setting(course), 1 if fresh or at < 0 else at + 1])
 
 ## Your round on this course, as you left it.
 func _take_up() -> void:
@@ -252,6 +268,7 @@ func _left_at() -> Array:
 ## Chosen on the course screen.
 func _play_course(i: int, fresh: bool) -> void:
 	if phase != "menu" or _moving: return
+	_cover_round(i, fresh)
 	if i != Course.id:
 		hud.going_to(i)
 		await change_course(i)
@@ -261,7 +278,9 @@ func _play_course(i: int, fresh: bool) -> void:
 
 ## Clears one course away and puts up another.
 func _build(i: int) -> void:
+	_building = true
 	world.free()
+	Loading.part(.02, .2)
 	Course.use(i)
 	world = World.new(); add_child(world)
 	hud.meter.watched = [get_viewport(), world.mirror]
@@ -270,6 +289,9 @@ func _build(i: int) -> void:
 	hud.big_map.show_course()
 	_spot_for = []
 	_options()
+	_building = false
+
+var _building := false ## the course and your round are not the same one just now
 
 ## Back to the title screen.
 func _left(why: String) -> void:
@@ -279,6 +301,7 @@ func _left(why: String) -> void:
 		return
 	_goodbye = why
 	_capture(false)
+	_cover(home, "Golfing With Gorf", "Back to the main menu")
 	get_tree().reload_current_scene()
 
 ## Someone else has played a shot: their divot, and the sound of it if they are near.
@@ -362,6 +385,7 @@ func _part_way() -> Array:
 	return [hole, strokes, from.x, from.y] if lost else [hole, strokes, ball.x, ball.z]
 
 func _save() -> void:
+	if _building: return # closed while a course is put up
 	var c := ConfigFile.new()
 	if not party.on: _keep()
 	else: rounds[Course.id].totals = totals.duplicate()
@@ -396,6 +420,7 @@ func _options() -> void:
 func _menu(what: String) -> void:
 	match what:
 		"go":
+			_cover_round(Course.id, hole == 0 and strokes == 0)
 			hud.start.visible = false
 			hud.play.visible = true
 			_capture(true)
@@ -1991,7 +2016,8 @@ func _drive(dt: float) -> void:
 func _process(delta: float) -> void:
 	# a slow computer gets simpler graphics by itself
 	if phase == "menu": look_for_update(60)
-	if phase != "menu" and not paused and get_window().has_focus():
+	if Loading.up(): _slow = 0
+	elif phase != "menu" and not paused and get_window().has_focus():
 		_slow = _slow + delta if delta > 1.0 / 32 else maxf(0, _slow - delta * 2)
 		if _slow > 4 and quality > 0:
 			_slow = 0
@@ -2010,6 +2036,9 @@ func tick(dt: float) -> void:
 		if t.t <= 0 and t in _timers:
 			_timers.erase(t)
 			t.f.call()
+	if _greet.is_valid() and phase != "fading" and not Loading.up():
+		_greet.call()
+		_greet = Callable()
 	acc += dt
 	const H := 1.0 / 240
 	while acc >= H:

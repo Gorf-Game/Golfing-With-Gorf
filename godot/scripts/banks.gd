@@ -15,7 +15,9 @@ func _ready() -> void:
 	var sand := world.turf("ground_floor")
 	world._cups.append(sand)
 	for p in Course.pots: _pot(p, turf, sand)
-	for q in Course.streams: _stream(q, stone)
+	for i in Course.streams.size():
+		Loading.of(i, Course.streams.size())
+		_stream(Course.streams[i], stone)
 
 ## The cells of a square of the ground, counted from its corner, that a cut touches: true if part of the cell is left, false if it is all inside.
 static func cells(i0: int, j0: int, n: int) -> Dictionary:

@@ -37,6 +37,7 @@ func _country() -> ArrayMesh:
 	var pts := PackedVector3Array()
 	var tint := PackedColorArray()
 	for z in zs:
+		Loading.of(zs.find(z), zs.size())
 		for x in xs:
 			var in_ := minf(minf(x - Course.X0, Course.X1 - x), minf(z - Course.Z0, Course.Z1 - z))
 			pts.append(Vector3(x, Course.beyond(x, z) if in_ < .1 else Course.WATER - 8, z))
