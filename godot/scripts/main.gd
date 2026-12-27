@@ -227,6 +227,7 @@ func change_course(i: int) -> void:
 	if phase != "menu" or _moving or i == Course.id or party.net and not party.host: return
 	_moving = true
 	hud.show_course(i)
+	hud.lobby(party)
 	await get_tree().process_frame
 	await get_tree().process_frame
 	_moving = false
@@ -430,7 +431,7 @@ func _menu(what: String) -> void:
 		"look": hud.wardrobe.open(outfit)
 		"keys": hud.controls.open()
 		"mute": Sfx.muted = not Sfx.muted
-		"start_game": party.play()
+		"start_game": if not _moving: party.play()
 		"leave_game": party.leave()
 		"play_on":
 			party.play_on()
@@ -951,7 +952,7 @@ func reach() -> Vector2:
 		if s.x: _far.x = Ball.flight(c, c.v, Swing.effect(s)).x
 	return _far
 
-## Where a full, straight shot with this club and spin comes down on the real ground, from the lie you have. The wind is left out: judging it is up to you.
+## Where a full, straight shot with this club and spin comes down on the real ground, from the lie you have. The wind and the sideways push of a slope are left out: judging them is up to you.
 func landing() -> Vector3:
 	var key := [club, shot_now(), spin(), ball.x, ball.z, aim, sw.way]
 	if _spot_for == key: return _spot
@@ -972,7 +973,7 @@ func risk_words() -> String:
 	var far: Array = risks().map(func(p: Vector3) -> float: return Course.hyp(p.x - ball.x, p.z - ball.z))
 	return "Clean strike lands about %s away and runs on, a small miss %s" % [Course.dist_text(Course.hyp(landing().x - ball.x, landing().z - ball.z)), Course.dist_text(minf(far[0], far[1]))]
 
-## Where a full shot comes down when the club is this far off line.
+## Where a full shot comes down when the club is this far off line, as if the ball were level with your feet.
 func _lands(off: float) -> Vector3:
 	_guess.reset()
 	_guess.club = bat()
@@ -985,7 +986,7 @@ func _lands(off: float) -> Vector3:
 	var s := lie_slope()
 	var b := Ball.new()
 	b.x = ball.x; b.y = Course.ground(ball.x, ball.z) + Ball.RADIUS; b.z = ball.z
-	_guess.strike(b, aim, s.x, s.y, Course.surface(ball.x, ball.z), 0)
+	_guess.strike(b, aim, s.x, 0, Course.surface(ball.x, ball.z), 0)
 	for i in 1500:
 		b.fly(1.0 / 100)
 		if b.vy < 0 and b.y <= Course.top(b.x, b.z) or i > 20 and b.y < Course.ground(b.x, b.z): break
@@ -2088,9 +2089,7 @@ func _show(dt: float) -> void:
 		hud.wheel.visible = false
 	hud.spin.visible = not putt and not held.card_up and not held.scope_up and (phase == "aim" or phase in ["swing", "back"] and not hit_it())
 	hud.lie.visible = hud.spin.visible and not picking and Course.d_tee(ball.x, ball.z) >= 0
-	if hud.lie.visible and phase == "aim":
-		var to := landing() - Vector3(ball.x, 0, ball.z)
-		hud.lie.show_lie(lie_slope(), (to.x * R.x + to.z * R.z) * Course.YD, sw.way)
+	if hud.lie.visible and phase == "aim": hud.lie.show_lie(lie_slope(), sw.way)
 	if hud.spin.visible: hud.spin.show_spin(spin(), Swing.limits(bat(), Course.surface(ball.x, ball.z)), reach().x * Ball.share(bat(), Course.surface(ball.x, ball.z)) * Course.YD, picking)
 	hud.show_shots(shots_here() if phase == "aim" and not held.card_up and not held.scope_up else [], shot_now())
 	hud.show_practice(practice, phase == "aim" and not held.card_up and not held.scope_up)
