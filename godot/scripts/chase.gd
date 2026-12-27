@@ -29,7 +29,7 @@ func tick(dt: float, ball: Ball, from: Vector3, left: float, aim: Vector2, putt:
 	at.y = maxf(at.y, _floor(at.x, at.z) + .5)
 
 func _floor(x: float, z: float) -> float:
-	var g := maxf(Course.ground(x, z), Course.WATER)
+	var g := Course.top(x, z)
 	if Course.d_house(x, z) < 1: g = maxf(g, Course.ground(Course.house[0], Course.house[1]) + Course.house[5] + 3)
 	return g
 

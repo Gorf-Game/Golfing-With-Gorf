@@ -857,8 +857,8 @@ func landing() -> Vector3:
 	_guess.strike(b, aim, s.x, s.y, Course.surface(ball.x, ball.z), 0)
 	for i in 1500:
 		b.fly(1.0 / 100)
-		if b.vy < 0 and b.y <= maxf(Course.ground(b.x, b.z), Course.WATER) or i > 20 and b.y < Course.ground(b.x, b.z): break
-	_spot = Vector3(b.x, maxf(Course.ground(b.x, b.z), Course.WATER), b.z)
+		if b.vy < 0 and b.y <= Course.top(b.x, b.z) or i > 20 and b.y < Course.ground(b.x, b.z): break
+	_spot = Vector3(b.x, Course.top(b.x, b.z), b.z)
 	return _spot
 
 ## The wheel of shots, open while the key is held. Letting go takes the one you point at.
@@ -918,7 +918,7 @@ func aids() -> void:
 		var d := Vector3(cos(i / 48.0 * TAU), 0, sin(i / 48.0 * TAU))
 		for r: float in [3.8, 4.15]:
 			var at: Vector3 = mid + d * r
-			at.y = maxf(Course.ground(at.x, at.z), Course.WATER) + .25
+			at.y = Course.top(at.x, at.z) + .25
 			st.add_vertex(at)
 	_ring.mesh = st.commit()
 	_ghost_ring.mesh = _ring.mesh
@@ -1031,7 +1031,7 @@ func _splash() -> void:
 
 ## how: from a ball that rolls in, .2, to a full shot, 1.
 func splash_at(at: Vector2, going: Vector2, how: float) -> void:
-	var p := Vector3(at.x, Course.WATER, at.y)
+	var p := Vector3(at.x, Course.level(at.x, at.y), at.y)
 	fx.splash(p, going, how)
 	world.ring(at, .45 + how * .75)
 	Sfx.play("splash", clampf(1.2 - p.distance_to(cam.position) / 220, .15, 1) * (.45 + .55 * how), 1.2 - .25 * how)
@@ -1295,7 +1295,7 @@ func _measure() -> void:
 	var n := 0
 	while t < 900 and n < 700:
 		var at := o + v * t
-		var h := at.y - maxf(Course.ground(at.x, at.z), Course.WATER)
+		var h := at.y - Course.top(at.x, at.z)
 		if h < .02: break
 		var tree: Dictionary = {}
 		for q: Dictionary in Course.trees_near(at.x, at.z):
@@ -1406,7 +1406,7 @@ func _stride(dt: float, face: float) -> void:
 	if hopping and not airborne:
 		airborne = true
 		sliding = false
-		feet = maxf(Course.ground(P.x, P.z), Course.WATER)
+		feet = Course.top(P.x, P.z)
 		rise = HOP
 		Sfx.play("step", .12, 1.2)
 	if airborne:
@@ -1457,7 +1457,7 @@ func _stride(dt: float, face: float) -> void:
 	if airborne:
 		rise -= FALL * dt
 		feet += rise * dt
-		var ground := maxf(Course.ground(x, z), Course.WATER)
+		var ground := Course.top(x, z)
 		if feet <= ground:
 			feet = ground
 			airborne = false
@@ -1725,7 +1725,7 @@ func _view(dt: float) -> void:
 	var walking := phase in ["roam", "drive"]
 	if phase == "roam":
 		if airborne: P.y = feet + 1.66
-		else: P.y += (maxf(Course.ground(P.x, P.z), Course.WATER) + 1.66 - P.y) * (1 - exp(-dt * 12))
+		else: P.y += (Course.top(P.x, P.z) + 1.66 - P.y) * (1 - exp(-dt * 12))
 		dip *= exp(-dt * 8)
 		at = P + Vector3(0, absf(sin(bob * PI)) * .05 * clampf(vel.length() / 7, 0, 1) * (1 - bent) - dip - bent * (.95 if sliding else .72), 0)
 		want += clampf((vel.length() - 7.2) / 12, 0, 1) * 12
@@ -1835,6 +1835,7 @@ func _show(dt: float) -> void:
 	if phase in ["swing", "back"] or phase == "wait" and sw.done: hud.feedback.follow(sw)
 	if aboard: Sfx.motor(_cart_v if not paused else 0.0, false, false, false)
 	else: Sfx.motor(absf(buggy.v) if phase == "drive" and not paused else 0.0, buggy.boost > 0, buggy.air, buggy.drift != 0)
+	Sfx.stream(Course.heard(eye))
 	Sfx.woods(clampf(Course.trees_near(eye.x, eye.z).size() / 6.0, 0, 1))
 	Sfx.swing(sw if phase == "swing" else null)
 	if phase != "aim":

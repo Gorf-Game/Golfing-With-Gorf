@@ -131,6 +131,7 @@ func drive(dt: float, th: float, st: float, space: bool) -> void:
 		if g < 1.6 and g < Course.d_green(ox, oz):
 			keep_off.emit()
 			stop = true
+		if Course.pots and Course.d_pot(X, Z) < .5 and Course.d_pot(X, Z) < Course.d_pot(ox, oz): stop = true # a pot is too deep to drive into
 		if Course.is_wet(X, Z) and Course.d_lake(X, Z) < Course.d_lake(ox, oz): stop = true
 		var w := Course.d_house(X, Z)
 		if w < .8 and w < Course.d_house(ox, oz): stop = true

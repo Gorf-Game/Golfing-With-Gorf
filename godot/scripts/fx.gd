@@ -99,7 +99,7 @@ func tick(dt: float) -> void:
 		p.v.z *= k
 		p.p += p.v * dt
 		p.r += p.w * dt
-		var g: float = Course.WATER if p.wet else Course.ground(p.p.x, p.p.z) + p.s * .5
+		var g: float = Course.level(p.p.x, p.p.z) if p.wet else Course.ground(p.p.x, p.p.z) + p.s * .5
 		if p.p.y < g:
 			p.p.y = g
 			p.v = Vector3.ZERO

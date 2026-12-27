@@ -1,9 +1,9 @@
 extends Node
 ## Plays the sounds in assets/sounds, which tools/sounds.py makes or, for the clubs, cuts from recordings. Most have a few versions, and no two plays are at quite the same pitch.
-const LONG := ["wind", "trees", "motor", "tyres"]
+const LONG := ["wind", "trees", "brook", "motor", "tyres"]
 ## Each kind of sound has a volume of its own. Anything not named here counts as a shot.
 const KINDS := ["Master", "Nature", "Shots", "Buggy", "Steps"]
-const KIND := {"wind": "Nature", "trees": "Nature", "bird": "Nature", "flutter": "Nature", "motor": "Buggy", "tyres": "Buggy", "bump": "Buggy", "step": "Steps", "stepsand": "Steps", "paper": "Steps", "click": "Steps", "chime": "Steps"}
+const KIND := {"wind": "Nature", "trees": "Nature", "brook": "Nature", "bird": "Nature", "flutter": "Nature", "motor": "Buggy", "tyres": "Buggy", "bump": "Buggy", "step": "Steps", "stepsand": "Steps", "paper": "Steps", "click": "Steps", "chime": "Steps"}
 const FIRST := {"Master": .4, "Nature": 1.0, "Shots": 1.0, "Buggy": 1.0, "Steps": 1.0} ## where the sliders start, 0 to 1. A new player gets it soft.
 var level := FIRST.duplicate()
 ## The clubs bring the sound of their own swing: how many seconds of it come before the hit.
@@ -140,11 +140,17 @@ func breeze(speed: float) -> void:
 func woods(near: float) -> void:
 	_near = near
 
+## near: how close you are to a stream, 0 to 1.
+func stream(near: float) -> void:
+	_run_by = near
+var _run_by := 0.0
+
 func _process(dt: float) -> void:
 	_near_now += (_near - _near_now) * (1 - exp(-dt * .8))
 	var w := clampf(_blow / 5, 0, 1)
 	_tune("wind", .05 + .30 * w * w)
 	_tune("trees", (.03 + .16 * w) * (.35 + .65 * _near_now))
+	_tune("brook", lerpf(_run.brook.volume_linear, .5 * _run_by * _run_by, 1 - exp(-dt * 3)))
 	_bird -= dt
 	if _bird < 0:
 		_bird = randf_range(5, 17) * (3.0 if Course.bare else 1.0) # few sing in winter

@@ -1,13 +1,13 @@
 shader_type spatial;
 render_mode diffuse_lambert, ambient_light_disabled;
 #include "course.gdshaderinc"
+#include "rings.gdshaderinc"
 // The mirror is a picture of the course taken from under the water (see World._mirror). Without it, on low graphics, the lake shows the sky.
 uniform sampler2D mirror : filter_linear, repeat_disable;
 uniform sampler2D ripples : hint_normal, filter_linear_mipmap_anisotropic, repeat_enable;
 uniform float mirrored = 0.0;
 uniform float blow = 2.0;
 uniform vec3 sun_dir;
-uniform vec4 rings[16]; // x, z, age, size
 uniform vec4 fish[6]; // x, z, which way, how long. Less than 0 long: a golden one
 varying vec3 w;
 
@@ -17,24 +17,6 @@ float bed(vec2 q) {
 	vec2 u = (q - CORNER) / CELL, f = fract(u);
 	ivec2 i = ivec2(floor(u));
 	return mix(mix(texelFetch(heights, i, 0).r, texelFetch(heights, i + ivec2(1, 0), 0).r, f.x), mix(texelFetch(heights, i + ivec2(0, 1), 0).r, texelFetch(heights, i + ivec2(1, 1), 0).r, f.x), f.y);
-}
-
-// The slope of the rings spreading from whatever fell in, and the foam in the middle of the big ones.
-vec3 spread(vec2 q, float px) {
-	vec3 o = vec3(0.0);
-	for (int i = 0; i < 16; i++) {
-		vec4 g = rings[i];
-		if (g.w == 0.0) continue;
-		vec2 d = q - g.xy;
-		float r = length(d) + 0.0001, c = 0.55 + 0.75 * g.w, front = c * g.z;
-		if (r > front + 1.0) continue;
-		float k = 6.2832 / (0.16 + 0.50 * g.w);
-		float wide = 0.10 + front * 0.32, e = (r - front * 0.72) / wide;
-		float a = 0.42 * min(1.0, 0.35 + g.w) * exp(-e * e) * exp(-g.z * 0.42 / (0.4 + g.w)) * clamp(1.6 - px * k * 0.5, 0.0, 1.0);
-		o.xy += d / r * cos((r - front) * k) * a;
-		if (g.w > 0.4) o.z += (1.0 - smoothstep(0.2, 1.0, r / (g.w * (0.35 + g.z * 0.55)))) * exp(-g.z * 1.1) * smoothstep(0.25, 0.75, ns(q * 9.0 + g.z) * 0.6 + ns(q * 23.0) * 0.4 + 0.35 * exp(-g.z * 2.0));
-	}
-	return o;
 }
 
 void fragment() {

@@ -49,6 +49,7 @@ void vertex() {
 		if (kind == 1 && sht < 0.1) hgt = 0.0;
 		if (kind == 2) hgt *= step(0.35, dp);
 		if (m.z < 0.0 || m.w < 0.0 || m.x < -1.25) hgt = 0.0;
+		hgt *= 1.0 + 0.35 * dry * dp;
 		hgt *= ed * (0.6 + 0.8 * ins.w);
 		if (autumn > 0.0) hgt *= 1.0 - 0.82 * under(root); // pressed down by the fallen leaves
 		if (straw > 0.0) hgt *= 1.0 - 0.97 * smoothstep(0.10, 0.45, under(root) + (ns(root * 0.6) - 0.5) * 0.35);
@@ -80,6 +81,7 @@ void vertex() {
 		gc = mix(gc, mix(gc, vec3(0.42, 0.35, 0.19), 0.6), dp * smoothstep(0.6, 1.0, h));
 		gc *= mix(vec3(1.0), vec3(1.22, 1.10, 0.72), smoothstep(0.5, 0.85, ns(root * 0.23 + 3.0)) * 0.6) * mix(vec3(1.0), vec3(0.80, 0.96, 0.84), smoothstep(0.5, 0.8, ns(root * 0.07 + 11.0)) * 0.6);
 		if (lush > 0.0) gc = greener(gc, 1.0 - cut);
+		if (dry > 0.0) gc = paler(gc, dp * (1.0 - cut), root);
 		if (autumn > 0.0) gc *= mix(vec3(1.0), vec3(1.25, 0.98, 0.62), autumn * mix(0.8, 0.25, cut));
 		if (frost > 0.0) {
 			gc = mix(gc, vec3(dot(gc, vec3(0.3, 0.6, 0.1))) * vec3(1.15, 1.05, 0.80), frost * 0.5);

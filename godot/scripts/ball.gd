@@ -3,6 +3,7 @@ class_name Ball extends RefCounted
 
 signal bounced(surface: String, speed: float, pos: Vector3, dir: float)
 signal hit_tree(leaves: bool)
+signal hit_bank(speed: float) ## the side of a pot bunker or a stream
 signal hit_pole(speed: float, going: Vector2)
 signal splashed
 signal holed
@@ -174,12 +175,13 @@ func step(dt: float) -> void:
 	var was := pos()
 	if not rolling:
 		fly(dt)
+		if Course.cuts: _banks(was)
 		_trees(dt)
 		var g := _ground(x, z) + RADIUS
 		var name := _surface(x, z)
 		if name != "water":
 			dry = Vector2(x, z)
-		elif y < Course.WATER:
+		elif y < Course.level(x, z):
 			_end(splashed)
 			return
 		if y <= g:
@@ -196,7 +198,7 @@ func step(dt: float) -> void:
 	_pole(was)
 	if Course.decks: _rails(was)
 	_walls()
-	if Course.is_out(x, z) or time > 45:
+	if (Course.is_out(x, z) if rolling or y < Course.ground(x, z) + .1 else Course.past_end(x, z)) or time > 45:
 		_end(went_out)
 
 # what is under the ball; the tests put it on flat ground
@@ -249,13 +251,31 @@ func _rails(was: Vector3) -> void:
 	if off.length_squared() < 1e-10 or off.length_squared() > .25: return
 	for q in Course.decks:
 		var p: Vector2 = to - q.a
-		if absf(p.cross(q.dir)) < q.wide + 1 and p.dot(q.dir) > 0 and p.dot(q.dir) < q.long and y > lerpf(q.ya, q.yb, p.dot(q.dir) / q.long) + q.wall: return # over the top
+		if absf(p.cross(q.dir)) < q.wide + 1 and p.dot(q.dir) > 0 and p.dot(q.dir) < q.long and y > Course.over(q, p.dot(q.dir) / q.long) - q.top + q.wall: return # over the top
 	var n := -off.normalized()
 	var into := vx * n.x + vz * n.y
 	x = to.x; z = to.y
 	if into >= 0: return
 	vx -= 1.5 * into * n.x; vz -= 1.5 * into * n.y
 	if into < -1: hit_tree.emit(false)
+
+## Comes off the upright side of a pot or a stream, from inside it.
+func _banks(was: Vector3) -> void:
+	var c := Course.cut_at(was.x, was.z)
+	if not c or c[3] == "stream" and not c[1].wall: return
+	var now := Course.cut_at(x, z)
+	if now and is_same(now[1], c[1]): return
+	if y > Course.ground(x, z) + RADIUS * .5 and not rolling: return # over the lip
+	if Course.decks and Course.deck(was.x, was.z) > -1e2: return
+	var d := func(u: float, v: float) -> float: return Course._pot(c[1], u, v) if c[3] == "pot" else Course.d_stream(u, v)
+	var n := -Vector2(d.call(was.x + .05, was.z) - d.call(was.x - .05, was.z), d.call(was.x, was.z + .05) - d.call(was.x, was.z - .05)).normalized() # back in
+	x = was.x; z = was.z
+	var into := vx * n.x + vz * n.y
+	if into >= 0: return
+	var e := 1.25 if c[3] == "pot" else 1.5 # turf gives, stone does not
+	vx = (vx - e * into * n.x) * .7
+	vz = (vz - e * into * n.y) * .7
+	if into < -1.5: hit_bank.emit(-into)
 
 ## Bounces off the clubhouse.
 func _walls() -> void:
@@ -381,13 +401,19 @@ func _roll(dt: float) -> bool:
 	if sp > .03 or Course.hyp(gx, gz) > drag:
 		vx += gx * dt
 		vz += gz * dt
+	var was := pos()
 	x += vx * dt
 	z += vz * dt
+	if Course.cuts: _banks(was)
 	if gripped:
 		wx = vz / R
 		wy = 0
 		wz = -vx / R
 	var g := _ground(x, z) + RADIUS
+	if Course.cuts and g < y - .12 and Course.cut_at(x, z): # over the edge of a pot or a stream
+		rolling = false
+		vy = 0
+		return false
 	vy = (g - y) / dt
 	y = g
 	var px := x - Course.pin.x

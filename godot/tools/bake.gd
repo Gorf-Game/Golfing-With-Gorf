@@ -6,7 +6,10 @@ var t0 := Time.get_ticks_msec()
 
 func _ready() -> void:
 	for a in OS.get_cmdline_user_args():
-		if a.is_valid_int(): c.use(int(a))
+		if a.is_valid_int():
+			var about: Dictionary = Courses.ALL[int(a)]
+			if about.has("twins"): _shapes(about)
+			c.use(int(a))
 	c.paths.clear(); c.trees.clear(); c._wood.clear()
 	if "sides" in OS.get_cmdline_user_args():
 		_sides(); get_tree().quit(); return
@@ -14,7 +17,7 @@ func _ready() -> void:
 	var w: int = c.NX + 1
 	var h: int = c.NZ + 1
 	c.grid.resize(w * h); c.field.resize(w * h * 4); tees.resize(w * h)
-	c.field.fill(60)
+	if not c.drawn: c.field.fill(60)
 	var path := _path_field()
 	# four rows of workers: every corner is on its own
 	var rows: Array = []
@@ -25,10 +28,10 @@ func _ready() -> void:
 			var x: float = c.X0 + i * c.CELL
 			var z: float = c.Z0 + j * c.CELL
 			var g: float = c.d_green(x, z)
-			a[i * 6] = c.height(x, z)
+			a[i * 6] = c._raw(x, z)
 			a[i * 6 + 1] = minf(minf(c.d_fair(x, z), c.d_tee(x, z)), minf(g - 1.8, 60))
 			a[i * 6 + 2] = minf(g, 60)
-			a[i * 6 + 3] = minf(c.d_bunker(x, z), 60)
+			a[i * 6 + 3] = minf(minf(c.d_bunker(x, z), c.d_stream(x, z)), 60) # no grass grows out of a stream either
 			a[i * 6 + 4] = path[j * w + i]
 			a[i * 6 + 5] = minf(c.d_tee(x, z), 60)
 		rows[j] = a, h, 4)
@@ -53,6 +56,15 @@ func _ready() -> void:
 	_map(bush)
 	_report()
 	get_tree().quit()
+
+## Reads what tools/maps.py worked out: how far from the fairway, a green and the scrub each corner is.
+var scrub := PackedFloat32Array()
+func _shapes(about: Dictionary) -> void:
+	var all := FileAccess.get_file_as_bytes("res://tools/maps/%s.shape" % (about.name as String).to_lower()).to_float32_array()
+	var o := PackedFloat32Array(); o.resize(all.size() / 3 * 4); o.fill(60)
+	for i in all.size() / 3:
+		o[i * 4] = all[i * 3]; o[i * 4 + 1] = all[i * 3 + 1]; scrub.append(all[i * 3 + 2])
+	c.shape = o
 
 # ---------- buggy paths ----------
 func _smooth(p: PackedVector2Array) -> PackedVector2Array:
@@ -89,7 +101,12 @@ func _paths() -> void:
 		c.paths.append(_smooth(p))
 		c.paths.append(PackedVector2Array([Vector2(-60, 317), Vector2(-20, 315), Vector2(20, 315), Vector2(60, 317)]))
 		return
-	for i in 18: c.paths.append(_path(i, c.holes[i].side, c.holes[(i + 1) % 18].side))
+	if c.drawn: # the ones on the map
+		for l: Array in c.about.roads:
+			var p: PackedVector2Array = []
+			for q: Array in l: p.append(Vector2(q[0], q[1]))
+			c.paths.append(_smooth(p) if p.size() > 2 else p)
+	else: for i in 18: c.paths.append(_path(i, c.holes[i].side, c.holes[(i + 1) % 18].side))
 	for q: Dictionary in c.links:
 		if q.stone: continue
 		var p: PackedVector2Array = []
@@ -227,7 +244,15 @@ func _plant() -> Array:
 			if bush.any(func(b: Array) -> bool: return absf(b[0] - x) < 1.15 and absf(b[1] - z) < 1.15): continue
 			bush.append([x, z]); add.call("gorse_%d" % (bush.size() % 3), x, c.ground(x, z) - .15, z, .8 + r.randf() * .55)
 		print("azaleas ", bush.size())
-	for i in 60000:
+	if scrub: # the whins, where the map has them
+		for i in 200000:
+			if bush.size() >= c.about.bushes: break
+			var x := r.randf_range(c.X0 + 3, c.X1 - 3); var z := r.randf_range(c.Z0 + 3, c.Z1 - 3)
+			var in_: float = c._sample(scrub, 1, 0, x, z)
+			if in_ > -.4 and (r.randf() > .02 or in_ < 8 or c.d_fair(x, z) < 22) or c.d_fair(x, z) < 2.5 or c.d_green(x, z) < 7 or c.d_path(x, z) < 1.8 or c.d_lake(x, z) < 3 or c.d_bunker(x, z) < 2 or c.d_tee(x, z) < 4 or c.is_out(x, z): continue
+			if bush.any(func(b: Array) -> bool: return absf(b[0] - x) < 1.7 and absf(b[1] - z) < 1.7): continue
+			bush.append([x, z]); add.call("gorse_%d" % (bush.size() % 3), x, c.ground(x, z) - .15, z, .95 + r.randf() * .75)
+	for i in 60000 if not scrub else 0:
 		if bush.size() >= c.about.get("bushes", 900): break
 		var x := r.randf_range(c.X0 + 5, c.X1 - 5); var z := r.randf_range(c.Z0 + 5, c.Z1 - 5); var f: float = c.d_fair(x, z)
 		if c.first_share(x, z) > .99 or f < 11 or f > 45 or c.d_green(x, z) < 17 or c.d_lake(x, z) < 8 or c.d_path(x, z) < 1.8 or c.d_bunker(x, z) < 3 or c.d_house(x, z) < 7 or not _line_clear(x, z): continue
@@ -279,7 +304,7 @@ func _map(bush: Array) -> void:
 		for i in c.NX:
 			var k: int = j * w + i
 			var f: float = c.field[k * 4]
-			var wild: Array = {"summer": ["5b6240", "66714a", "74834f"], "autumn": ["7a6236", "876c3c", "867f45"], "winter": ["8f9a98", "9ca6a2", "a3ada0"], "spring": ["4f6638", "5b7540", "6a8a48"], "south": ["5a6b3c", "667a45", "6d8b4a"]}[c.about.season]
+			var wild: Array = {"summer": ["5b6240", "66714a", "74834f"], "autumn": ["7a6236", "876c3c", "867f45"], "winter": ["8f9a98", "9ca6a2", "a3ada0"], "spring": ["4f6638", "5b7540", "6a8a48"], "south": ["5a6b3c", "667a45", "6d8b4a"], "links": ["8d8250", "9a8d58", "87904f"]}[c.about.season]
 			var col := Color(wild[0]).lerp(Color(wild[1]), .5 + .5 * sin(i * .13) * cos(j * .11))
 			if f < 13: col = Color(wild[2])
 			if c.field[k * 4 + 3] < .4: col = Color("c9b795")
@@ -287,11 +312,12 @@ func _map(bush: Array) -> void:
 			if tees[k] < 0: col = Color("a9bd79")
 			if c.field[k * 4 + 1] < 0: col = Color("bcd48e")
 			if c.field[k * 4 + 2] < 0: col = Color("e6d3a3")
-			if c.grid[k] < c.WATER: col = Color("4f7482")
+			var wet: bool = c.grid[k] < c.WATER or c.streams and c.d_stream(c.X0 + i * c.CELL, c.Z0 + j * c.CELL) < .5
+			if wet: col = Color("4f7482")
 			else: col = col * clampf(1 + (c.grid[k] - c.grid[mini(k + w + 1, w * c.NZ)]) * .22, .75, 1.25)
 			img.set_pixel(i, j, Color(col, 1))
-	for t: Dictionary in c.trees: _dot(img, t.x, t.z, 1.6 if t.k != 3 else 2.4, Color("3e4c31") if c.about.season in ["summer", "spring", "south"] or t.k < 2 else Color("4f4a45") if c.about.season == "winter" else [Color("a8461f"), Color("c4711f"), Color("8f2f1f")][int(absf(t.x * 7)) % 3])
-	for b: Array in bush: _dot(img, b[0], b[1], .7, Color("c9588a") if c.about.season == "spring" else Color("8a7f38") if c.about.season in ["summer", "south"] else Color("7a4a26") if c.about.season == "autumn" else Color("6d6862"))
+	for t: Dictionary in c.trees: _dot(img, t.x, t.z, 1.6 if t.k != 3 else 2.4, Color("3e4c31") if c.about.season in ["summer", "spring", "south", "links"] or t.k < 2 else Color("4f4a45") if c.about.season == "winter" else [Color("a8461f"), Color("c4711f"), Color("8f2f1f")][int(absf(t.x * 7)) % 3])
+	for b: Array in bush: _dot(img, b[0], b[1], .7, Color("c9588a") if c.about.season == "spring" else Color("8a7f38") if c.about.season in ["summer", "south", "links"] else Color("7a4a26") if c.about.season == "autumn" else Color("6d6862"))
 	for j in c.NZ:
 		for i in c.NX:
 			if c.d_house(c.X0 + i * c.CELL, c.Z0 + j * c.CELL) < 0: img.set_pixel(i, j, Color("8c5a47"))
@@ -356,7 +382,7 @@ func _report() -> void:
 			var q: Array = c.along(h, s); hi = maxf(hi, c.slope(q[0], q[1]).length())
 		print("%2d  par %d  %d yd  tee %.1f green %.1f  steepest %.0f%%  pin slope %.1f%%  %s" % [h.n, h.par, c.yards(i), h.ty, h.gy, hi * 100, c.slope(h.pin.x, h.pin.y).length() * 100, ", ".join(notes)])
 		if notes: bad += 1
-	for i in mini(18, c.paths.size()):
+	for i in mini(18, c.paths.size()) if not c.drawn else 0:
 		var hit := _hits(c.paths[i])
 		if hit: print("path ", i + 1, " crosses ", hit.keys()); bad += 1
 	var jump := 0.0
