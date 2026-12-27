@@ -39,7 +39,7 @@ func _init(hud: Hud) -> void:
 		var b := hud._button(n); b.size_flags_horizontal = Control.SIZE_EXPAND_FILL; b.pressed.connect(open_tab.bind(n)); t.add_child(b); _tabs[n] = b
 		var p := VBoxContainer.new(); p.add_theme_constant_override("separation", 12); body.add_child(p); _pages[n] = p
 	for k: String in ["chase", "pace", "jumps", "format", "scoring"]: _pick(k, _pages.Game)
-	learn = hud._button(""); learn.pressed.connect(func() -> void: hud.pressed.emit("relearn"); learn.text = "Your next swings will teach it"); _row("What counts as a 100% swing", _pages.Game).add_child(learn)
+	learn = hud._button(""); learn.pressed.connect(func() -> void: hud.pressed.emit("relearn"); learn.text = "Your next swings will teach it"); var mine := _row("What counts as a 100% swing", _pages.Game); mine.add_child(learn); _pages.Game.move_child(mine, 2) # above what is for the whole group
 	_note = hud._label(15, 500, Hud.PALE); _note.modulate.a = .8; _note.autowrap_mode = TextServer.AUTOWRAP_WORD_SMART; _pages.Game.add_child(_note)
 	for k: String in ["quality", "fine", "full", "fps"]: _pick(k, _pages.Graphics)
 	var said := hud._label(15, 500, Hud.PALE); said.modulate.a = .8; said.text = "Low has no shadows and no reflections in the lakes, and is the fastest. A lower resolution is sharpened again, and helps most on a 4K screen."; _pages.Graphics.add_child(said)
