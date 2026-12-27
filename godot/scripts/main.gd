@@ -370,7 +370,7 @@ func _options() -> void:
 	get_viewport().scaling_3d_scale = minf([.75, 1.0, 1.0][quality], [.67, .8, 1.0][fine])
 	get_viewport().msaa_3d = Viewport.MSAA_2X if quality else Viewport.MSAA_DISABLED # four points a dot cost a third of the frame, for blades of grass
 	get_viewport().screen_space_aa = Viewport.SCREEN_SPACE_AA_SMAA if quality > 1 else Viewport.SCREEN_SPACE_AA_DISABLED
-	(world.env.sky.sky_material as ShaderMaterial).set_shader_parameter("steps", [12, 24, 32][quality])
+	(world.env.sky.sky_material as ShaderMaterial).set_shader_parameter("steps", [20, 40, 60][quality])
 	world.mirrors = quality
 	world.wild.few = quality == 0
 	world.shadows(quality > 0)
