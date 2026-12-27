@@ -280,6 +280,7 @@ func others_shot(x: float, z: float, dir: float, c: int, power: float) -> void:
 
 func _scale() -> void:
 	get_window().content_scale_factor = clampf(get_window().size.y / 860.0, .8, 3)
+	get_viewport().mesh_lod_threshold = clampf(get_window().size.y / 860.0, 1, 2.6) # trees get simpler at the same distance on a larger screen
 
 func _props() -> void:
 	var s := SphereMesh.new(); s.radius = Ball.RADIUS; s.height = Ball.RADIUS * 2
@@ -366,13 +367,13 @@ func _options() -> void:
 		o.multimesh.visible_instance_count = int(o.multimesh.instance_count * [.4, .75, 1.0][quality])
 	get_viewport().scaling_3d_mode = Viewport.SCALING_3D_MODE_FSR if fine < 2 else Viewport.SCALING_3D_MODE_BILINEAR
 	get_viewport().scaling_3d_scale = minf([.75, 1.0, 1.0][quality], [.67, .8, 1.0][fine])
-	get_viewport().msaa_3d = [Viewport.MSAA_DISABLED, Viewport.MSAA_2X, Viewport.MSAA_4X][quality]
-	world.env.ssao_enabled = quality > 0
-	(world.env.sky.sky_material as ShaderMaterial).set_shader_parameter("steps", [12, 24, 40][quality])
+	get_viewport().msaa_3d = Viewport.MSAA_2X if quality else Viewport.MSAA_DISABLED # four points a dot cost a third of the frame, for blades of grass
+	get_viewport().screen_space_aa = Viewport.SCREEN_SPACE_AA_SMAA if quality > 1 else Viewport.SCREEN_SPACE_AA_DISABLED
+	(world.env.sky.sky_material as ShaderMaterial).set_shader_parameter("steps", [12, 24, 32][quality])
 	world.mirrors = quality
 	world.wild.few = quality == 0
-	world.shadows(quality)
-	RenderingServer.directional_shadow_atlas_set_size([2048, 4096, 8192][quality], true)
+	world.shadows(quality > 0)
+	RenderingServer.directional_shadow_atlas_set_size(4096 if quality else 2048, true)
 
 func _menu(what: String) -> void:
 	match what:
