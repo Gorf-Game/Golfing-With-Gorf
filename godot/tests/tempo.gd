@@ -1,9 +1,10 @@
 extends Node
 ## 100% is your own usual swing, whatever your mouse; a perfect speed is worth hitting, and a harder swing is a gamble. godot --headless tests/tempo.tscn, with "-- all" for the whole table. It overwrites the saved settings: give it an XDG_DATA_HOME of its own.
-class Flat extends Ball: ## a ball on an endless flat fairway, clear of the trees
+class Flat extends Ball: ## a ball on an endless flat fairway
 	func _ground(_x: float, _z: float) -> float: return 0.0
 	func _surface(_x: float, _z: float) -> String: return "fairway"
 	func _slope(_x: float, _z: float) -> Vector2: return Vector2.ZERO
+	func _trees(_dt: float) -> void: pass
 var bad := 0
 func check(ok: bool, what: String) -> void:
 	print("ok   " if ok else "FAIL ", what); bad += int(not ok)
@@ -24,12 +25,12 @@ func swipe(s: Swing, c: int, share: float, px: float, fps := 60) -> Swing:
 ## How far a full swing goes and how far right it ends up, in yards.
 func hit(c: int, rate: float, fate: float, off := 0.0) -> Vector2:
 	var w := Swing.new(); w.club = Ball.CLUBS[c]; w.top = w.max_back(); w.rate = rate; w.off = off
-	var b := Flat.new(); b.y = Ball.RADIUS; b.x = 9000; b.z = 9000; w.strike(b, 0, 0, 0, "fairway", 0, fate)
+	var b := Flat.new(); b.y = Ball.RADIUS; w.strike(b, 0, 0, 0, "fairway", 0, fate)
 	while b.moving and b.time < 44: b.step(1.0 / 240)
-	return Vector2(b.x - 9000, 9000 - b.z) * Course.YD
+	return Vector2(b.x, -b.z) * Course.YD
 
 func _ready() -> void:
-	Course.pin = Vector2(-9000, -9000)
+	Course.pin = Vector2(9000, 9000)
 	for px: float in [1000, 2500, 5000, 9000, 16000]:
 		var s := Swing.new(); s.learns = true; var most := 0.0; var n := 0
 		for i in 5: swipe(s, 0, 1, px * [1.1, .85, 1.0, 1.2, .95][i], [60, 165][i % 2]); most = maxf(most, s.rate); n = s.learn()
