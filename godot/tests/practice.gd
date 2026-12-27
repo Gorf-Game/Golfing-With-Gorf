@@ -37,7 +37,7 @@ func _ready() -> void:
 	var a := OS.get_cmdline_user_args(); if a: to = a[0]
 	g = load("res://main.tscn").instantiate(); add_child(g); g.set_process(false); Sfx.muted = true
 	if to: get_window().mode = Window.MODE_WINDOWED; get_window().size = Vector2i(1280, 720); g._scale(); g.quality = 1; g._options()
-	g.scores.clear(); g.hole = 0; g.new_hole(); g._menu("go"); g.sw.pace = 1
+	g.scores.clear(); g.hole = 0; g.new_hole(); g._menu("go"); g.sw.pace = 1; g.sw.learns = false
 	var h: Dictionary = Course.holes[0]
 	for way: float in [1.0, -1.0]:
 		var l := Look.new(); l.v.lefty = 0 if way > 0 else 1; g.dress(l)
@@ -68,6 +68,11 @@ func _ready() -> void:
 	key(KEY_T); check(not g.practice, "and on foot the key does nothing")
 	g.line_up(); t(.5); check(g.phase == "aim" and not g.practice, "stepping up is for real again")
 	key(KEY_T); swing(-28, 0); g.restart(); t(3); check(not g.practice and g.strokes == 0, "starting the hole again ends it as well")
+	# the game learns your usual speed from them too
+	g.sw.learns = true; g.sw.forget(); at(5, -150, 6); key(KEY_T)
+	for i in 5: swing(-28, 0); t(3)
+	check(g.sw.usual[1].size() == 5 and not g.sw.learning() and g.strokes == 1, "five practice swings teach the game your speed, without a stroke")
+	key(KEY_T); swing(-28, 0); check(absf(g.sw.rate - 1) < .03 and g.strokes == 2, "and the same swing for real is then 100%% (%.2f)" % g.sw.rate); g.sw.forget()
 	# a key somebody already uses for something else
 	var f := ConfigFile.new(); f.set_value("keys", "map", KEY_T); Keys.from(f); check(Keys.now.map == KEY_T and Keys.now.practice == 0, "whatever was on T before stays there"); Keys.reset()
 	print("problems ", bad); get_tree().quit(1 if bad else 0)
