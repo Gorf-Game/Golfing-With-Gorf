@@ -105,7 +105,7 @@ func relax(dt: float) -> bool:
 	off *= exp(-dt * 7)
 	hand -= hand * (1 - exp(-dt * 7))
 	a += (hand - a) * (1 - exp(-dt * 9))
-	return a < .02
+	return absf(a) < .02 # a practice swing comes back from the other side
 
 func step(dt: float) -> void:
 	var h0 := hand

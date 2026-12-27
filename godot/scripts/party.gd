@@ -299,7 +299,7 @@ var _ended := false
 ## You are in the middle of a shot, or your ball still has to be put somewhere.
 func _busy() -> bool:
 	var m := main
-	return m.ball.moving or m.phase in ["swing", "back"] or m.phase == "wait" and m.scores.size() <= m.hole or m.dropping
+	return m.ball.moving or m.phase in ["swing", "back"] and not m.practice or m.phase == "wait" and m.scores.size() <= m.hole or m.dropping
 
 ## Everyone still playing your hole: {id, s strokes, busy, stage 0 on the tee, 1 off the green, 2 on it, d how far from the pin}.
 func _playing() -> Array:
@@ -510,7 +510,7 @@ func _tell() -> void:
 	var how: int = {"drive": 3, "roam": 2, "aim": 0, "fading": 0}.get(m.phase, 1)
 	var b: Ball = m.ball
 	var walking := how >= 2
-	var o: Vector2 = m.from if b.moving or m.phase in ["wait", "done"] else Vector2(b.x, b.z)
+	var o: Vector2 = m.stance(m.from if b.moving or m.phase in ["wait", "done"] else Vector2(b.x, b.z))
 	var at: Vector3 = m.P if walking else m.eye
 	var v := [at.x, -m.duck if m.duck > 0 else m.lift(), at.z, m.yaw if walking else m.aim, m.tilt if walking else m.pitch, b.x, -50.0 if m.drop > 0 else b.y, b.z, m.buggy.x, m.buggy.y, m.buggy.z, m.buggy.yaw, m.buggy.steer, m.sw.a, m.sw.hand, m.step, m.aim, m.sw.off, o.x, o.y]
 	net.tell({"p": {"r": _round, "h": how, "c": m.club, "s": m.strokes, "q": m.aboard, "y": roundf(m.longest * Course.YD), "d": 1 if m.phase == "done" else 0, "hl": m.hole, "t": 1 if m.in_hand and how >= 2 else 0, "b": 1 if _busy() else 0, "k": hit.map(_short), "o": m.scores, "x": _ask, "v": v.map(_short)}})
