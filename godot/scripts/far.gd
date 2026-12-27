@@ -22,6 +22,10 @@ func _init(world: World) -> void:
 			sea.set_shader_parameter("river", 1.0)
 			_falls(world)
 	if world.look.get("alp", 0): _wood(world)
+	if world.look.get("jungle", 0):
+		_threads(world)
+		_jungle(world)
+		_boulder_banks(world)
 
 ## A ring round the land. It starts a little inside it and lower, so that no gap shows where the two meet.
 func _country() -> ArrayMesh:
@@ -348,3 +352,108 @@ static func _spruce(at: Array, sides: int, skirts: int) -> ArrayMesh:
 					st.set_color(Color(v[2], (low + (high - low) * v[2]) / 14.5, rng.randf()))
 					st.add_vertex((v[0] as Vector3) * q[2] + Vector3(q[0], 0, q[1]))
 	return st.commit()
+
+## The rainforest where you do not go: the tops of its trees, in clumps. None of them stands in a ball's way.
+func _jungle(world: World) -> void:
+	var rng := RandomNumberGenerator.new()
+	rng.seed = 44
+	var all := [{}, {}]
+	const WIDE := 19.0
+	const REACH := 560.0
+	for j in range(-int(REACH / WIDE), int((Course.Z1 - Course.Z0 + REACH) / WIDE)):
+		for i in range(-int(REACH / WIDE), int((Course.X1 - Course.X0 + REACH) / WIDE)):
+			var x := Course.X0 + (i + .5 + rng.randf_range(-.3, .3)) * WIDE
+			var z := Course.Z0 + (j + .5 + rng.randf_range(-.3, .3)) * WIDE
+			var inside := x > Course.X0 and x < Course.X1 and z > Course.Z0 and z < Course.Z1
+			var s := rng.randf_range(.9, 1.4)
+			if inside and (Course.d_fair(x, z) < 57 or Course.d_green(x, z) < 45 or Course.d_tee(x, z) < 42 or Course.d_path(x, z) < 30 or Course.d_stream(x, z) < 24 or Course.d_house(x, z) < 45): continue
+			if inside and Course.trees_near(x, z).any(func(t: Dictionary) -> bool: return absf(t.x - x) + absf(t.z - z) < 7): continue
+			if Array(_white).any(func(p: Vector2) -> bool: return p.distance_to(Vector2(x, z)) < 17): continue
+			var y := Town._ground(x, z)
+			var low := minf(minf(Town._ground(x - 6, z), Town._ground(x + 6, z)), minf(Town._ground(x, z - 6), Town._ground(x, z + 6)))
+			if y - low > 6.5: continue # too steep to stand on
+			_sort(all[rng.randi() % 2], Transform3D(Basis(Vector3.UP, rng.randf() * TAU).scaled(Vector3(s, s * rng.randf_range(.8, 1.35), s)), Vector3(x, low - .5, z)))
+	var mat := world.on_land("canopy", {})
+	var leafy := world.on_land("canopy_near", {leaves = world.tex("leaf_oak")})
+	const SWAP := 260.0
+	for k in 2:
+		_many(all[k], _canopy(k), leafy, 0.0, SWAP)
+		_many(all[k], _canopy(k, 3, 6, 3), mat, SWAP)
+
+## A few round tree tops close together, about 12 m high.
+static func _canopy(which: int, tops := 5, ROUND := 8, RISE := 4) -> ArrayMesh:
+	var rng := RandomNumberGenerator.new()
+	rng.seed = 8 + which
+	var noise := FastNoiseLite.new()
+	noise.frequency = .22
+	noise.seed = which
+	var st := SurfaceTool.new()
+	st.begin(Mesh.PRIMITIVE_TRIANGLES)
+	for n in tops:
+		var c := Vector3(0, 8.2, 0) if not n else Vector3(cos(n * TAU / (tops - 1) + which) * rng.randf_range(5, 7), rng.randf_range(5.0, 7.5), sin(n * TAU / (tops - 1) + which) * rng.randf_range(5, 7))
+		var r := rng.randf_range(4.0, 5.6) * (1.0 if tops > 3 else 1.3)
+		var shade := rng.randf()
+		var at := func(i: int, j: int) -> Vector3:
+			var up := lerpf(-1.15 if tops > 3 else -.5, PI / 2, j / float(RISE))
+			var d := Vector3(cos(i * TAU / ROUND) * cos(up), sin(up) * .8, sin(i * TAU / ROUND) * cos(up))
+			return c + d * r * (1 + .5 * noise.get_noise_3dv(c + d * r))
+		for i in ROUND:
+			for j in RISE:
+				for q: Array in ([[0, 0], [1, 0], [1, 1], [0, 0], [1, 1], [0, 1]] if j < RISE - 1 else [[0, 0], [1, 0], [0, 1]]):
+					var p: Vector3 = at.call(i + q[0], j + q[1])
+					st.set_normal((p - c + Vector3(0, 1.5, 0)).normalized())
+					st.set_color(Color(shade, clampf(p.y / 13, 0, 1), 0))
+					st.add_vertex(p)
+	return st.commit()
+
+## The thin white falls that come down the cliffs after rain. Each finds its own way down from where Course.about.threads says.
+var _white := PackedVector2Array() ## where they are, so that no tree stands before them
+func _threads(world: World) -> void:
+	var st := SurfaceTool.new()
+	st.begin(Mesh.PRIMITIVE_TRIANGLES)
+	for q: Array in Course.about.get("threads", []): # x, z, how wide, how long
+		var p := Vector2(q[0], q[1])
+		var line := [p]
+		var way := Vector2.ZERO
+		while line.size() * 9.0 < q[3]:
+			var down := Vector2(Town._ground(p.x - 9, p.y) - Town._ground(p.x + 9, p.y), Town._ground(p.x, p.y - 9) - Town._ground(p.x, p.y + 9))
+			way = (way * .5 + down.normalized()).normalized()
+			p += way * 9
+			line.append(p)
+		_white.append_array(PackedVector2Array(line))
+		var far := 0.0
+		for k in line.size() - 1:
+			var a: Vector2 = line[k]
+			var b: Vector2 = line[k + 1]
+			var side: Vector2 = (b - a).normalized().orthogonal() * q[2] / 2 * (.7 + .3 * sin(k * 1.7) * sin(k * .6))
+			var lift := func(v: Vector2) -> Vector3: return Vector3(v.x, Town._ground(v.x, v.y) + 3.0, v.y)
+			var u: Vector3 = lift.call(a)
+			var v: Vector3 = lift.call(b)
+			var next: float = far + u.distance_to(v)
+			for e: Array in [[u, -1, far], [u, 1, far], [v, 1, next], [u, -1, far], [v, 1, next], [v, -1, next]]:
+				st.set_normal(Vector3.UP)
+				st.set_uv(Vector2(e[1] * q[2] / 2, e[2]))
+				st.add_vertex((e[0] as Vector3) + Vector3(side.x, 0, side.y) * e[1])
+			far = next
+	st.index()
+	var m: ShaderMaterial = world.on_land("falls", {})
+	world.put(st.commit(), m, Vector3.ZERO, false)
+
+## Dark boulders along the streams, and most of them where the water falls.
+func _boulder_banks(world: World) -> void:
+	var rng := RandomNumberGenerator.new()
+	rng.seed = 21
+	var all: Array[Dictionary] = [{}, {}, {}]
+	for q in Course.streams:
+		if not q.step: continue
+		for k in range(1, q.pts.size() - 1):
+			var out: Vector2 = (q.pts[k + 1] - q.pts[k - 1]).normalized().orthogonal()
+			var drop: float = q.y[k - 1] - q.y[k + 1]
+			for i in 2 if drop < .5 else 7:
+				var side := -1.0 if rng.randf() < .5 else 1.0
+				var s := (.22 + .75 * rng.randf() ** 2.5) * (1.0 if drop < .5 else 1.7)
+				var at: Vector2 = q.pts[k] + out * side * (q.half[k] - rng.randf_range(-.3, 1.5)) + out.orthogonal() * rng.randf_range(-1.2, 1.2)
+				if Course.deck(at.x, at.y) > -1e2 or Course.d_fair(at.x, at.y) < 2: continue
+				_sort(all[rng.randi() % 3], Transform3D(Basis.from_euler(Vector3(rng.randf_range(-.4, .4), rng.randf() * TAU, rng.randf_range(-.4, .4))).scaled(Vector3(s * rng.randf_range(.8, 1.5), s * rng.randf_range(.6, 1.0), s * rng.randf_range(.8, 1.3))), Vector3(at.x, Course.ground(at.x, at.y) - s * .28, at.y)))
+	var mat := world.on_land("rock", {stones = world.tex("gravel"), lift = 1.0})
+	for v in 3: _many(all[v], _rock(v), mat, 0.0, 420.0)

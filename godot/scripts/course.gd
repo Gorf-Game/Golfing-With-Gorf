@@ -71,7 +71,7 @@ var trees: Array[Dictionary] = []
 var plants := {}
 var pin := Vector2(48, -333) ## the hole being played
 var pots: Array[Dictionary] = [] ## deep bunkers with an upright wall: x, z, size r, how many times longer than wide, c and s: the turn, how deep, and y: their floor
-var streams: Array[Dictionary] = [] ## running water: pts, half (its width), y (its level) and s (how far along) for each point, bank: how high the land stands over it, deep, wall: whether its sides are upright, pace
+var streams: Array[Dictionary] = [] ## running water: pts, half (its width), y (its level) and s (how far along) for each point, bank: how high the land stands over it, deep, wall: whether its sides are upright, step: how high its falls are where it is steep, flat: the level of a pond, meets: from which point on it lies in another stream, pace
 var cuts := false ## there are pots or streams. They are cut out of the ground sharply, finer than its cells could show
 var _near: Array[Dictionary] = []
 var _yard := 0.0 ## how high the ground is by the clubhouse
@@ -256,6 +256,16 @@ func _plan() -> void:
 				if _lake(l, x, z) < hollow + 2 + 26 * l[5] / minf(l[2], l[3]) or about.has("fall") and _off(l, x, z) < hollow + 28: n.l.append(l)
 			_near.append(n)
 	for q in streams: _levels(q)
+	for q in streams: # one that runs into another comes down to it
+		if not q.step: continue
+		var end: Vector2 = q.pts[-1]
+		for r in streams:
+			if r == q or r.flat != null: continue
+			for k in r.pts.size():
+				if r.pts[k].distance_to(end) > r.half[k] + 1: continue
+				for e in q.pts.size(): q.y[e] = minf(q.y[e], r.y[k] + maxf(0, q.s[-1] - q.s[e] - r.half[k] - 1) * .25)
+				while q.meets > q.pts.size() or q.meets > 1 and range(r.pts.size()).any(func(o: int) -> bool: return r.pts[o].distance_to(q.pts[q.meets - 1]) < r.half[o]): q.meets = mini(q.meets, q.pts.size()) - 1
+				break
 	_yard = _wide(house[0], house[1]) - .4 if id else 0.0
 	_bridges()
 	# the level each green and tee sits at
@@ -386,17 +396,23 @@ func _cut_out() -> void:
 				left = STEP
 			left -= from.distance_to(p[k + 1])
 		line.append(p[-1])
-		var q := {pts = line, half = PackedFloat32Array(), y = PackedFloat32Array(), s = PackedFloat32Array(), bank = a.get("bank", .8), deep = a.get("deep", .5), wall = a.get("wall", false), pace = a.get("pace", 1.0), reach = a.get("reach", 14.0)}
+		var q := {pts = line, half = PackedFloat32Array(), y = PackedFloat32Array(), s = PackedFloat32Array(), bank = a.get("bank", .8), deep = a.get("deep", .5), wall = a.get("wall", false), pace = a.get("pace", 1.0), reach = a.get("reach", 14.0), step = float(a.get("step", 0)), flat = a.get("flat"), meets = 1 << 20}
 		for k in line.size():
 			q.s.append(0.0 if not k else q.s[-1] + line[k].distance_to(line[k - 1]))
 			q.half.append(a.wide / 2 * (1 + a.get("vary", .12) * (sin(q.s[-1] * .11) + .6 * sin(q.s[-1] * .27 + 1))))
 			q.y.append(0.0)
+		if a.has("broad"): # a pond: half its width at so many places, evenly spaced along it
+			for k in line.size():
+				var at: float = q.s[k] / q.s[-1] * (a.broad.size() - 1)
+				var e := mini(int(at), a.broad.size() - 2)
+				q.half[k] = lerpf(a.broad[e], a.broad[e + 1], ss(0, 1, at - e)) * (1 + .10 * sin(q.s[k] * .13) * (1 - absf(q.s[k] / q.s[-1] * 2 - 1)))
 		streams.append(q)
 	cuts = not pots.is_empty() or not streams.is_empty()
 const STEP := 2.5
 
 ## Water only runs down: each point lies as low as the land there allows, and never higher than the one before it.
 func _levels(q: Dictionary) -> void:
+	if q.flat != null: q.y.fill(q.flat); return # a pond
 	_dry = true
 	var low := INF
 	var y := PackedFloat32Array()
@@ -408,6 +424,13 @@ func _levels(q: Dictionary) -> void:
 		var sum := 0.0
 		for e in range(-6, 7): sum += y[clampi(k + e, 0, y.size() - 1)]
 		q.y[k] = sum / 13
+	if q.step: # where it is steep it goes from pool to pool, over little falls
+		var even: PackedFloat32Array = q.y.duplicate()
+		var least := INF
+		for k in y.size():
+			var steep := (even[maxi(k - 5, 0)] - even[mini(k + 5, y.size() - 1)]) / (STEP * 10)
+			least = minf(least, lerpf(even[k], even[k] - fposmod(even[k], q.step), ss(.07, .13, steep)))
+			q.y[k] = least
 var _dry := false
 
 ## How far outside a pot a point is.
@@ -504,13 +527,16 @@ func _bridges() -> void:
 		while d_lake(b.x, b.y) < 15: b += side * .5
 		all.append({a = a, b = b, half = 1.4, ya = ISLE, yb = _wide(b.x, b.y), stone = false})
 	for q: Array in about.get("bridges", []):
-		all.append({a = Vector2(q[0], q[1]), b = Vector2(q[2], q[3]), half = q[4] if q.size() > 4 else 1.8, hump = q[5] if q.size() > 5 else 0.0, ya = _wide(q[0], q[1]) + .1, yb = _wide(q[2], q[3]) + .1, stone = true, span = q.size() > 6})
+		all.append({a = Vector2(q[0], q[1]), b = Vector2(q[2], q[3]), half = q[4] if q.size() > 4 else 1.8, hump = q[5] if q.size() > 5 else 0.0, ya = _wide(q[0], q[1]) + .1, yb = _wide(q[2], q[3]) + .1, stone = true, span = q.size() > 6, level = q.size() > 7})
 	links = all
 const ISLE := WATER + 1.15 ## how high an island lies
 
 ## The land with its islands and bridges.
 func _raised(x: float, z: float, h: float) -> float:
 	for q in links:
+		if q.get("level"): # flat ground to get on and off it
+			h = lerpf(q.ya - .1, h, ss(3.0, 8.0, hyp(x - q.a.x, z - q.a.y)))
+			h = lerpf(q.yb - .1, h, ss(3.0, 8.0, hyp(x - q.b.x, z - q.b.y)))
 		if q.get("span"): continue # it stands on piers, with the water running under it
 		var ab: Vector2 = q.b - q.a
 		var t: float = (Vector2(x, z) - q.a).dot(ab) / ab.length_squared()
@@ -541,7 +567,7 @@ func _shape(h: Dictionary, which := -1) -> Dictionary:
 	return {back = rng.randf_range(.006, .014), side = rng.randf_range(-.014, .014), step = rng.randf_range(.20, .38), x = cos(way), z = sin(way), at = rng.randf_range(-3.0, 1.0), bumps = bumps}
 
 ## Greens (course times 100 and hole) whose first shape came out too steep or too flat, and which one they have instead.
-const ANOTHER := {1: 1, 2: 2, 3: 4, 5: 6, 12: 6, 104: 6, 105: 6, 109: 3, 113: 7, 204: 1, 206: 5, 208: 6, 211: 8, 302: 6, 303: 2, 309: 5, 310: 4, 312: 8, 314: 4, 406: 5, 417: 4, 602: 1, 604: 3, 605: 2, 611: 1, 613: 1, 616: 3, 617: 7, 702: 11, 703: 7, 705: 13, 707: 9, 708: 8, 709: 2, 710: 8, 711: 5, 712: 3, 713: 11, 714: 10, 715: 2, 716: 4, 717: 3, 718: 11, 804: 13, 806: 1, 809: 4, 810: 2, 814: 13, 815: 7, 816: 8, 902: 1, 904: 10, 906: 4, 909: 4, 910: 3, 914: 2, 917: 9, 918: 6}
+const ANOTHER := {1: 1, 2: 2, 3: 4, 5: 6, 12: 6, 104: 6, 105: 6, 109: 3, 113: 7, 204: 1, 206: 5, 208: 6, 211: 8, 302: 6, 303: 2, 309: 5, 310: 4, 312: 8, 314: 4, 406: 5, 417: 4, 602: 1, 604: 3, 605: 2, 611: 1, 613: 1, 616: 3, 617: 7, 702: 11, 703: 7, 705: 13, 707: 9, 708: 8, 709: 2, 710: 8, 711: 5, 712: 3, 713: 11, 714: 10, 715: 2, 716: 4, 717: 3, 718: 11, 804: 13, 806: 1, 809: 4, 810: 2, 814: 13, 815: 7, 816: 8, 902: 1, 904: 10, 906: 4, 909: 4, 910: 3, 914: 2, 1017: 9, 917: 9, 918: 6}
 
 func humps(q: Dictionary, x: float, z: float, e: float) -> float:
 	var k := 1 - ss(-1.5, 3.0 if q.has("island") else 6.0, e)
@@ -826,6 +852,9 @@ func _raw(x: float, z: float) -> float:
 			if creek:
 				cap = lerpf(q.ty - 1.8, WATER + .8, minf(1, at[1] / (creek - 12)))
 				open = maxf(open, ss(creek - 9, creek, at[1]))
+			if streams:
+				var s := _stream(x, z)
+				if s[0] < 60 and (s[1].step or s[1].flat != null): cap = maxf(cap, lerpf(s[2] + s[1].bank, cap, ss(0, s[1].reach + 8, s[0]))) # nor under the stream
 			h = lerpf(minf(h, cap), h, open)
 	if drawn:
 		var e := d_green(x, z)

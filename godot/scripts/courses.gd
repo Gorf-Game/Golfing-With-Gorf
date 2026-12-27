@@ -172,6 +172,11 @@ const LOOKS := {
 		map = ["a5805c", "b28d68", "7f9150"],
 		sky = {low = Vector3(.80, .78, .73), mid = Vector3(.30, .52, .78), top = Vector3(.06, .22, .54), glow = Vector3(.50, .33, .16), sunlit = Vector3(.92, .80, .62), earth = Vector3(.30, .21, .15), clouds = .76}},
 	# alp: over a wooded valley the trees thin out, then bare rock, then snow
+	# jungle: rainforest up to the foot of green cliffs
+	"tropic": {sun = Vector3(-.40, .60, -.52), colour = Color(1.0, .93, .80), energy = 2.45, ambient = .76, haze = Color(.58, .67, .71), fog = .00022, rich = 1.12, hills = [Color("6f8f80"), Color("9ab0ac")], high = 0.0,
+		autumn = 0.0, bare = false, frost = 0.0, leaves = 0, falling = [Color("7f8a3a")], lush = .85, sand = Vector3(.80, .75, .64), rocky = .9, jungle = 1.0, stone = Vector3(.44, .40, .38), blooms = [],
+		wall = Color("eadfc6"), roof = Color("5d6a58"), flag = Vector3(.72, .56, .04), map = ["2f4a2a", "38562f", "6a8f45"],
+		sky = {low = Vector3(.72, .80, .83), mid = Vector3(.28, .53, .78), top = Vector3(.05, .21, .53), glow = Vector3(.36, .29, .17), sunlit = Vector3(.90, .84, .72), earth = Vector3(.10, .17, .09), clouds = .78}},
 	"mountain": {sun = Vector3(-.62, .50, .46), colour = Color(1.0, .93, .82), energy = 2.5, ambient = .74, haze = Color(.52, .62, .74), fog = .00009, rich = 1.08, hills = [Color("6f7f86"), Color("93a3ad")], high = 0.0,
 		autumn = 0.0, bare = false, frost = 0.0, leaves = 0, falling = [Color("7f8a3a")], lush = .75, sand = Vector3(.80, .77, .70), rocky = 1.0, forest = 1.0, alp = 1.0, stone = Vector3(.86, .98, 1.26), blooms = [],
 		wall = Color("b8a98f"), roof = Color("4c5650"), flag = Vector3(.72, .10, .06), map = ["46573a", "4d6040", "6d8a4a"], shoal = Vector3(.115, .270, .250), depths = Vector3(.020, .105, .115),
@@ -206,4 +211,8 @@ const ALL := [
 		house = [614.0, -79.0, 13.0, 6.0, 0.0, 8.6], at = Vector2(-1890, 1340), rolls = .30, hills = .5, trees = 1500, woods = .7, bushes = 2200, rough = 12},
 	{name = "Greyspire", time = "Under the peaks", season = "mountain", plan = Greyspire.PLAN, twins = [], land = Greyspire.LAND, relief = true, sandy = true, sea = Greyspire.SEA, river = Greyspire.FLOW, falls = Greyspire.FALLS, upper = Greyspire.UPPER, shore = {cliff = 3.4, bed = .16}, ponds = Greyspire.PONDS, roads = Greyspire.PATHS, houses = Greyspire.HOUSES, bridges = Greyspire.BRIDGES, lakes = [], seen = 7600.0,
 		house = [202.0, -389.0, 13.0, 6.0, 0.0, 8.6], at = Vector2(2670, -1980), rolls = .6, hills = .5, mix = [.35, .5, .10, .05], trees = 6200, woods = 1.7, bushes = 900, rough = 11},
+	{name = "Jadefall", time = "In the rainforest", season = "tropic", plan = Jadefall.PLAN, twins = [], land = Jadefall.LAND, relief = true, sandy = true, roads = Jadefall.PATHS, houses = [], bridges = Jadefall.BRIDGES, lakes = [], seen = 7600.0,
+		streams = [{at = Jadefall.BURNS[0], wide = 4.8, bank = .9, deep = .55, reach = 11.0, pace = 1.2, step = 3.2}, {at = Jadefall.BURNS[1], wide = 5.4, bank = .9, deep = .55, reach = 11.0, pace = 1.2, step = 3.6}, {at = Jadefall.BURNS[2], wide = 4.4, bank = .9, deep = .55, reach = 11.0, pace = 1.2, step = 2.8}, {at = Jadefall.BURNS[3], wide = 5.6, bank = .9, deep = .55, reach = 11.0, pace = 1.2, step = 3.4}, {at = Jadefall.BURNS[4], wide = 4.4, bank = .9, deep = .55, reach = 11.0, pace = 1.2, step = 2.6}, {at = Jadefall.BURNS[5], wide = 6.4, bank = .9, deep = .55, reach = 11.0, pace = 1.2, step = 2.4}, {at = Jadefall.BURNS[6], wide = 5.0, bank = .9, deep = .55, reach = 11.0, pace = 1.2, step = 2.0}, 
+			{at = Jadefall.POOL, wide = 2.0, broad = Jadefall.BROAD, flat = 57.0, bank = .8, deep = .8, reach = 34.0, pace = .12, vary = 0.0}],
+		house = [610.0, 372.0, 13.0, 6.0, 0.0, 8.6], threads = [[-700.0, 640.0, 5.0, 330.0], [-560.0, 760.0, 4.0, 300.0], [-250.0, 900.0, 5.0, 380.0], [150.0, 1050.0, 4.0, 320.0]], at = Vector2(-2270, 3080), rolls = .35, hills = .5, trees = 5800, woods = 1.7, bushes = 3600, rough = 11},
 ]

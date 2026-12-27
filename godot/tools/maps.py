@@ -41,7 +41,24 @@ SPEC = {
             ({"golf": "tee"}, OVAL(1150, -640, 7, 5, -.6)), ({"golf": "tee"}, OVAL(655, -905, 7, 5, .7)), ({"golf": "tee"}, OVAL(525, -745, 7, 5, .7)), ({"golf": "tee"}, OVAL(195, -562, 7, 5, -.3))]
             + [({"golf": "bunker"}, BLOB(x, z, r, k)) for k, (x, z, r) in enumerate([(845, -876, 8), (829, -888, 9), (812, -900, 8), (760, -884, 6), (712, -915, 5), (674, -936, 6), (690, -966, 5), (985, -716, 7), (970, -725, 6),
                 (560, -790, 5), (528, -790, 5), (540, -836, 5), (290, -588, 8), (274, -580, 9), (258, -570, 7), (180, -478, 5), (128, -522, 5), (430, -622, 6)])]),
+    # base: how high the lowest land really is, which is brought down to the game's water. gorges: paths cross their streams on long timber bridges, from rim to rim.
+    # pool: a pond high above the rest is a broad bit of stream: its middle line, and half its width at each quarter
+    "jadefall": dict(at=(21.3775, -157.799), turn=0.0, land=(-955, -475, 1216, 640), course="Ko'olau Golf Club", number=10, up=1.0, round=9000, base=64.0, gorges=True,
+        mine=lambda t, inside: inside, clubhouse="(none)", near=130, floors=(2, 1), sandy=True, fairways=95, tracks=("cartpath", "path"), pool=([(-120, 226), (-90, 222), (-50, 226), (-8, 241), (28, 250)], [2, 19, 24, 20, 2]),
+        more=[({"golf": "hole", "ref": "17", "par": "3"}, [(-88, 322), (84, 214)]), ({"golf": "green"}, OVAL(84, 214, 13, 11, .4)), ({"golf": "tee"}, OVAL(-88, 322, 7, 5, -.5)), ({"golf": "green"}, OVAL(431, 436, 14, 12, .5)), ({"golf": "green"}, OVAL(128, 121, 12, 11, 0))]
+            + [({"golf": "bunker"}, BLOB(x, z, r, k)) for k, (x, z, r) in enumerate([(66, 200, 5), (98, 196, 5), (104, 232, 5), (410, 446, 6), (414, 418, 5), (452, 428, 6)])]),
 }
+
+def heights(name, s):
+    """The real height of the land at any place, from what tools/heights.py put together."""
+    a = np.load(HERE / f"maps/{name}.heights.npz"); la, lo = s["at"]; east = 111320 * math.cos(math.radians(la)); c, n = math.cos(s["turn"]), math.sin(s["turn"])
+    def real(x, z, part):
+        zoom, x0, y0 = a[part + "_at"]; h = a[part].astype("f4") / 10; e, v = x * c + z * n, z * c - x * n
+        lat, lon = la - v / 111200, lo + e / east; N = 2 ** int(zoom)
+        u = ((lon + 180) / 360 * N - x0) * 256 - .5; w = ((1 - np.arcsinh(np.tan(np.radians(lat))) / math.pi) / 2 * N - y0) * 256 - .5
+        u, w = np.clip(u, 0, h.shape[1] - 1.01), np.clip(w, 0, h.shape[0] - 1.01); i, j = u.astype(int), w.astype(int); u, w = u - i, w - j
+        return (h[j, i] * (1 - u) + h[j, i + 1] * u) * (1 - w) + (h[j + 1, i] * (1 - u) + h[j + 1, i + 1] * u) * w
+    return real
 
 def main(name):
     s = SPEC[name]; data = json.load(gzip.open(HERE / f"maps/{name}.json.gz"))["elements"]
@@ -106,6 +123,10 @@ def main(name):
             if bits: fair = unary_union([fair] + bits)
         fair = fair.buffer(5).buffer(-10).buffer(5).difference(sea.buffer(9)).difference(unary_union(ponds).buffer(4))
     pots = []; sand = Polygon()
+    if s.get("gorges"): # no bunker on a slope that no ball would come to rest on, or get out of
+        real = heights(name, s)
+        def lean(p): b = p.bounds; q = [float(real(np.array([x]), np.array([z]), "fine")[0]) for x, z in ((b[0], p.centroid.y), (b[2], p.centroid.y), (p.centroid.x, b[1]), (p.centroid.x, b[3]))]; return math.hypot((q[1] - q[0]) / (b[2] - b[0]), (q[3] - q[2]) / (b[3] - b[1]))
+        steep = [e for e in data if tag(e).get("golf") == "bunker" and shape(e).distance(land) == 0 and lean(shape(e)) > .22]; print("bunkers too steep:", [(round(shape(e).centroid.x), round(shape(e).centroid.y), round(lean(shape(e)), 2)) for e in steep]); data = [e for e in data if not any(e is q for q in steep) and not (tag(e).get("natural") == "sand" and any(shape(q).intersects(shape(e)) for q in steep))]
     if s.get("sandy"): sand = unary_union([shape(e).buffer(.6).buffer(-.3) for e in data if (tag(e).get("golf") == "bunker" or tag(e).get("natural") == "beach") and shape(e).distance(land) == 0]).difference(mown.buffer(.8)).difference(unary_union(ponds).buffer(1)); fair = fair.difference(sand.buffer(1.2))
     for e in data:
         if tag(e).get("golf") != "bunker" or s.get("sandy"): continue
@@ -117,7 +138,7 @@ def main(name):
         if greens_near := mown.distance(p.centroid) < r + .8: r = max(1.5, mown.distance(p.centroid) - .8)
         pots.append([round(p.centroid.x, 1), round(p.centroid.y, 1), round(max(r, 1.5), 2), round(min(.95 + .05 * math.sqrt(p.area), 1.6), 2), round(long, 2), round(turn, 2)])
     pots.sort(key=lambda p: p[1])
-    streams = [LineString(line(e)) for e in data if tag(e).get("waterway") == "stream" and not tag(e).get("tunnel")]
+    streams = [LineString(line(e)) for e in data if tag(e).get("waterway") == "stream" and ("gorges" in s or not tag(e).get("tunnel"))]
     streams = linemerge([l for l in streams if l.intersects(land.buffer(-20))]); streams = getattr(streams, "geoms", [streams])
     streams = [getattr(l.intersection(land.buffer(-24)), "geoms", [l.intersection(land.buffer(-24))])[0] for l in streams if l.distance(course) < 60]
     if "burn" in s: streams = [LineString(s["burn"][0] + list(l.coords)[s["burn"][1]:s["burn"][2]] + s["burn"][3]) for l in streams[:1]]
@@ -138,6 +159,20 @@ def main(name):
                 if x.is_empty or m.geom_type != "Point" or any(math.hypot((b[0] + b[2]) / 2 - m.x, (b[1] + b[3]) / 2 - m.y) < 9 for b in bridges): continue
                 k = p_.project(m); a, b = p_.interpolate(max(0, k - 5)), p_.interpolate(min(p_.length, k + 5)); d = math.hypot(b.x - a.x, b.y - a.y)
                 if d > 8: bridges.append([round(v, 1) for v in (a.x, a.y, b.x, b.y)] + [.9, .25])
+    if s.get("gorges"):
+        real = heights(name, s); up = lambda p: float(real(np.array([p.x]), np.array([p.y]), "fine")[0]); i = 0
+        while i < len(paths): # each path is cut in two where it goes over, and the rest of it looked at in its turn
+            l = LineString(paths[i]); i += 1
+            for q in streams:
+                x = l.intersection(LineString(q)); m = next((m for m in getattr(x, "geoms", [x]) if not m.is_empty and m.geom_type == "Point" and all(math.hypot((b[0] + b[2]) / 2 - m.x, (b[1] + b[3]) / 2 - m.y) > 14 for b in bridges) and 7 < l.project(m) < l.length - 7), None)
+                if m is None: continue
+                k, y = l.project(m), up(m)
+                def rim(way): # as far as it pays to go, by how much higher one gets
+                    far = [d for d in np.arange(7, 46, 1.5) if 2 < k + way * d < l.length - 2]; return k + way * max(far, key=lambda d: up(l.interpolate(k + way * d)) - .20 * d) if far else k + way * 6.5
+                a, b = rim(-1), rim(1); p0, p1 = l.interpolate(a), l.interpolate(b); long = p0.distance(p1)
+                bridges.append([round(v, 1) for v in (p0.x, p0.y, p1.x, p1.y)] + [1.3, round(min(.3 + long * .012, .9), 2), 1, 1]); print("bridge", round(long), "m long,", round(max(up(p0), up(p1)) - y, 1), "m over the stream")
+                cut = lambda f, t: [[round(v, 1) for v in q] for q in shapely.ops.substring(l, f, t).coords]
+                paths[i - 1] = cut(0, a + .5); paths.append(cut(b - .5, l.length)); i -= 1; break
     bridges += s.get("spans", [])
     print("bridges", bridges)
     houses = []
@@ -184,6 +219,7 @@ def main(name):
     rows = lambda a: "[\n\t" + ",\n\t".join(", ".join(json.dumps([float(u) for u in v]) for v in a[i:i + 6]) for i in range(0, len(a), 6)) + "]"
     text = f"class_name {name.capitalize()} extends RefCounted\n## Made by tools/maps.py from OpenStreetMap ((c) OpenStreetMap contributors, ODbL). Change it there.\nconst LAND := {list(s['land'])}\nconst PLAN := [\n" + ",\n".join(out) + "]\n"
     text += f"## Holes that share a green.\nconst TWINS := {twins}\nconst POTS := {rows(pots)}\nconst BURNS := {json.dumps(streams)}\nconst PATHS := {json.dumps(paths)}\nconst BRIDGES := {bridges}\n## Out of bounds: the town.\nconst OUT := {[[float(v) for v in q] for q in s.get('out', [])]}\n"
+    if "pool" in s: text += f"const POOL := {[list(map(float, q)) for q in s['pool'][0]]}\nconst BROAD := {[float(v) for v in s['pool'][1]]}\n"
     if "sea" in s: text += f"const SEA := {[[[float(v) for v in q] for q in a] for a in s['sea']]}\n"
     if "river" in s: text += f"## The river over its falls, and which way it runs.\nconst UPPER := {[[list(q) for q in a] for a in s['upper']]}\nconst FLOW := {s['flow']}\n## Where it goes over: from one bank to the other, and how high.\nconst FALLS := {s['falls']}\n"
     if ponds: text += f"const PONDS := {[[[round(v, 1) for v in q] for q in list(p.exterior.coords)[:-1]] for p in ponds]}\n"
@@ -196,13 +232,7 @@ def main(name):
 def relief(name, s, place, sea, east, ponds=()):
     """assets/relief_<number>.bin: the real height of the land. Two nets, each: x, z, step, points across and down, then heights in twentieths of a metre over the game's water,
     and for the second, of the country all round, also how far from the sea each point is, in metres up to 127."""
-    a = np.load(HERE / f"maps/{name}.heights.npz"); la, lo = s["at"]; c, n = math.cos(s["turn"]), math.sin(s["turn"]); WATER = -1.3
-    def real(x, z, part):
-        zoom, x0, y0 = a[part + "_at"]; h = a[part].astype("f4") / 10; e, v = x * c + z * n, z * c - x * n
-        lat, lon = la - v / 111200, lo + e / east; N = 2 ** int(zoom)
-        u = ((lon + 180) / 360 * N - x0) * 256 - .5; w = ((1 - np.arcsinh(np.tan(np.radians(lat))) / math.pi) / 2 * N - y0) * 256 - .5
-        u, w = np.clip(u, 0, h.shape[1] - 1.01), np.clip(w, 0, h.shape[0] - 1.01); i, j = u.astype(int), w.astype(int); u, w = u - i, w - j
-        return (h[j, i] * (1 - u) + h[j, i + 1] * u) * (1 - w) + (h[j + 1, i] * (1 - u) + h[j + 1, i + 1] * u) * w
+    c, n = math.cos(s["turn"]), math.sin(s["turn"]); WATER = -1.3; real = heights(name, s)
     def blur(h, r): # a soft square, twice
         for _ in range(2):
             for ax in (0, 1): k = np.cumsum(np.concatenate([np.repeat(np.take(h, [0], ax), r + 1, ax), h, np.repeat(np.take(h, [-1], ax), r, ax)], ax), ax); m = h.shape[ax]; h = (np.take(k, np.arange(2 * r + 1, m + 2 * r + 1), ax) - np.take(k, np.arange(0, m), ax)) / (2 * r + 1)
@@ -212,7 +242,7 @@ def relief(name, s, place, sea, east, ponds=()):
         q = np.array([p.exterior.interpolate(t, normalized=True).coords[0] for t in np.linspace(0, 1, 40)]); levels.append((p, float(np.percentile(real(q[:, 0], q[:, 1], "fine"), 30)))); print("lake", [round(v) for v in p.bounds], round(levels[-1][1], 1))
     if "river" in s: q = np.array([g.exterior.interpolate(t, normalized=True).coords[0] for g in getattr(sea, "geoms", [sea]) for t in np.linspace(0, 1, 400)]); q = q[(abs(q[:, 0]) < 1500) & (abs(q[:, 1]) < 1500)]; levels.append((sea, float(np.percentile(real(q[:, 0], q[:, 1], "fine"), 30)))); print("river", round(levels[-1][1], 1))
     def off(X, Z):
-        if not levels: return 0
+        if not levels: return s.get("base", 0)
         P = shapely.points(X.ravel(), Z.ravel()); w = [1 / (shapely.distance(P, p) + 25) ** 2 for p, _ in levels]; return (sum(a * l for a, (_, l) in zip(w, levels)) / sum(w)).reshape(X.shape)
     for part, step, lo_, hi in (("fine", 10.0, (x0 - 30, z0 - 30), (x0 + nx * CELL + 30, z0 + nz * CELL + 30)), ("wide", 60.0, (x0 - s["round"], z0 - s["round"]), (x0 + nx * CELL + s["round"], z0 + nz * CELL + s["round"]))):
         q = 5 if part == "fine" else 1; X, Z = np.meshgrid(np.arange(lo_[0], hi[0], step / q), np.arange(lo_[1], hi[1], step / q))
@@ -236,7 +266,7 @@ def relief(name, s, place, sea, east, ponds=()):
         if "above" in s: # the bed and the banks of the river over its falls
             P = shapely.points(X.ravel(), Z.ravel()); shapely.prepare(s["above"]); d2 = (np.where(shapely.contains(s["above"], P), -1, 1) * shapely.distance(P, s["above"].boundary)).reshape(X.shape); y = WATER + s["river"][2]
             k = np.clip((d2 - 2) / 16, 0, 1); h = np.where(d2 < 120, np.maximum(h, y + 2.5 * np.clip((120 - d2) / 80, 0, 1)), h); h = np.where(d2 < 18, (y - 1.5) * (1 - k) + h * k, h)
-        if levels: h = np.where(h < 1.6, 1.6 - .7 * (1 - np.exp(np.minimum(h - 1.6, 0) / .7)), h) # no dry ground under the level of the lakes
+        if levels or "base" in s: h = np.where(h < 1.6, 1.6 - .7 * (1 - np.exp(np.minimum(h - 1.6, 0) / .7)), h) # no dry ground under the level of the lakes
         if "grow" in s and part == "wide": m = np.hypot(X, Z); h = np.where(h > 0, h * (1 + (s["grow"] - 1) * np.clip((m - 1500) / 3000, 0, 1)), h)
         h = h[::q, ::q]; out += np.array([lo_[0], lo_[1], step, h.shape[1], h.shape[0]], "<f4").tobytes() + np.clip(np.round(h * 20), -32000, 32000).astype("<i2").tobytes()
         if part == "wide": out += (np.clip(np.round(d), -127, 127) if not sea.is_empty else np.full(h.shape, 127)).astype("i1").tobytes()

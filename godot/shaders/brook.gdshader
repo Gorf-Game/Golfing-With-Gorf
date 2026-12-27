@@ -46,6 +46,8 @@ void fragment() {
 	// flecks that ride along, which show how it runs
 	vec2 r = vec2(p.x - pace * 0.92 * TIME, p.y) / vec2(0.55, 0.22), c = floor(r), o = fract(r) - 0.5 - (vec2(hs(c), hs(c + 9.0)) - 0.5) * 0.6;
 	lines = max(lines, step(0.90, hs(c + 3.0)) * (1.0 - smoothstep(0.03, 0.10, length(o * vec2(0.55, 0.22)) * 2.6)) * 0.7 * exp(-ds * 0.05));
+	float drop = smoothstep(0.22, 0.60, 1.0 - normalize(cross(dFdy(w), dFdx(w))).y * sign(normalize(cross(dFdy(w), dFdx(w))).y)); // over a little fall it is white
+	if (drop > 0.0) lines = max(lines, drop * smoothstep(0.20, 0.60, ns(vec2(p.y * 3.4, p.x * 0.9 - TIME * 3.6)) * 0.5 + ns(vec2(p.y * 9.0, p.x * 2.2 - TIME * 7.0)) * 0.5));
 	float foam = clamp(max(lines, hit.z), 0.0, 0.9);
 	ALBEDO = mix(under * (1.0 - f), vec3(0.72, 0.77, 0.78), foam) * cloud(q);
 	NORMAL = normalize((VIEW_MATRIX * vec4(up, 0.0)).xyz);
