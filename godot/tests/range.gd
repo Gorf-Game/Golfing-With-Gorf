@@ -58,7 +58,9 @@ func _ready() -> void:
 	g.set_club(8); g.aids(); g._impact(); g.ball.x = 39; g.ball.z = 181; g.ball.y = -1.4; g.ball.vx = 0; g.ball.vz = 0; g.ball.vy = -5; rest(); t(10); fail(g.phase == "wait" and g.hud.big.text == "In the water" and g.relief.is_empty(), "in the pond"); t(220); fail(g.phase == "aim", "no penalty, just the next ball")
 	g._impact(); g.ball.x = Course.holes[2].pin.x + .3; g.ball.z = Course.holes[2].pin.y; g.ball.y = Course.ground(g.ball.x, g.ball.z) + Ball.RADIUS; g.ball.vx = -.8; g.ball.vz = 0; g.ball.vy = 0; g.ball.rolling = true; g.ball.gripped = true; rest(); fail(g.hud.big.text == "In the hole", "it can go in"); t(260); fail(g.phase == "aim" and g.scores.is_empty(), "and nothing is scored")
 	tap(KEY_TAB); fail(not g.held.card_up, "no scorecard")
-	g.roam(false); g.P = Vector3(Course.mats[6].x - .9, 0, Course.mats[6].y); t(5); fail(g.near_ball(), "another mat: " + g.hud.gauge.text); tap(KEY_SPACE); t(30); fail(g.phase == "aim" and g.ball.x == Course.mats[6].x and g.club == 8, "you play from there")
+	g.roam(false); g.P = Vector3(Course.mats[6].x - .9, 0, Course.mats[6].y); t(5); fail(g.near_ball(), "another mat: " + g.hud.gauge.text); tap(KEY_SPACE); t(30); fail(g.phase == "aim" and Course.mat_at(g.ball.x, g.ball.z) == 6 and g.ball.x < Course.mats[6].x - .5 and g.club == 8, "you play from there, with the ball in front of you")
+	var lay := Vector2(g.ball.x, g.ball.z); shot(.5); rest(); t(260); fail(g.phase == "aim" and Vector2(g.ball.x, g.ball.z) == lay, "and so does the next ball")
+	g.sw.way = -1.0; g.roam(false); g.P = Vector3(Course.mats[6].x + 1.5, 0, Course.mats[6].y); t(2); tap(KEY_SPACE); fail(absf(g.ball.x - Course.mats[6].x - .3) < .01 and Course.mat_at(g.ball.x, g.ball.z) == 6, "a left-hander stays clear of the basket"); g.sw.way = 1.0; t(30)
 	g.roam(false); g.P = Vector3(0, 0, 200); t(5); fail(not g.near_ball() and "mat" in g.hud.goal_text, g.hud.goal_text); tap(KEY_F); t(60); fail(g.phase == "aim" and g.mat == 6, "F takes you back to it")
 	var q: Vector2 = Course.marks[1]; g.scope(true)
 	for again in 3: # you stand behind the ball, so turning moves your eye a little

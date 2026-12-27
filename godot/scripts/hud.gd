@@ -7,7 +7,7 @@ signal club_picked(i: int)
 signal pressed(what: String)
 signal course(i: int)
 signal dropped(i: int)
-signal sensed(to: float) ## the mouse sensitivity
+signal sensed(what: String, to: float) ## a mouse sensitivity: which one of SENS, and what it is now
 signal join_game(code: String, host: bool)
 
 var pin: Label
@@ -456,11 +456,17 @@ func _menu() -> void:
 		v.add_child(b); _menu_b[q[0]] = b
 	_news()
 
-var _sens := [] ## every slider for the mouse, with its percentage
-## The mouse sensitivity as a slider, for Options and the list of keys.
-func sens_row(to: Container, wide: int) -> void:
+const SENS := {camera = "Camera sensitivity", swing = "Swing sensitivity"}
+var _sens := {camera = [], swing = []} ## every slider for the mouse, with its percentage
+## The mouse sensitivities as sliders, for Options and the list of keys.
+func sens_rows(to: Container, wide: int) -> void:
+	for k: String in SENS: _sens_row(k, to, wide)
+	var said := _label(15, 500, PALE); said.modulate.a = .8; to.add_child(said)
+	said.text = "Camera: looking around on foot and in the buggy, the rangefinder, aiming, and choosing spin or a shot type.\nSwing: only the club, for full shots and putts, while you hold the button."
+
+func _sens_row(k: String, to: Container, wide: int) -> void:
 	var r := HBoxContainer.new(); r.add_theme_constant_override("separation", 16); to.add_child(r)
-	var l := _label(18, 600, PALE); l.text = "Mouse sensitivity"; l.custom_minimum_size.x = 170; r.add_child(l)
+	var l := _label(18, 600, PALE); l.text = SENS[k]; l.custom_minimum_size.x = 170; r.add_child(l)
 	var s := _slider(400, 1); s.min_value = 1; s.exp_edit = true # as many steps at the slow end as at the fast one
 	s.custom_minimum_size.x = wide; r.add_child(s)
 	var n := _label(18, 600, PALE); n.custom_minimum_size.x = 56; n.horizontal_alignment = HORIZONTAL_ALIGNMENT_RIGHT; r.add_child(n)
@@ -469,13 +475,13 @@ func sens_row(to: Container, wide: int) -> void:
 	var saver := Timer.new(); saver.one_shot = true; saver.wait_time = .2; r.add_child(saver)
 	saver.timeout.connect(func() -> void: pressed.emit("levels"))
 	s.value_changed.connect(func(v: float) -> void:
-		sensed.emit(v / 100)
-		show_sens(v / 100)
+		sensed.emit(k, v / 100)
+		show_sens(k, v / 100)
 		saver.start())
-	_sens.append([s, n])
+	_sens[k].append([s, n])
 
-func show_sens(to: float) -> void:
-	for q: Array in _sens:
+func show_sens(k: String, to: float) -> void:
+	for q: Array in _sens[k]:
 		q[0].set_value_no_signal(roundf(to * 100))
 		q[1].text = "%d%%" % roundi(to * 100)
 
