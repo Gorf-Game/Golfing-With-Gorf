@@ -18,7 +18,7 @@ func _ready() -> void:
 	multimesh.use_colors = true
 	multimesh.mesh = s
 	multimesh.instance_count = N
-	custom_aabb = AABB(Vector3(-700, -50, -700), Vector3(1400, 200, 1400))
+	custom_aabb = AABB(Vector3.ZERO, Vector3.ONE)
 	var m := World.plain(Color.WHITE)
 	m.vertex_color_use_as_albedo = true
 	m.vertex_color_is_srgb = true
@@ -89,6 +89,7 @@ func tick(dt: float) -> void:
 	if _live <= 0: return
 	_live -= dt
 	_fade_mist(dt)
+	var box := AABB() # round what is in the air now, wherever on the course that is
 	for i in N:
 		var p := _p[i]
 		if p.l <= 0: continue
@@ -99,6 +100,7 @@ func tick(dt: float) -> void:
 		p.v.z *= k
 		p.p += p.v * dt
 		p.r += p.w * dt
+		box = box.expand(p.p) if box.size != Vector3.ZERO else AABB(p.p, Vector3.ONE * .01)
 		var g: float = Course.level(p.p.x, p.p.z) if p.wet else Course.ground(p.p.x, p.p.z) + p.s * .5
 		if p.p.y < g:
 			p.p.y = g
@@ -114,3 +116,4 @@ func tick(dt: float) -> void:
 			multimesh.set_instance_transform(i, Transform3D(Basis(x * e * .55, y * e * (1 + minf(p.v.length() * .35, 2)), x.cross(y) * e * .55), p.p))
 			continue
 		multimesh.set_instance_transform(i, Transform3D(Basis.from_euler(Vector3(p.r, p.r * .7, 0)) * Basis.from_scale(Vector3(e, e * (.35 if p.f > 1 else .8), e * p.f)), p.p))
+	if box.size != Vector3.ZERO: custom_aabb = box.grow(.5)
