@@ -3,9 +3,9 @@ extends Node
 ## is laid over them here before anything else loads, so this has to stay the first autoload. While the title screen is up, the newest build is
 ## looked for on GitHub. A download is only kept once it matches its checksum, and one that fails to start is not tried again.
 signal changed
-const SHELL := 1 ## raise this with every new exe: a pack only fits the exe it was made against
+const SHELL := 2 ## raise this with every new exe: a pack only fits the exe it was made against
 const FROM := "https://raw.githubusercontent.com/Gorf-Game/Golfing-With-Gorf/godot-updates"
-const BIGGEST := 60_000_000
+const BIGGEST := 250_000_000
 const DIR := "user://update"
 var build := 0 ## the one that is running
 var ready_build := 0 ## downloaded, and starts with the next launch
