@@ -18,7 +18,7 @@ func key(code: Key, down := true) -> void:
 	var e := InputEventKey.new(); e.physical_keycode = code; e.keycode = code; e.pressed = down; g._unhandled_input(e)
 func _ready() -> void:
 	Net.server = a[0]; Net.ice = {}; seed(hash(a[1]))
-	g = load("res://main.tscn").instantiate(); add_child(g); g.set_process(false); g.hud.nick.text = a[1]; Sfx.muted = true
+	g = load("res://main.tscn").instantiate(); add_child(g); g.introduced = true; g.set_process(false); g.hud.nick.text = a[1]; Sfx.muted = true
 	g.party.over.connect(func(why: String) -> void: say("out: " + why))
 	if a[2] == "host": g.hud.join_game.emit("", true)
 func _process(dt: float) -> void:

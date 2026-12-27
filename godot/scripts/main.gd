@@ -68,6 +68,8 @@ var yaw := 0.0
 var tilt := 0.0
 var vel := Vector2.ZERO
 var bob := 0.0
+var tuned_at := 1.0 ## the swing sensitivity your 100% was learnt at
+var introduced := false ## you have been asked to tune in your swing
 var hopping := false ## Space is down
 var airborne := false
 var feet := 0.0 ## how high they are, in the air
@@ -138,7 +140,19 @@ func _ready() -> void:
 		hud.show_keys()
 		_options()
 		_save())
-	hud.pressed.connect(_menu)
+	hud.pressed.connect(func(what: String) -> void:
+		_menu(what)
+		if what == "go": _introduce())
+	hud.tune.scaled = scaled
+	hud.tune.learnt.connect(func(kind: int, speeds: Array) -> void:
+		sw.usual[kind] = speeds
+		if kind: tuned_at = sens.swing
+		_options()
+		_save())
+	hud.tune.closed.connect(func() -> void:
+		introduced = true
+		_save()
+		_capture(phase != "menu" and not paused and not relief))
 	hud.club_picked.connect(set_club)
 	hud.shot_picked.connect(set_shot)
 	hud.options.chosen.connect(_choose)
@@ -198,6 +212,7 @@ func _begin() -> void:
 	for i in hole: scores.append(0) # holes you were not here for stay blank
 	party.sides.begin()
 	restart()
+	_introduce()
 	later(func() -> void:
 		buggy.park(ball.x, ball.z, aim, party.slot)
 		if Course.mats: hud.say("Driving range", "Everyone hits as many balls as they like", 3.5)
@@ -258,6 +273,11 @@ func _play_course(i: int, fresh: bool) -> void:
 	if Course.id != i: return
 	hud.close_courses()
 	_menu("fresh" if fresh else "go")
+	_introduce()
+
+## Before someone's first game: how fast do they swing?
+func _introduce() -> void:
+	if not introduced and phase != "menu" and sw.usual[1].size() < Swing.LEARN: hud.tune.open(sw)
 
 ## Clears one course away and puts up another.
 func _build(i: int) -> void:
@@ -325,6 +345,8 @@ func _load() -> void:
 	for i in 2:
 		var known: Variant = c.get_value("game", "swing_" + ["short", "long"][i], [])
 		sw.usual[i] = known.filter(func(v: Variant) -> bool: return v is float and is_finite(v) and v > 0).slice(0, Swing.LEARN) if known is Array else []
+	tuned_at = clampf(float(c.get_value("game", "swing_tuned_at", sens.swing)), .01, 4)
+	introduced = bool(c.get_value("game", "introduced", false))
 	quality = clampi(int(c.get_value("game", "quality", 1)), 0, 2)
 	fine = clampi(int(c.get_value("game", "fine", 2)), 0, 2)
 	jumps = bool(c.get_value("game", "jumps", true))
@@ -369,7 +391,7 @@ func _save() -> void:
 		for k: String in rounds[i]: c.set_value(_part(i), k, rounds[i][k])
 		c.set_value(_part(i), "layout", Courses.ALL[i].get("layout", 1))
 	c.set_value("game", "course", home)
-	c.set_value("game", "sensitivity", sens.camera); c.set_value("game", "swing_sensitivity", sens.swing); c.set_value("game", "pace", sw.pace); c.set_value("game", "swing_short", sw.usual[0]); c.set_value("game", "swing_long", sw.usual[1]); c.set_value("game", "quality", quality); c.set_value("game", "fine", fine); c.set_value("game", "chase", chasing); c.set_value("game", "jumps", jumps); c.set_value("game", "match", matched); c.set_value("game", "format", format); c.set_value("game", "fps", counting); c.set_value("game", "look", outfit.pack())
+	c.set_value("game", "sensitivity", sens.camera); c.set_value("game", "swing_sensitivity", sens.swing); c.set_value("game", "pace", sw.pace); c.set_value("game", "swing_short", sw.usual[0]); c.set_value("game", "swing_long", sw.usual[1]); c.set_value("game", "swing_tuned_at", tuned_at); c.set_value("game", "introduced", introduced); c.set_value("game", "quality", quality); c.set_value("game", "fine", fine); c.set_value("game", "chase", chasing); c.set_value("game", "jumps", jumps); c.set_value("game", "match", matched); c.set_value("game", "format", format); c.set_value("game", "fps", counting); c.set_value("game", "look", outfit.pack())
 	c.set_value("game", "muted", Sfx.muted); c.set_value("game", "name", hud.nick.text)
 	for k: String in Sfx.KINDS: c.set_value("sound", k, Sfx.level[k])
 	Keys.to(c)
@@ -377,6 +399,8 @@ func _save() -> void:
 
 func _options() -> void:
 	for k: String in sens: hud.show_sens(k, sens[k])
+	var moved := absf(sens.swing / tuned_at - 1) > .05
+	hud.options.show_swing("Not known yet" if sw.usual[1].size() < Swing.LEARN else "Sensitivity has changed since" if moved else "Tuned in", moved or sw.usual[1].size() < Swing.LEARN)
 	hud.show_options({pace = sw.pace, jumps = int(jumps), scoring = int(matched), format = format, chase = int(chasing), quality = quality, fine = fine, fps = int(counting), full = int(_is_full()), sound = int(not Sfx.muted)})
 	if hud.meter.visible != counting: hud.meter.watch(counting)
 	hud.show_sound()
@@ -417,9 +441,7 @@ func _menu(what: String) -> void:
 			pause(false)
 			if not party.on: restart()
 		"pace": sw.pace = (sw.pace + 1) % 3
-		"relearn":
-			sw.forget()
-			_save()
+		"relearn": hud.tune.open(sw)
 		"quality": quality = (quality + 1) % 3
 		"chase": chasing = not chasing
 		"fps": counting = not counting
@@ -575,7 +597,7 @@ func _unhandled_input(e: InputEvent) -> void:
 		hud.options.close()
 		get_viewport().set_input_as_handled()
 		return
-	if phase == "menu": return
+	if hud.tune.visible or phase == "menu": return
 	if e.is_action_pressed("ui_cancel"):
 		if hud.chart.visible: hud.chart.visible = false
 		elif held.card_up: held.card_up = false
@@ -584,9 +606,8 @@ func _unhandled_input(e: InputEvent) -> void:
 		return
 	if paused: return
 	if e is InputEventMouseMotion:
-		# the same units as a browser: physical pixels, less the screen's zoom
-		var k: float = (sens.swing if _on_club() else sens.camera) / maxf(1, DisplayServer.screen_get_dpi() / 96.0)
-		move(clampf(e.screen_relative.x * k, -250, 250), clampf(e.screen_relative.y * k, -250, 250))
+		var d := scaled(e, _on_club())
+		move(d.x, d.y)
 	elif e is InputEventMouseButton:
 		if relief: return # the pointer is free, to choose with
 		if e.button_index == MOUSE_BUTTON_LEFT:
@@ -640,6 +661,10 @@ func _unhandled_input(e: InputEvent) -> void:
 			elif k == KEY_0: set_club(club + 1 if club >= Ball.WEDGE and club < Ball.PUTTER - 1 else Ball.WEDGE)
 
 ## The mouse moves the club now, not the view: the last case in move.
+## What a movement of the mouse is worth, in the same units as a browser: physical pixels, less the screen's zoom.
+func scaled(e: InputEventMouseMotion, club_too := true) -> Vector2:
+	return (e.screen_relative * float(sens.swing if club_too else sens.camera) / maxf(1, DisplayServer.screen_get_dpi() / 96.0)).clampf(-250, 250)
+
 func _on_club() -> bool:
 	return phase == "swing" and not held.scope_up and not hud.wheel.visible
 
@@ -1157,6 +1182,7 @@ func _impact() -> void:
 func _learn() -> void:
 	var n := sw.learn()
 	if not n: return
+	if n == Swing.LEARN and sw._kind(): tuned_at = sens.swing; _options()
 	var kind := "full swing" if sw._kind() else "short swing"
 	hud.say("", "Learning your %s: %d of %d" % [kind, n, Swing.LEARN] if n < Swing.LEARN else "That is your usual %s, so it counts as 100%% now" % kind, 3)
 	_save.call_deferred()

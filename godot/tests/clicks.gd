@@ -13,7 +13,7 @@ func _ready() -> void:
 	g = load("res://main.tscn").instantiate(); add_child(g)
 	if OS.get_cmdline_user_args(): g.quality = 0; g._options(); g.world.visible = false
 	for i in 5: await get_tree().process_frame
-	g.scores.clear(); g.hole = 0; g.new_hole(); g.hud.offer(0); await get_tree().process_frame; var b: Button = g.hud._start_b.go; var k := get_window().content_scale_factor
+	g.introduced = true; g.scores.clear(); g.hole = 0; g.new_hole(); g.hud.offer(0); await get_tree().process_frame; var b: Button = g.hud._start_b.go; var k := get_window().content_scale_factor
 	var at: Vector2
 	var press := func(o: Button) -> void: await get_tree().process_frame; await get_tree().process_frame; var c0 := (o.global_position + o.size / 2) * k; await click(c0, true); await click(c0, false)
 	check("New round is the only way in at first", g.hud._start_b.fresh.visible and not b.visible)
