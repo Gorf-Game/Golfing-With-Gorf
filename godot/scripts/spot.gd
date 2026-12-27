@@ -11,6 +11,7 @@ var _pic := TextureRect.new()
 var _over := Control.new()
 var _land := Vector3.INF
 var _pin := Vector3.ZERO
+var _misses: Array[Vector3] = []
 var _aim := 0.0
 var _text := ""
 var _risky := false
@@ -43,14 +44,14 @@ func _init() -> void:
 	add_child(_over)
 	for c: Control in [_pic, _over]: c.mouse_filter = Control.MOUSE_FILTER_IGNORE
 
-## land: where it comes down. risky: somewhere you do not want to be.
-func look(dt: float, land: Vector3, pin: Vector3, aim: float, text: String, risky: bool) -> void:
+## misses: where a small miss would come down, if that is worth showing. land: where it comes down. risky: somewhere you do not want to be.
+func look(dt: float, land: Vector3, pin: Vector3, aim: float, text: String, risky: bool, misses: Array[Vector3] = []) -> void:
 	_wait -= dt
 	if text != _text or risky != _risky:
 		_text = text; _risky = risky
 		_over.queue_redraw()
-	if land.distance_squared_to(_land) > .02 or absf(aim - _aim) > .002 or pin != _pin:
-		_land = land; _pin = pin; _aim = aim; _stale = true
+	if land.distance_squared_to(_land) > .02 or absf(aim - _aim) > .002 or pin != _pin or misses != _misses:
+		_land = land; _pin = pin; _misses = misses.duplicate(); _aim = aim; _stale = true
 	if not _stale or _wait > 0: return
 	_stale = false
 	_wait = .04
@@ -60,6 +61,10 @@ func look(dt: float, land: Vector3, pin: Vector3, aim: float, text: String, risk
 	var mid := land + (Vector3(off.x, pin.y - land.y, off.y) * .4 if far else Vector3.ZERO)
 	var f := Vector3(sin(aim), 0, -cos(aim))
 	var up := 40 + far * .85
+	if misses: # they come down well short, so look at both ends
+		var short := (misses[0] + misses[1]) / 2
+		up = maxf(up, 45 + short.distance_to(land) * 1.3)
+		mid = mid.lerp(short, .5)
 	mid -= f * up * .09 # room for the words at the bottom
 	_cam.far = up * 3 + 60 # all of the picture, and no more than that
 	_cam.look_at_from_position(mid - f * up * .62 + Vector3(0, up, 0), mid)
@@ -73,6 +78,15 @@ func _place(p: Vector3) -> Vector2:
 func _mark() -> void:
 	if _land == Vector3.INF: return
 	var at := _place(_land)
+	if _misses:
+		var all: PackedVector2Array = []
+		var spots := _misses.duplicate()
+		spots.append(_land)
+		for p: Vector3 in spots:
+			for i in 24: all.append(_place(p + Vector3(cos(i * TAU / 24), 0, sin(i * TAU / 24)) * 5.5))
+		all = Geometry2D.convex_hull(all)
+		_over.draw_colored_polygon(all.slice(0, -1), Color(WARN, .16))
+		_over.draw_polyline(all, WARN, 2, true)
 	var ring: PackedVector2Array = []
 	for i in 33: ring.append(_place(_land + Vector3(cos(i * TAU / 32), 0, sin(i * TAU / 32)) * 4))
 	var c := WARN if _risky else Color.WHITE
