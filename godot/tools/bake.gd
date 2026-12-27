@@ -255,7 +255,7 @@ func _plant() -> Array:
 			if bush.any(func(b: Array) -> bool: return absf(b[0] - x) < 1.15 and absf(b[1] - z) < 1.15): continue
 			bush.append([x, z]); add.call("gorse_%d" % (bush.size() % 3), x, c.ground(x, z) - .15, z, .8 + r.randf() * .55)
 		print("azaleas ", bush.size())
-	if scrub and not c.about.has("desert"): # the whins, where the map has them
+	if scrub and not c.about.has("desert") and c.about.season != "tropic": # the whins, where the map has them
 		for i in 200000:
 			if bush.size() >= c.about.bushes: break
 			var x := r.randf_range(c.X0 + 3, c.X1 - 3); var z := r.randf_range(c.Z0 + 3, c.Z1 - 3)
