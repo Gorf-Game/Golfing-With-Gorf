@@ -10,6 +10,7 @@ func _ready() -> void:
 			var about: Dictionary = Courses.ALL[int(a)]
 			if about.has("twins"): _shapes(about)
 			c.use(int(a))
+			c.loaded = false # the stored ground is about to be replaced: it may not answer for the new one
 	c.paths.clear(); c.trees.clear(); c._wood.clear()
 	if "sides" in OS.get_cmdline_user_args():
 		_sides(); get_tree().quit(); return
