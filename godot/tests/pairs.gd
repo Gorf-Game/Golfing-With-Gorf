@@ -35,6 +35,7 @@ func _process(dt: float) -> void:
 	var s: Sides = g.party.sides # partners must agree, once the news is in
 	var same := true
 	for id: String in s.members(s.mine()):
+		if s._busy(id): continue # in the middle of a shot nobody takes a ball over, and who left in one is listed until their line is given up, not everywhere at once
 		var b := s.told(id)
 		if id != g.party.net.me and b and b.by and (b.n != s.ball.n or b.o != s.ball.o or absf(b.x - s.ball.x) > .01): same = false
 	apart = 0.0 if same or not s._free() else apart + dt
