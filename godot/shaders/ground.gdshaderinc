@@ -84,6 +84,7 @@ vec4 fallen(vec2 q, float cell, float much) {
 	if (abs(f.x) > 1.0 || abs(f.y) > broad) return vec4(0.0);
 	float k = fract(b * 7.9);
 	vec3 c = k < 0.30 ? vec3(0.46, 0.20, 0.045) : k < 0.55 ? vec3(0.56, 0.32, 0.055) : k < 0.72 ? vec3(0.34, 0.085, 0.035) : vec3(0.25, 0.14, 0.065);
+	if (alp > 0.0) c = k < 0.45 ? vec3(0.56, 0.42, 0.07) : k < 0.75 ? vec3(0.48, 0.32, 0.055) : vec3(0.30, 0.19, 0.075); // aspen
 	return vec4(c * (0.72 + 0.5 * fract(a * 57.0)) * (1.0 - 0.35 * smoothstep(0.07, 0.0, abs(f.y))) * (0.8 + 0.35 * step(0.0, f.y)), 1.0);
 }
 float edge(float d) { float w = max(fwidth(d), 0.05); return 1.0 - smoothstep(-w, w, d); }
@@ -163,6 +164,7 @@ void fragment() {
 	if (rocky > 0.0) {
 		lie = normalize((INV_VIEW_MATRIX * vec4(NORMAL, 0.0)).xyz);
 		bare = rocky * smoothstep(0.80, 0.70, lie.y + (ns(q * 0.9) - 0.5) * 0.12) * (1.0 - sand) * smoothstep(1.0, 3.0, G);
+		bare *= 1.0 - 0.8 * alp * smoothstep(25.0, 45.0, F) * smoothstep(12.0, 24.0, wp.y - WATER); // the wooded mountainsides
 		bare = max(bare, rocky * (1.0 - smoothstep(1.3, 2.4, wp.y - WATER + (ns(q * 0.6) - 0.5) * 1.4)) * (1.0 - sand) * smoothstep(3.0, 9.0, min(F, G))) * (1.0 - arid);
 #ifdef BANK
 		bare = 0.0; // grass grows down to a stream
@@ -243,7 +245,7 @@ void fragment() {
 		c *= mix(vec3(1.0), vec3(1.16, 0.97, 0.66), autumn * turfy * mix(0.75, 0.25, max(shorty, isG)));
 		float lots = clamp(0.03 + 0.95 * under(q) * (0.6 + 0.8 * ns(q * 0.7)), 0.0, 0.92) * mix(1.0, 0.30, shorty) * mix(1.0, 0.25, isG);
 		float fine_ = 1.0 - smoothstep(0.018, 0.07, fwidth(q.x) + fwidth(q.y));
-		vec3 mean = vec3(0.36, 0.175, 0.055) * (0.75 + 0.5 * ns(q * 0.9));
+		vec3 mean = mix(vec3(0.36, 0.175, 0.055), vec3(0.38, 0.28, 0.065), alp) * (0.75 + 0.5 * ns(q * 0.9));
 		vec3 plain_ = mix(c, mean, lots * 0.72);
 		if (fine_ > 0.0) {
 			vec3 near_ = mix(c, mean * 0.62, lots * lots * 0.6);

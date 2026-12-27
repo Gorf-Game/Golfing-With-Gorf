@@ -142,6 +142,7 @@ func use(which: int) -> void:
 			relief.append(n)
 	if drawn: field = shape if shape else _open().get_buffer((NX + 1) * (NZ + 1) * 20).slice((NX + 1) * (NZ + 1) * 4).to_float32_array()
 	_wood.clear()
+	wooded = false
 	decks = []
 	_plan()
 	if not shape and FileAccess.file_exists(file("course", "bin")): _load()
@@ -624,6 +625,12 @@ func _load() -> void:
 
 func add_tree(t: Dictionary) -> void:
 	trees.append(t)
+	grow(t)
+
+var wooded := false ## whether the woods of Far stand in it too
+
+## One that counts for whatever runs into it, but is not among the course's own.
+func grow(t: Dictionary) -> void:
 	var r := 7
 	for i in range(floori((t.x - r) / 16), floori((t.x + r) / 16) + 1):
 		for j in range(floori((t.z - r) / 16), floori((t.z + r) / 16) + 1):

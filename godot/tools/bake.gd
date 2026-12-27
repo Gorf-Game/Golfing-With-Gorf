@@ -298,7 +298,7 @@ func _kind(x: float, z: float, g: float, r: RandomNumberGenerator) -> int:
 	if c.about.season == "south": return 4 if a < (.85 if c.d_lake(x, z) < 34 else .48) else 0 if g < .3 else 3
 	if c.about.season == "desert": return 5 if a < .62 else 3
 	if c.about.season == "coast": return 3 if a < (.85 if c.d_sea(x, z) < 100 else .42) else 0
-	if c.about.season == "mountain": return 2 if a < (.22 if c.d_lake(x, z) < 45 else .05) else 0 if g < -.2 and a < .8 else 1
+	if c.about.season == "mountain": return 2 if a < (.75 if sin(x * .021 + 2) + sin(z * .026 + x * .008) > .95 else .13) else 0 if g < -.2 and a < .8 else 1
 	var mix: Array = c.about.mix # how much pine, spruce, birch and oak
 	if c.d_lake(x, z) < 42 and r.randf() < .5: return 2
 	if g > 1.35 - mix[1] * 2: return 1
@@ -320,7 +320,9 @@ func _colour(kind: String, r: RandomNumberGenerator) -> Color:
 	if c.about.season == "coast" and kind == "oak": return _hsl(.27 + a * .05, .16 + b * .12, .46 + d * .12)
 	if c.about.season == "desert" and kind == "oak": return _hsl(.18 + a * .05, .22 + b * .14, .86 + d * .12) # palo verde and mesquite
 	if c.about.season == "desert" and kind == "gorse": return _hsl(.15 + a * .08, .08 + b * .12, .62 + d * .16)
-	if c.about.season == "mountain" and kind != "birch": return _hsl(.26 + a * .10, .10 + b * .12, .58 + d * .16)
+	if c.about.season == "mountain" and kind == "birch": return ([Color("d6b62c"), Color("e4cb48"), Color("cba62a"), Color("d9cd62")][int(a * 4) % 4] as Color).lerp(Color("e0c43c"), b * .5).srgb_to_linear() # aspens, all gold
+	if c.about.season == "mountain" and kind == "gorse": return Color("9a7430").lerp(Color("8f5a2a"), a * a).srgb_to_linear()
+	if c.about.season == "mountain": return _hsl(.26 + a * .10, .10 + b * .12, .58 + d * .16)
 	if c.about.season == "tropic" and kind == "oak": return _hsl(.25 + a * .08, .24 + b * .2, .46 + d * .20)
 	if c.about.season == "tropic" and kind == "gorse": return Color([Color("b8434a"), Color("c46a86"), Color("c9a24a")][int(a * 3) % 3]).srgb_to_linear() if d < .3 else _hsl(.27 + a * .06, .26 + b * .2, .44 + d * .16)
 	if kind in ["palm", "fern"]: return _hsl(.20 + a * .07, .16 + b * .16, .50 + d * .12)
@@ -354,7 +356,7 @@ func _map(bush: Array) -> void:
 			if wet: col = Color("4f7482")
 			else: col = col * clampf(1 + (c.grid[k] - c.grid[mini(k + w + 1, w * c.NZ)]) * .22, .75, 1.25)
 			img.set_pixel(i, j, Color(col, 1))
-	for t: Dictionary in c.trees: _dot(img, t.x, t.z, 1.6 if t.k != 3 else 2.4, Color("3e4c31") if c.about.season in ["summer", "spring", "south", "links", "coast", "desert", "mountain", "tropic"] or t.k < 2 else Color("4f4a45") if c.about.season == "winter" else [Color("a8461f"), Color("c4711f"), Color("8f2f1f")][int(absf(t.x * 7)) % 3])
+	for t: Dictionary in c.trees: _dot(img, t.x, t.z, 1.6 if t.k != 3 else 2.4, Color("c9982c") if c.about.season == "mountain" and t.k == 2 else Color("3e4c31") if c.about.season in ["summer", "spring", "south", "links", "coast", "desert", "mountain", "tropic"] or t.k < 2 else Color("4f4a45") if c.about.season == "winter" else [Color("a8461f"), Color("c4711f"), Color("8f2f1f")][int(absf(t.x * 7)) % 3])
 	for b: Array in bush: _dot(img, b[0], b[1], .7, Color("c9588a") if c.about.season == "spring" else Color("8a7f38") if c.about.season in ["summer", "south", "links", "coast", "desert", "mountain", "tropic"] else Color("7a4a26") if c.about.season == "autumn" else Color("6d6862"))
 	for j in c.NZ:
 		for i in c.NX:
