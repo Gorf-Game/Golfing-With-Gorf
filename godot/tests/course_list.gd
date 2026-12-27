@@ -45,8 +45,9 @@ func fits(size: Vector2i, all: Array, list: CourseList) -> void:
 func _ready() -> void:
 	RenderingServer.render_loop_enabled = false
 	var args := OS.get_cmdline_user_args(); if args: to = args[0]
+	get_window().mode = Window.MODE_WINDOWED; get_window().size = Vector2i(2560, 1377); await frames(3) # before the game starts: the first look has to be right without another change
 	g = load("res://main.tscn").instantiate(); add_child(g); Sfx.muted = true; g.party.set_process(false)
-	get_window().mode = Window.MODE_WINDOWED; g.quality = 0; g._options()
+	g.quality = 0; g._options(); await untouched()
 	var h: Hud = g.hud
 	var n := Net.new(); n.me = Net.PRE + "p" + "5".repeat(24); n.up = true; n._hosting = false; g.party.net = n; g.party.name_ = "Andy"; g.party.code = "MWCH"; g.party.host = true
 	var ids: Array[String] = [n.me]
@@ -84,16 +85,25 @@ func _ready() -> void:
 	fail(focus() != null and h._lobby.is_ancestor_of(focus()), "left goes on to the lobby")
 	g.party.host = false; h.lobby(g.party); fail(not h._course_box.visible, "a guest has no list"); g.party.net = null; g.party.g = {}; h.lobby(g.party); await frames(2)
 	# on your own
-	var left: Array = g._left_at(); left.fill(-1); left[7] = 4; h.open_courses(left); await frames(6); list = h.pick_list
-	fail(h.picker.visible and focus() == list.cards[Course.id] and not list.cards[Courses.practice()].visible, "the course screen opens on your course")
-	for size: Vector2i in [Vector2i(1920, 1080), Vector2i(2560, 1440), Vector2i(1280, 720), Vector2i(1024, 768)]:
+	var left: Array = g._left_at(); left.fill(-1); left[7] = 4; h.open_courses(left); await frames(6)
+	fail(h.picker.visible and not h._lobby.visible and not h._solo_row.visible and focus() == list.cards[Course.id] and list.cards.all(func(b: Button) -> bool: return b.visible), "a new round of your own has the same page")
+	for size: Vector2i in [Vector2i(1920, 1080), Vector2i(2560, 1377), Vector2i(1280, 720), Vector2i(1024, 768)]:
 		get_window().size = size; g._scale(); await frames(5)
-		fits(size, [list, h._going, h.pick_fresh], list)
-		if size.x in [1920, 1024]: await snap("alone-%dx%d" % [size.x, size.y])
+		fits(size, [h.picker, h._course_box], list)
 	get_window().size = Vector2i(1920, 1080); g._scale(); await frames(4)
-	list.cards[7].grab_focus(); await frames(2); await mouse(list.cards[7], MOUSE_BUTTON_LEFT)
-	fail(list.now == 7 and Course.id != 7 and h.pick_on.visible and h.pick_on.text == "Carry on at hole 5" and focus() == h.pick_on, "a course you left offers to carry on")
+	list.cards[7].grab_focus(); await frames(2); await mouse(list.cards[7], MOUSE_BUTTON_LEFT); await settled()
+	fail(list.now == 7 and Course.id == 7 and h.pick_on.visible and h.pick_on.text == "Carry on at hole 5", "a course you left offers to carry on")
 	await snap("alone-chosen")
-	list.cards[1].grab_focus(); await key(KEY_ENTER); fail(list.now == 1 and not h.pick_on.visible and focus() == h.pick_fresh, "one you have not started only a new round")
+	list.cards[Courses.practice()].grab_focus(); await key(KEY_ENTER); await settled(); fail(Course.mats and not h.pick_on.visible and h.pick_fresh.text == "Start", "the range is there too")
+	list.cards[1].grab_focus(); await key(KEY_ENTER); await settled(); await key(KEY_ENTER); fail(list.now == 1 and not h.pick_on.visible and focus() == h.pick_fresh, "one you have not started only a new round")
 	await key(KEY_ENTER); await settled(); fail(Course.id == 1 and g.phase == "aim" and not h.picker.visible, "and Enter again starts it")
 	print("problems: ", bad); get_tree().quit()
+
+## New round, as you find it when you start the game and never touch the window's size.
+func untouched() -> void:
+	var h: Hud = g.hud
+	await frames(3); await mouse(h._start_b.fresh, MOUSE_BUTTON_LEFT); await frames(5)
+	fits(get_window().size, [h.picker, h._course_box], h.course_list)
+	fail(h.course_list.size.y > 300 and seen(h.course_list, Course.id), "the cards are there without any change of the window: %s" % h.course_list.size)
+	await snap("alone"); await key(KEY_ESCAPE)
+	fail(not h.picker.visible and not h._course_box.visible and h._solo_row.visible and h._friends.visible, "Esc goes back to the title screen")
