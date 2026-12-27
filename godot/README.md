@@ -19,4 +19,5 @@ Open this folder in Godot 4.7.2 and press F5. Six courses of eighteen holes, alo
 ## Sending out a change
 
 The exe fetches changes from the `godot-updates` branch. Check that branch out somewhere, run `tools/publish.sh <godot> <that folder> "what changed"`, then commit and push there.
+The download is a folder, not one exe: `tools/folder.sh <folder with the updates branch> <export templates .tpz> <out.zip>` puts the official Godot exe, untouched, beside the game's data and the official WebRTC add-on. A single exe with the data inside was called a virus by Windows Defender, which Godot's own documentation warns of.
 A new exe is only needed for a new engine version or a change to `update.gd`: raise `SHELL` in it and run `tools/publish.sh --exe <godot> <that folder>`.
