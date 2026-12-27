@@ -62,14 +62,19 @@ func _ready() -> void:
 				fail((lie.y * hand > 0) == above, "%s, %s, ball %s the feet (%.1f degrees)" % [who, g.bat().n, "above" if above else "below", lie.y])
 				g.tick(1 / 60.0)
 				var said: String = g.hud.lie.lines()[0]
-				fail(g.hud.lie.visible and said.begins_with("Above" if above else "Below") or said.begins_with("Ball"), "it says so: " + said)
+				fail(g.hud.lie.visible and said == "Ball %s your feet" % ("above" if above else "below"), "it says so, and not where the ball will go: " + said)
 				var mark: Vector3 = g.landing()
 				var o := Vector3(g.ball.x, 0, g.ball.z)
+				var misses: Array = g.risks().map(func(p: Vector3) -> float: return (p - o).dot(Vector3(cos(g.aim), 0, sin(g.aim))) * Course.YD)
 				var h := hit()
 				fail(signf(h.x) == (-hand if above else hand) and absf(h.x) > 3, "it comes out %.0f yd to the %s" % [absf(h.x), "right" if h.x > 0 else "left"])
 				var f := Vector3(sin(g.aim), 0, -cos(g.aim))
 				turned[club] = rad_to_deg(atan2(absf(h.x), h.y))
-				fail(absf((mark - o).dot(Vector3(-f.z, 0, f.x)) * Course.YD - h.x) < 5, "as the marker showed (%.0f yd)" % ((mark - o).dot(Vector3(-f.z, 0, f.x)) * Course.YD))
+				var aside: float = (mark - o).dot(Vector3(-f.z, 0, f.x)) * Course.YD
+				var far: float = (mark - o).dot(f) * Course.YD
+				fail(absf(aside) < 1, "but the marker stays on the line (%.1f yd off it)" % aside)
+				fail(absf(far - h.y) < maxf(8, h.y * .06), "at the right distance (%.0f yd, it went %.0f)" % [far, h.y])
+				if club == 0: fail(misses.size() == 2 and absf(misses[0] + misses[1]) < 6, "and the outline of the small misses is round the line, give or take the hills it lands on (%s)" % [misses])
 		fail(turned[10] > turned[Ball.IRON_7] and turned[Ball.IRON_7] > turned[0], "more with a wedge than with a wood (%.1f, %.1f, %.1f degrees)" % [turned[10], turned[Ball.IRON_7], turned[0]])
 	g.sw.way = 1.0
 	at(spot, up, Ball.IRON_7); var a := hit(); at(spot, up + PI, Ball.IRON_7); var b := hit()

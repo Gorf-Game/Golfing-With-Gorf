@@ -1,14 +1,16 @@
 shader_type spatial;
 render_mode diffuse_lambert;
-// Houses (scripts/town.gd). COLOR.a: 1 a wall, half a roof, .2 a row of people, 0 plain. UV: metres along and up it. UV2: how long and high a wall with windows is.
+// Houses (scripts/town.gd). COLOR.a: 1 a wall, half a roof, .2 a row of people, 0 plain. UV: metres along and up it. UV2: how long and high a wall with windows is. CUSTOM0: how high the ground is at either end of it.
 #include "course.gdshaderinc"
 uniform float stone = 1.0; // 0 for plaster and boards
 varying vec3 w;
 varying vec3 tint;
+varying flat vec2 ground;
 varying flat vec2 wall; // UV2 a hair larger, the same over the whole wall: a number that chooses a door must not waver from dot to dot
 void vertex() {
 	w = (MODEL_MATRIX * vec4(VERTEX, 1.0)).xyz;
 	wall = floor(UV2 * 100.0 + 0.5) / 100.0 + 0.004;
+	ground = CUSTOM0.xy;
 	tint = pow(COLOR.rgb, vec3(2.2)); // the colours are given as they look
 }
 float box(vec2 p, vec2 half_, float soft) { vec2 d = abs(p) - half_; return 1.0 - smoothstep(-soft, soft, max(d.x, d.y)); }
@@ -26,8 +28,9 @@ void fragment() {
 		if (wall.x > 2.5) {
 			float n = max(1.0, floor(wall.x / 2.9)), wide = wall.x / n, k = floor(u.x / wide), storey = floor((u.y - 0.3) / 3.1);
 			vec2 p = vec2((fract(u.x / wide) - 0.5) * wide, u.y - 0.3 - storey * 3.1);
-			bool door = storey == 0.0 && hs(vec2(k, floor(wall.x * 7.0))) < 1.4 / n;
-			if (storey >= 0.0 && u.y < wall.y - 0.6) {
+			float soil = mix(ground.x, ground.y, (k + 0.5) / n);
+			bool door = storey == 0.0 && soil > -0.7 && soil < 0.35 && hs(vec2(k, floor(wall.x * 7.0))) < 1.4 / n;
+			if ((door || storey * 3.1 + 0.95 > soil + 0.35) && u.y < wall.y - 0.6) {
 				vec2 mid = door ? vec2(0.0, 0.85) : vec2(0.0, 1.65), half_ = door ? vec2(0.52, 1.05) : vec2(0.50, 0.80);
 				float round_ = box(p - mid, half_ + 0.16, px), in_ = box(p - mid, half_, px);
 				c = mix(c, tint * 1.18, round_);
@@ -55,7 +58,7 @@ void fragment() {
 		c = head < 1.0 ? (p.y > high - 0.10 ? cap : skin) : p.y < 0.30 ? vec3(0.16, 0.15, 0.14) : shirt;
 		c *= 0.75 + 0.25 * smoothstep(0.0, 0.5, p.y);
 	}
-	c *= mix(0.72, 1.0, smoothstep(0.0, 1.2, COLOR.a > 0.75 ? u.y : 9.0)); // damp stone low down
+	c *= mix(0.72, 1.0, smoothstep(0.0, 1.2, COLOR.a > 0.75 ? u.y - (wall.x > 1.0 ? mix(ground.x, ground.y, u.x / wall.x) : 0.0) : 9.0)); // damp stone low down
 	ALBEDO = c * cloud(w.xz);
 	ROUGHNESS = mix(0.92, 0.08, glass);
 	SPECULAR = mix(0.2, 0.6, glass);

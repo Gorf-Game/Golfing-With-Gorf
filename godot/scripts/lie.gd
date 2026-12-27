@@ -1,5 +1,5 @@
 class_name LiePick extends Control
-## How the ground lies under the ball, while you line up: from behind you, with the ball above or below your feet, and from the side, up or down the slope.
+## How the ground lies under the ball, while you line up: from behind you, with the ball above or below your feet, and from the side, up or down the slope. It never says which way the ball will go: that is for the player to work out.
 const SIZE := Vector2(190, 128)
 const INK := SpinPick.INK
 const PALE := SpinPick.PALE
@@ -8,7 +8,6 @@ const TURF := Color("6f9a52")
 const LEVEL := 1.0 ## degrees that make no odds
 var along := 0.0 ## degrees uphill
 var across := 0.0 ## degrees up to the right of the line
-var side := 0.0 ## yards right of the line where a full straight shot comes down
 var way := 1.0
 var _bold := Hud.font(600)
 
@@ -18,9 +17,9 @@ func _init() -> void:
 	size = SIZE
 	visible = false
 
-func show_lie(s: Vector2, off: float, hand: float) -> void:
-	if s == Vector2(along, across) and off == side and hand == way: return
-	along = s.x; across = s.y; side = off; way = hand
+func show_lie(s: Vector2, hand: float) -> void:
+	if s == Vector2(along, across) and hand == way: return
+	along = s.x; across = s.y; way = hand
 	queue_redraw()
 
 func lines() -> Array[String]:
@@ -28,8 +27,6 @@ func lines() -> Array[String]:
 	if absf(across) >= LEVEL: out.append("Ball %s your feet" % ("above" if across * way > 0 else "below"))
 	if absf(along) >= LEVEL: out.append("Uphill, flies higher" if along > 0 else "Downhill, flies lower")
 	if out.is_empty(): out.append("Level lie")
-	elif absf(across) >= LEVEL and absf(side) >= 1:
-		out[0] = "%s feet: %d yd %s" % ["Above" if across * way > 0 else "Below", roundi(absf(side)), "right" if side > 0 else "left"]
 	return out
 
 ## The ground through the middle of a picture. Drawn steeper than it is, so a gentle slope shows too. Returns the way along it to the right.
