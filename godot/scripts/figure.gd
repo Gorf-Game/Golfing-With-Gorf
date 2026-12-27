@@ -365,10 +365,10 @@ static func grip(y: Vector3, a: Vector3, at: Vector3) -> Transform3D:
 ## mode: FREE hands go along with the body, and holds is changed to where they really are; hands that HOLD stay where they are; SEATed, the hips do too.
 enum {FREE, HOLD, SEAT}
 func put(hip: Vector3, lean: Vector3, x: Vector3, gaze: Vector3, feet: Array[Vector3], toes: Vector3, holds: Array[Transform3D], knees: Vector3, elbows: Array[Vector3], mode := HOLD) -> void:
-	var wide := 1 + fat * (.025 if fat > 0 else .06) # the bones. What a body gains between them is in shaders/cloth.gdshader
+	var wide := 1 + fat * (.025 if fat > 0 else .10) # the bones. What a body gains between them is in shaders/cloth.gdshader
 	var deep := 1 + fat * .05
 	var shoulder := .185 * tall * wide
-	var high := .478 - maxf(fat, 0) * .014 # heavy shoulders slope more
+	var high := .478 - maxf(fat, 0) * .024 # heavy shoulders slope more
 	if mode != SEAT:
 		var on := (feet[0] + feet[1]) / 2 - Vector3(0, .075, 0)
 		var was := hip
