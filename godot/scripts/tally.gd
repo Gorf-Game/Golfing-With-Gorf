@@ -57,6 +57,13 @@ static func won(names: Array, t: Dictionary) -> String:
 	if names.size() > 2: how = "by " + many(t.end.up) + (" with %d to play" % t.end.left if t.end.left else "")
 	return "%s the match %s" % [_does(names[t.end.who], "win"), how]
 
+## How one player stands, for the scorecard: "1 up" between two, the holes won among more.
+static func short(t: Dictionary, i: int) -> String:
+	if t.won.size() != 2: return "%d won" % t.won[i]
+	if t.end: return "lost" if t.end.who != i else "%d & %d" % [t.end.up, t.end.left] if t.end.left else "%d up" % t.end.up
+	var up: int = t.won[i] - t.won[1 - i]
+	return "all square" if up == 0 else "%d %s" % [absi(up), "up" if up > 0 else "down"]
+
 static func many(n: int) -> String:
 	return "no holes" if n == 0 else "%d hole%s" % [n, "" if n == 1 else "s"]
 
