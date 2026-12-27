@@ -758,6 +758,7 @@ func walk(then: Callable) -> void:
 	later(func() -> void:
 		if then.is_valid(): then.call()
 		if Course.mats and in_hand and party.at_mat(Course.mats[mat]): _to_mat(_free_mat())
+		elif in_hand and not Course.mats: _tee_up(Vector2(ball.x, ball.z)) # a friend may have teed up there
 		setup()
 		if buggy.gap(ball.x, ball.z) > 14: buggy.park(ball.x, ball.z, aim, party.slot if party.on else 0), .4)
 
@@ -1232,10 +1233,13 @@ func _free_mat() -> int:
 		if not party.at_mat(Course.mats[m]): return m
 	return 3
 
-func _to_mat(i: int) -> void:
+## Puts a ball on a mat, in its middle or as near as it can be to a place. There is a basket to the right, where a left-hander would stand.
+func _to_mat(i: int, at := Vector2.INF) -> void:
 	mat = i
-	ball.x = Course.mats[i].x
-	ball.z = Course.mats[i].y
+	var m := Course.mats[i]
+	var p := m if at == Vector2.INF else at.clamp(m - Vector2(.9, .5), m + Vector2(.9 if sw.way > 0 else .3, .5))
+	ball.x = p.x
+	ball.z = p.y
 	ball.y = Course.ground(ball.x, ball.z) + Ball.RADIUS
 
 ## How the ball did, and then the next one.
@@ -1273,7 +1277,7 @@ func _lay_ball() -> void:
 	in_hand = true
 	drop = 0
 	hud.feedback.visible = false
-	_to_mat(mat)
+	_to_mat(mat, from)
 	lined = {x = ball.x, z = ball.z, aim = _same.aim, club = _same.club, pitch = _same.pitch}
 	shot = _same.shot
 	setup()
@@ -1376,6 +1380,22 @@ func near_ball() -> bool:
 	if in_hand: return Course.d_tee_of(here(), P.x, P.z) < 1.2
 	return Vector2(P.x - ball.x, P.z - ball.z).length() < 2.6
 
+## Where a ball goes that you put down in front of you: as far ahead as you stand behind it, so that your view stays where it is.
+func _before_you() -> Vector2:
+	var ahead := 3.0 if lined and Ball.CLUBS[lined.club].putt else 2.7 # as in _view
+	return Vector2(P.x + sin(yaw) * ahead + cos(yaw) * sw.way * .12, P.z - cos(yaw) * ahead + sin(yaw) * sw.way * .12)
+
+## Tees the ball up there, or as near to it as you may.
+func _tee_up(at: Vector2) -> void:
+	var p := Course.tee_spot(here(), at, _clear)
+	ball.x = p.x
+	ball.z = p.y
+	ball.y = Course.ground(p.x, p.y) + Ball.RADIUS
+
+## No friend's ball there, and no buggy.
+func _clear(p: Vector2) -> bool:
+	return buggy.gap(p.x, p.y) > 1.8 and party.clear(p)
+
 func roam(face: bool) -> void:
 	if phase == "aim": lined = {x = ball.x, z = ball.z, aim = aim, club = club, pitch = pitch}
 	P = eye
@@ -1393,10 +1413,10 @@ func _end_chase() -> void:
 
 func line_up() -> void:
 	var was := eye
-	if Course.mats and _mat_here() >= 0:
-		var same := lined
-		_to_mat(_mat_here())
-		if same: lined = same.merged({x = ball.x, z = ball.z}, true)
+	if in_hand:
+		if Course.mats: _to_mat(_mat_here(), _before_you())
+		else: _tee_up(_before_you())
+		if lined: lined.merge({x = ball.x, z = ball.z}, true) # you put it down somewhere else, for the same shot
 	setup()
 	look_snap = false
 	look_from = was

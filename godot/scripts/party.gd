@@ -393,8 +393,17 @@ func lift_near(p: Vector3, reach: float) -> String:
 func at_mat(m: Vector2) -> bool:
 	for id: String in players:
 		var o: Other = players[id]
-		if o.news and o.news.r == _round and o.news.h < 2 and Vector2(o.news.v[Other.OX], o.news.v[Other.OZ]).distance_to(m) < 1: return true
+		if o.news and o.news.r == _round and o.news.h < 2 and absf(o.news.v[Other.OX] - m.x) < Bays.MAT.x and absf(o.news.v[Other.OZ] - m.y) < Bays.MAT.y: return true
 	return false
+
+## Whether a ball can be teed up here: no friend's ball lies so near that you would stand in each other's way, and no buggy of theirs is there.
+func clear(p: Vector2) -> bool:
+	for id: String in players:
+		var o: Other = players[id]
+		if not o.news or o.news.r != _round: continue
+		if not o.news.hand and Vector2(o.news.v[Other.BX], o.news.v[Other.BZ]).distance_to(p) < 1.2 or Vector2(o.news.v[Other.OX], o.news.v[Other.OZ]).distance_to(p) < 1.2 and o.news.h < 2: return false
+		if o.visible and o.buggy.gap(p.x, p.y) < 1.8: return false
+	return true
 
 ## Who sits beside this player, other than you.
 func _riding(driver: String) -> String:

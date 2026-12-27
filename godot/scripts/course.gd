@@ -724,6 +724,34 @@ static func tee_xy(h: Dictionary, x: float, z: float) -> Vector2:
 static func d_tee_of(h: Dictionary, x: float, z: float) -> float:
 	return maxf(absf((x - h.tx) * -h.dz + (z - h.tz) * h.dx) - h.tw, absf((x - h.tx) * h.dx + (z - h.tz) * h.dz) - h.td)
 
+## Where on a tee you may play from, as tee_xy has it: between the markers with room for your feet, and level with them or behind. World._flags puts the markers.
+const TEE_SIDE := 2.4
+const TEE_FRONT := .3
+const TEE_BACK := -4.2
+
+## The place nearest to a point where a ball can be teed up on this hole: level tee ground, and clear as far as that function says, which is given a place.
+func tee_spot(h: Dictionary, want: Vector2, clear: Callable) -> Vector2:
+	var q := tee_xy(h, want.x, want.y)
+	var c := Vector2(clampf(q.x, -TEE_SIDE, TEE_SIDE), clampf(q.y, TEE_BACK, TEE_FRONT))
+	var place := func(t: Vector2) -> Vector2: return Vector2(h.tx - h.dz * t.x + h.dx * t.y, h.tz + h.dx * t.x + h.dz * t.y)
+	var first: Vector2 = place.call(c)
+	if _tee_flat(first) and clear.call(first): return first
+	var best := first
+	var least := INF
+	for i in 25:
+		for j in 23:
+			var t := Vector2(lerpf(-TEE_SIDE, TEE_SIDE, i / 24.0), lerpf(TEE_BACK, TEE_FRONT, j / 22.0))
+			var d := t.distance_squared_to(q)
+			if d >= least: continue
+			var at: Vector2 = place.call(t)
+			if not _tee_flat(at) or not clear.call(at): continue
+			least = d
+			best = at
+	return best
+
+func _tee_flat(p: Vector2) -> bool:
+	return surface(p.x, p.y) == "fairway" and slope(p.x, p.y).length() < .05
+
 func d_tee(x: float, z: float) -> float:
 	var d := 1e3
 	for h: Dictionary in near(x, z).h: d = minf(d, d_tee_of(h, x, z))
@@ -737,7 +765,9 @@ func tee_here(x: float, z: float) -> int:
 
 func d_bunker(x: float, z: float) -> float:
 	var d := minf(_sand(x, z), d_pot(x, z)) if pots else _sand(x, z)
-	return minf(d, d_beach(x, z)) if seas and shore.get("sand", 0) else d
+	if not seas or not shore.get("sand", 0): return d
+	var beach := d_beach(x, z)
+	return minf(d, beach if beach > 1 else maxf(beach, 1 - d_tee(x, z))) # a tee by the sea stays grass
 
 func _sand(x: float, z: float) -> float:
 	if about.has("sandy"): return _sample(field, 4, 2, x, z) # they have the shapes they have on a map
