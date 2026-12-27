@@ -1,5 +1,5 @@
-"""The twelve heads, from the public-domain (CC0) human model of MakeHuman: https://github.com/makehumancommunity/makehuman, folder makehuman/data.
-Usage: python3 tools/heads.py <that data folder> <folder>   then tools/hair.py and tools/figure.tscn with the same <folder>.
+"""The heads, from the public-domain (CC0) human model of MakeHuman: https://github.com/makehumancommunity/makehuman, folder makehuman/data.
+Usage: python3 tools/heads.py <that data folder> <folder> [which faces, counted from 0]   then tools/hair.py and tools/figure.tscn with the same <folder>.
 Run tools/face_paint.py <that data folder> first if the pictures face.png and beard.png in assets/textures are to change.
 Needs numpy, scipy and Pillow.
 """
@@ -70,6 +70,13 @@ PEOPLE=[
  person((.45,.1,.45),1,.0, nose_curve_convex=.3, cheek_bones_incr=.3),
  person((1,0,0),0,.75,.3, nose_scale_vert_incr=.2),
  person((.6,.2,.2),1,.95,.1, nose_hump_incr=.3, ear_scale_incr=.4),
+ # women, as 3, 6, 8 and 10 are
+ person((1,0,0),0,.0, head_oval=.5, cheek_bones_incr=.35, mouth_upperlip_volume_incr=.25, mouth_lowerlip_volume_incr=.25, nose_scale_vert_decr=.2),
+ person((.5,0,.5),0,.05, head_oval=.3, cheek_bones_incr=.4, mouth_lowerlip_volume_incr=.2),
+ person((.1,.9,0),0,.0,-.2, head_invertedtriangular=.4, cheek_bones_incr=.3, chin_width_decr=.3),
+ person((.75,.25,0),0,.25,.2, head_square=.35, eye_scale_incr=.15, mouth_scale_horiz_incr=.3),
+ person((0,.05,.95),0,.35,.3, head_round=.4, cheek_volume_incr=.3),
+ person((1,0,0),0,.45,0, head_diamond=.35, nose_hump_incr=.25, mouth_laugh_lines_in=.3),
 ]
 def frame_of(v):
     """from decimetres, facing +z, to metres round the head's middle, facing -z, with the eyes in one place"""
@@ -176,7 +183,7 @@ def ear(v):
 if __name__=='__main__':
     GROW=np.asarray(Image.open(TEX+'beard.png'))
     eyes=[]; ears=[]; wide=[]
-    for i in range(len(PEOPLE)):
+    for i in [int(a) for a in sys.argv[3:]] or range(len(PEOPLE)):
         v,c=mesh(i); v2,q2,(e,)=split(v,Q); print(i,write(i,v2,c,q2,lin(UV,Q,e),np.maximum((lin(DARK,Q,e)>.4)*1.0,lin(RIM,Q,e))))
         a,b=ear(v); ears.append(a.round(4).tolist()); wide.append(round(float(b),4))
         eyes.append([round(float(x),4) for x in np.abs(c[1])*[1,1,-1]])

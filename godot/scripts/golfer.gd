@@ -58,7 +58,7 @@ func wear(l: Look) -> void:
 	_hand = l.hand()
 	_tall = l.tall()
 	_lefty = l.lefty()
-	for i in 3: ghosts[i].scale = Vector3(_tall * [1 + l.fat() * .2, l.thick(), 1.0][i], _tall, _tall * [1 + l.fat() * .35, l.thick(), 1.0][i])
+	for i in 3: ghosts[i].scale = Vector3(_tall * [(.88 if l.woman() else 1.0) + l.fat() * .2, l.thick(), 1.0][i], _tall, _tall * [1 + l.fat() * .35, l.thick(), 1.0][i])
 	for i in 2:
 		Figure.make_arm(arms[i], l)
 		if l.gloved(i): Figure.make_cuff(arms[i], l)
