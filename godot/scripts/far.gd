@@ -375,10 +375,11 @@ func _jungle(world: World) -> void:
 			_sort(all[rng.randi() % 2], Transform3D(Basis(Vector3.UP, rng.randf() * TAU).scaled(Vector3(s, s * rng.randf_range(.8, 1.35), s)), Vector3(x, low - .5, z)))
 	var mat := world.on_land("canopy", {})
 	var leafy := world.on_land("canopy_near", {leaves = world.tex("leaf_oak")})
-	const SWAP := 260.0
+	const SWAP := 170.0
 	for k in 2:
 		_many(all[k], _canopy(k), leafy, 0.0, SWAP)
-		_many(all[k], _canopy(k, 3, 6, 3), mat, SWAP)
+		_many(all[k], _canopy(k, 3, 6, 3), mat, SWAP, 620.0)
+		_many(all[k], _canopy(k, 2, 5, 2), mat, 620.0)
 
 ## A few round tree tops close together, about 12 m high.
 static func _canopy(which: int, tops := 5, ROUND := 8, RISE := 4) -> ArrayMesh:
@@ -390,8 +391,8 @@ static func _canopy(which: int, tops := 5, ROUND := 8, RISE := 4) -> ArrayMesh:
 	var st := SurfaceTool.new()
 	st.begin(Mesh.PRIMITIVE_TRIANGLES)
 	for n in tops:
-		var c := Vector3(0, 8.2, 0) if not n else Vector3(cos(n * TAU / (tops - 1) + which) * rng.randf_range(5, 7), rng.randf_range(5.0, 7.5), sin(n * TAU / (tops - 1) + which) * rng.randf_range(5, 7))
-		var r := rng.randf_range(4.0, 5.6) * (1.0 if tops > 3 else 1.3)
+		var c := Vector3(0, 8.2, 0) if not n else Vector3(cos(n * TAU / maxi(tops - 1, 1) + which) * rng.randf_range(5, 7), rng.randf_range(5.0, 7.5), sin(n * TAU / maxi(tops - 1, 1) + which) * rng.randf_range(5, 7))
+		var r := rng.randf_range(4.0, 5.6) * (1.0 if tops > 3 else 1.3 if tops != 2 else 1.6)
 		var shade := rng.randf()
 		var at := func(i: int, j: int) -> Vector3:
 			var up := lerpf(-1.15 if tops > 3 else -.5, PI / 2, j / float(RISE))

@@ -255,7 +255,7 @@ func _plant() -> Array:
 			if bush.any(func(b: Array) -> bool: return absf(b[0] - x) < 1.15 and absf(b[1] - z) < 1.15): continue
 			bush.append([x, z]); add.call("gorse_%d" % (bush.size() % 3), x, c.ground(x, z) - .15, z, .8 + r.randf() * .55)
 		print("azaleas ", bush.size())
-	if scrub and not c.about.has("desert"): # the whins, where the map has them
+	if scrub and not c.about.has("desert") and c.about.season != "tropic": # the whins, where the map has them
 		for i in 200000:
 			if bush.size() >= c.about.bushes: break
 			var x := r.randf_range(c.X0 + 3, c.X1 - 3); var z := r.randf_range(c.Z0 + 3, c.Z1 - 3)
@@ -274,7 +274,8 @@ func _plant() -> Array:
 	for i in 240000 if c.about.season == "tropic" else 0: # tree ferns under the trees, along the edge of the forest and down by the streams, and some bushes in flower
 		if bush.size() >= c.about.bushes: break
 		var x := r.randf_range(c.X0 + 5, c.X1 - 5); var z := r.randf_range(c.Z0 + 5, c.Z1 - 5); var f: float = c.d_fair(x, z); var wet: float = c.d_stream(x, z)
-		if f < 12 or f > 50 and wet > 14 or f <= 50 and r.randf() < .3 or wet < .8 or c.d_green(x, z) < 14 or c.d_path(x, z) < 1.8 or c.d_bunker(x, z) < 3 or c.d_house(x, z) < 7 or c.d_tee(x, z) < 6 or not _line_clear(x, z): continue
+		if f < 12 or f > 50 and wet > 14 or f <= 50 and r.randf() < .3 or wet < .8 or c.d_green(x, z) < 14 or c.d_path(x, z) < 1.8 or c.d_bunker(x, z) < 3 or c.d_house(x, z) < 7 or c.d_tee(x, z) < 45 or not _line_clear(x, z): continue
+		if c.near(x, z).h.any(func(h: Dictionary) -> bool: var q: Array = c.line_at(h, x, z); return q[1] < 150 and q[0] < 26): continue # the first part of a hole stays in view
 		if sin(x * .09) + sin(z * .08 + 1) < r.randf() * 2.2 - 1.2: continue
 		bush.append([x, z])
 		if r.randf() < .82: add.call("fern_%d" % (bush.size() % 3), x, c.ground(x, z) - .1, z, .7 + r.randf() * .8)

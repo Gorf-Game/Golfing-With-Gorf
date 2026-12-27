@@ -217,7 +217,7 @@ void fragment() {
 	if (jungle > 0.0) c *= 1.0 - 0.38 * turfy * smoothstep(3.0, 14.0, F); // it soon grows darker beside the fairway
 	if (jungle > 0.0) c = mix(c, mix(vec3(0.030, 0.026, 0.015), vec3(0.036, 0.062, 0.018), smoothstep(0.35, 0.65, ns(q * 0.23) * 0.6 + ns(q * 1.3) * 0.4)) * (0.6 + 0.8 * ns(q * 3.1)), jungle * turfy * smoothstep(20.0, 42.0, F + (ns(q * 0.08) - 0.5) * 22.0)); // leaf mould and moss
 	if (alp > 0.0) c = mix(c, c * vec3(0.42, 0.36, 0.34) + vec3(0.012, 0.008, 0.004), alp * turfy * smoothstep(24.0, 50.0, F + (ns(q * 0.08) - 0.5) * 22.0)); // needles under the trees
-	if (jungle > 0.0) c = mix(c, pali(wp), smoothstep(0.90, 0.62, lie.y) * smoothstep(30.0, 55.0, F)); // as shaders/far.gdshader goes on
+	if (jungle > 0.0 && lie.y < 0.90 && F > 30.0) c = mix(c, pali(wp), smoothstep(0.90, 0.62, lie.y) * smoothstep(30.0, 55.0, F)); // as shaders/far.gdshader goes on
 	if (bare > 0.0) { c = mix(c, jungle > 0.0 ? pali(wp) : rock(wp, lie, stones), bare); turfy *= 1.0 - bare; bump *= 1.0 - bare; }
 	if (arid > 0.0) {
 		float wild_ = arid * smoothstep(first - 0.5, first + 0.5, F + (ns(q * 1.3) - 0.5) * 1.6 + tuft * 0.6 * near) * smoothstep(3.0, 4.0, G) * turfy;

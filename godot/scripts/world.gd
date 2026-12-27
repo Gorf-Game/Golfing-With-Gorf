@@ -609,6 +609,10 @@ func _ridges() -> void:
 ## Trees and bushes, in squares so that only the ones near your view are drawn.
 func _plants() -> void:
 	const SQUARE := 160.0
+	const ROUND_TOP := 240.0
+	const ROUND_SHADE := 130.0
+	var tops: Array = [Far._canopy(0, 1, 7, 3), Far._canopy(1, 1, 7, 3)] if look.get("jungle", 0.0) else []
+	var canopy: Array = [on_land("canopy_near", {leaves = tex("leaf_oak")}), on_land("canopy", {})] if tops else []
 	for name: String in Course.plants:
 		var d: Dictionary = Course.plants[name]
 		var kind := name.get_slice("_", 0)
@@ -626,7 +630,7 @@ func _plants() -> void:
 			var mesh: ArrayMesh = load("res://assets/meshes/%s_%s.res" % ["bare_" + name if bare and kind != "gorse" else name, part])
 			if part == "wood": mesh = _plain_far(mesh)
 			elif kind == "palm" and look.get("jungle", 0.0): mesh = _fewer(mesh)
-			elif not kind in ["palm", "fern"]: mesh = _sparse(mesh, 2.4 if kind == "spruce" else .7 if look.get("jungle", 0.0) else 1.0)
+			elif not kind in ["palm", "fern"]: mesh = _sparse(mesh, 2.4 if kind == "spruce" else .5 if look.get("jungle", 0.0) else 1.0)
 			for sq: Vector2i in squares:
 				var mm := MultiMesh.new()
 				mm.transform_format = MultiMesh.TRANSFORM_3D
@@ -642,7 +646,40 @@ func _plants() -> void:
 				o.multimesh = mm
 				o.material_override = mat
 				if kind in ["gorse", "pear"]: o.visibility_range_end = 420
-				if kind == "fern": o.visibility_range_end = 230
+				if kind == "fern":
+					o.visibility_range_end = 150
+					o.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
+				if look.get("jungle", 0.0):
+					if kind == "gorse": o.visibility_range_end = 300
+					if kind == "oak": # further off a tree is one round top, like those of the jungle behind it
+						o.visibility_range_end = ROUND_TOP
+						if part == "leaf":
+							var top := MultiMesh.new()
+							top.transform_format = MultiMesh.TRANSFORM_3D
+							top.mesh = tops[int(name.right(1)) % 2]
+							top.instance_count = mm.instance_count
+							for n in mm.instance_count: top.set_instance_transform(n, mm.get_instance_transform(n).scaled_local(Vector3(.82, .84, .82)))
+							o.visibility_range_end = ROUND_SHADE # near by it throws a shadow of leaves, and beyond that a round one, which costs far less
+							var bright: MultiMeshInstance3D = o.duplicate()
+							bright.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
+							bright.visibility_range_begin = ROUND_SHADE
+							bright.visibility_range_end = ROUND_TOP
+							add_child(bright)
+							var shade := MultiMeshInstance3D.new()
+							shade.multimesh = top
+							shade.material_override = canopy[1]
+							shade.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_SHADOWS_ONLY
+							shade.visibility_range_begin = ROUND_SHADE
+							shade.visibility_range_end = 360
+							add_child(shade)
+							for plain_ in 2:
+								var far := MultiMeshInstance3D.new()
+								far.multimesh = top
+								far.material_override = canopy[plain_]
+								far.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
+								far.visibility_range_begin = [ROUND_TOP, 480.0][plain_]
+								far.visibility_range_end = [480.0, 0.0][plain_]
+								add_child(far)
 				add_child(o)
 
 ## The same leaves, with fewer and larger squares of them for trees further off: half at 70 m, a quarter at 150 m, an eighth at 300 m.
@@ -676,16 +713,21 @@ static func _sparse(mesh: ArrayMesh, later := 1.0) -> ArrayMesh:
 
 const LOOKS_SAME := 900.0 ## the engine takes a simpler shape once its error is under a pixel, which for an error of e metres is about this many times e away
 
-## Palms, with every other frond further off, and then every third.
+## Palms with straighter fronds further off, then every other frond, and then every third.
 static func _fewer(mesh: ArrayMesh) -> ArrayMesh:
 	const FROND := 6 * 2 * 6
 	var a := mesh.surface_get_arrays(0)
 	var idx: PackedInt32Array = a[Mesh.ARRAY_INDEX]
 	var lods := {}
-	for q: Array in [[2, 80.0], [3, 160.0]]:
+	for q: Array in [[1, 2, 45.0], [2, 3, 110.0], [3, 3, 190.0]]: # one frond in so many, so many of its joints made one, from how far
 		var few := PackedInt32Array()
-		for f in range(0, idx.size() / FROND, q[0]): few.append_array(idx.slice(f * FROND, (f + 1) * FROND))
-		lods[q[1] / LOOKS_SAME] = few
+		for f in range(0, idx.size() / FROND, q[0]):
+			for j in range(0, 6, q[1]):
+				for side in 2:
+					var a0 := f * FROND + (j * 2 + side) * 6
+					var a1: int = a0 + (q[1] - 1) * 12
+					few.append_array([idx[a0], idx[a1 + 1], idx[a1 + 2], idx[a0], idx[a1 + 2], idx[a0 + 5]])
+		lods[q[2] / LOOKS_SAME] = few
 	var out := ArrayMesh.new()
 	out.add_surface_from_arrays(Mesh.PRIMITIVE_TRIANGLES, a, [], lods)
 	return out
