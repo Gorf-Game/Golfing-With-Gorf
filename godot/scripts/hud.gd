@@ -345,13 +345,16 @@ func _play_together(v: VBoxContainer) -> void:
 	var who := HBoxContainer.new(); who.add_theme_constant_override("separation", 40); l.add_child(who)
 	_lobby_who = VBoxContainer.new(); who.add_child(_lobby_who)
 	_lobby_who2 = VBoxContainer.new(); who.add_child(_lobby_who2)
-	_lobby_text = _label(17, 500, PALE); _lobby_text.autowrap_mode = TextServer.AUTOWRAP_WORD_SMART; _lobby_text.custom_minimum_size.x = 600; l.add_child(_lobby_text)
+	_lobby_text = _label(17, 500, PALE); _lobby_text.autowrap_mode = TextServer.AUTOWRAP_WORD_SMART; _lobby_text.custom_minimum_size.x = 556; l.add_child(_lobby_text)
 	_lobby_jump = HBoxContainer.new(); _lobby_jump.add_theme_constant_override("separation", 16); l.add_child(_lobby_jump)
 	var jump := _label(18, 600, PALE); jump.text = "Teleport to your ball"; _lobby_jump.add_child(jump)
 	_lobby_jump.add_child(choice(["Off", "On"], _jump_b, func(i: int) -> void: options.chosen.emit("jumps", i)))
 	_lobby_game = HBoxContainer.new(); _lobby_game.add_theme_constant_override("separation", 16); l.add_child(_lobby_game)
 	var game := _label(18, 600, PALE); game.text = "Game"; _lobby_game.add_child(game)
-	_lobby_game.add_child(choice(Options.PICKS.format[1], _game_b, func(i: int) -> void: options.chosen.emit("format", i)))
+	var games := choice(Options.PICKS.format[1], _game_b, func(i: int) -> void: options.chosen.emit("format", i))
+	var two := GridContainer.new(); two.columns = 2; two.add_theme_constant_override("h_separation", 6); two.add_theme_constant_override("v_separation", 6); _lobby_game.add_child(two) # in one row they would make the panel wider
+	for b: Button in _game_b: b.reparent(two); b.size_flags_horizontal = Control.SIZE_EXPAND_FILL
+	games.free()
 	_lobby_match = HBoxContainer.new(); _lobby_match.add_theme_constant_override("separation", 16); l.add_child(_lobby_match)
 	var scoring := _label(18, 600, PALE); scoring.text = "Scoring"; _lobby_match.add_child(scoring)
 	_lobby_match.add_child(choice(["Stroke play", "Match play"], _match_b, func(i: int) -> void: options.chosen.emit("scoring", i)))

@@ -35,7 +35,7 @@ func snap(name: String) -> void:
 	if not to: return
 	n._hosting = false; g.party._sync() # so that it does not say that nobody can reach you
 	RenderingServer.render_loop_enabled = true
-	for i in 4: await RenderingServer.frame_post_draw
+	for i in 3: await RenderingServer.frame_post_draw
 	get_viewport().get_texture().get_image().save_png("%s/%s.png" % [to, name]); RenderingServer.render_loop_enabled = false
 ## You swing, and the ball ends up this far from the pin.
 func hit(far: float) -> void:
@@ -56,7 +56,7 @@ func _ready() -> void:
 	RenderingServer.render_loop_enabled = false
 	var args := OS.get_cmdline_user_args(); if args: to = args[0]
 	g = load("res://main.tscn").instantiate(); add_child(g); g.set_process(false); g.party.set_process(false); Sfx.muted = true; g.outfit = Look.new()
-	if to: get_window().mode = Window.MODE_WINDOWED; get_window().size = Vector2i(1280, 720); g._scale(); g.quality = 1; g._options()
+	if to: get_window().mode = Window.MODE_WINDOWED; get_window().size = Vector2i(1280, 720); g._scale(); g.quality = 0; g._options()
 	for i in 5: g.tick(1.0 / 60)
 	s = g.party.sides
 	n = Net.new(); n.me = Net.PRE + "p" + "5".repeat(24); n.up = true; g.party.net = n; g.party.name_ = "Me"; g.party.code = "KTRW"

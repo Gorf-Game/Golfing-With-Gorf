@@ -52,7 +52,7 @@ func step() -> void:
 		"roam": if g.party.open(h) and g.party.my_turn(): key(KEY_F)
 		"aim":
 			if g.time < _plan.get("next", 0.0) or not g.party.my_turn(): return
-			if g.party.players.keys().any(func(id: String) -> bool: return g.party._here(id) and s._busy(id) and g.party.players[id].news.hl == h): both += 1; say("two at once on hole %d: %s, turn %s, all %s" % [h + 1, g.party.players.values().map(func(o: Other) -> Array: return [o.title, o.news.b, o.news.hl, o.news.s, o.news.h]), g.party.turn(), g.party._playing()])
+			if g.party.players.keys().any(func(id: String) -> bool: return g.party._here(id) and s._busy(id) and g.party.players[id].news.hl == h and s.newest(s.of(id)).o.size() == h): both += 1; say("two at once on hole %d: %s, turn %s, all %s" % [h + 1, g.party.players.values().map(func(o: Other) -> Array: return [o.title, o.news.b, o.news.hl, o.news.s, o.news.h]), g.party.turn(), g.party._playing()])
 			var d: float = g.ball.to_pin()
 			if d < 215: g.aim = atan2(Course.pin.x - g.ball.x, -(Course.pin.y - g.ball.z))
 			g.dirs(); var full: float = g.metres(g.sw.max_back())
