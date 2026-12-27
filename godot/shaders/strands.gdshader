@@ -27,8 +27,20 @@ float plump(float a, float y) {
 	return cheeks * (cheeks > 0.0 ? 0.0115 * exp(-dot(side, side)) + 0.015 * exp(-dot(under_, under_)) * (1.0 - neck) + 0.011 * neck : 0.0060 * exp(-dot(side, side)) + 0.002 * exp(-dot(under_, under_)) + 0.005 * neck);
 }
 
+uniform vec3 tie = vec3(0.0); // where a tail is tied together; UV2 says how loose each point of it is
+uniform vec3 hang = vec3(0.0, -1.0, 0.0); // and which way it hangs, as the head sees it: down the back, however the head is bent
+
+vec3 turned(vec3 p, vec3 axis, float a) { return p * cos(a) + cross(axis, p) * sin(a) + axis * dot(axis, p) * (1.0 - cos(a)); }
+
 void vertex() {
 	rest = VERTEX;
+	if (beard == 0 && UV2.x > 0.0 && hang.y > -0.9999) {
+		vec3 axis = normalize(cross(vec3(0.0, -1.0, 0.0), hang));
+		float a = min(acos(clamp(-hang.y, -1.0, 1.0)), 1.7) * UV2.x;
+		VERTEX = tie + turned(VERTEX - tie, axis, a);
+		NORMAL = turned(NORMAL, axis, a);
+		TANGENT = turned(TANGENT, axis, a);
+	}
 	if (beard > 0) VERTEX += NORMAL * plump(atan(rest.x, 0.012 - rest.z), rest.y);
 	along = (MODELVIEW_MATRIX * vec4(TANGENT, 0.0)).xyz;
 	if ((beard == 2 && UV2.x < 0.5) || (beard == 3 && UV2.y < 0.5)) VERTEX = vec3(0.0); // folded away

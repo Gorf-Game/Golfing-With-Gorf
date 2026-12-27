@@ -3,6 +3,7 @@ class_name Figure extends Node3D
 enum {TRUNK, HEAD, UPPER_L, FORE_L, UPPER_R, FORE_R, THIGH_L, SHIN_L, FOOT_L, THIGH_R, SHIN_R, FOOT_R}
 const HIP_Y := .941
 const HEAD_Y := 1.663
+const POKE := .036 ## how far the head is ahead of the shoulders: the neck leans that much
 const ARM := Vector3(.4226, -.9063, 0)
 const UPPER := .29
 const FORE := .215 ## elbow to wrist
@@ -20,6 +21,8 @@ var look := Look.new()
 var tall := 1.0 ## against the standard golfer
 var fat := 0.0 ## -1 slim, 1 heavy
 var woman := false
+const TIES := {ponytail = Vector3(0, .045, .121), low = Vector3(0, -.026, .112), plait = Vector3(0, -.022, .110)} ## where tools/hair.py ties a tail
+var _tail: ShaderMaterial ## hair that hangs down the back
 var _round: Array[ShaderMaterial] = [] ## the clothes that go over the belly
 var head := Node3D.new()
 var hands: Array[Node3D] = [Node3D.new(), Node3D.new()] ## left, right
@@ -241,7 +244,7 @@ func shape(l: Look) -> void:
 	tall = l.tall()
 	fat = l.fat()
 	woman = l.woman()
-	for m in _round: m.set_shader_parameter("belly", fat); m.set_shader_parameter("woman", 1.0 if woman else 0.0)
+	for m in _round: m.set_shader_parameter("spine", tall); m.set_shader_parameter("poke", POKE * tall); m.set_shader_parameter("belly", fat); m.set_shader_parameter("woman", 1.0 if woman else 0.0)
 	for m: Node in _worn:
 		if m is GeometryInstance3D and m.material_override is ShaderMaterial: m.material_override.set_shader_parameter("cheeks", fat); m.material_override.set_shader_parameter("woman", 1.0 if woman else 0.0)
 
@@ -249,6 +252,7 @@ func wear(l: Look) -> void:
 	look = l
 	for o in _worn: o.queue_free()
 	_worn.clear()
+	_tail = null
 	for h in hands + _cuffs:
 		for c in h.get_children(): c.queue_free()
 	_add("face_%d" % l.v.face, World.shader_mat("face", {tone = l.shade("skin"), beard = l.shade("hair_c"), brow = l.shade("hair_c").lerp(Color("2a1d15"), .4), stubble = 1.0 if l.v.beard == 1 else 0.0, brows = BROWS[l.v.face], map = load("res://assets/textures/face.png"), hairs = load("res://assets/textures/beard.png"),
@@ -265,6 +269,9 @@ func wear(l: Look) -> void:
 		_fur("hair_buzz", {tint = l.shade("hair_c") * (.9 if loose else 1.0), pressed = under, room = room, inside = inside, len = .0012 if loose else .0022, whorl = Vector3(0, .10, .035), under = 1.0 if loose else 0.0}, 2 if loose else LAYERS)
 		if loose:
 			var o := _add("hair_" + l.mesh("hair"), World.shader_mat("strands", {tint = l.shade("hair_c"), pressed = under, room = room, inside = inside, hairs = load("res://assets/textures/strands.png")}), head)
+			if TIES.has(l.mesh("hair")):
+				_tail = o.material_override
+				_tail.set_shader_parameter("tie", TIES[l.mesh("hair")])
 			o.visibility_range_end = 45 # from there on only what is under it shows
 			if l.mesh("hair") in ["short", "parting", "curly"]: o.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF # what is under it has nearly the same shadow, for a fraction of the work
 	if l.v.beard > 1:
@@ -405,14 +412,16 @@ func put(hip: Vector3, lean: Vector3, x: Vector3, gaze: Vector3, feet: Array[Vec
 		m.set_shader_parameter("seated", 1.0 if mode == SEAT else 0.0)
 		m.set_shader_parameter("across", frame(x, lean).x)
 	_bones.position = hip # the bones are kept close to it: far from it, the smallest error in how a point is shared between bones pulls it out into a spike
-	_bone(TRUNK, frame(x, lean) * Basis.from_scale(Vector3(tall * wide, tall, tall * deep)), hip)
+	var trunk := frame(x, lean)
+	_bone(TRUNK, trunk * Basis.from_scale(Vector3(tall * wide, tall, tall * deep)), hip)
 	var s := hip + lean * .485 * tall
 	var lx := gaze.cross(Vector3.UP).normalized()
 	if lx.length_squared() < .5: lx = x
 	var hs := lerpf(1, tall, .5) * (.965 if woman else 1.0)
 	var hb := frame(lx, lx.cross(gaze).normalized())
-	var neck := s + lean * .10 * tall
+	var neck := s + (lean * .10 - trunk.z * POKE) * tall
 	head.transform = Transform3D(hb * Basis.from_scale(Vector3(hs * (1 + fat * .035), hs, hs)), neck + hb * Vector3(0, .137 * hs, 0))
+	if _tail: _tail.set_shader_parameter("hang", hb.transposed() * -lean)
 	_bone(HEAD, head.basis, head.position)
 	var thick := look.thick()
 	var fore := 1 + (thick - 1) * .6

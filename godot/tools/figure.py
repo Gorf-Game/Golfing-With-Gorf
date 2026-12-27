@@ -392,6 +392,9 @@ def second_colour(kind):
     return f
 
 
+FORK = 0.80  # where the legs of trousers part
+
+
 def bottom(kind):
     def f(p):
         q = side(p)
@@ -409,9 +412,10 @@ def bottom(kind):
         d = folds(p, d, 0.0026) - crease
         if kind in ("trousers", "slim"):
             d = d + 0.0022 * np.sin(y * 210 + 3 * bumps(p, 0.1, 3)) * step(0.26, 0.10, y)  # gathers above the shoe
+        d = both(d, np.minimum(0.006 - np.abs(p[..., 0]), FORK - y), 0.004)  # never joined below the fork, or cloth stretches from leg to leg
         d = both(d, end - y, 0.004)
-        if kind == "plus":
-            d = np.minimum(d, both(rod(q, LEG[1], LEG[2], 0.052, 0.046), np.maximum(0.372 - y, y - 0.42), 0.004))
+        if kind == "plus":  # a band that lies over the top of the sock
+            d = np.minimum(d, both(bare_leg(p) - 0.0115, np.maximum(0.366 - y, y - 0.42), 0.004))
         d = both(d, y - HIP - 0.052, 0.003)
         belt = both(outline(p, HIPS, 0.7) - 0.0165, np.abs(y - HIP - 0.040) - 0.016, 0.003)
         buckle = np.maximum(np.maximum(np.abs(p[..., 0]) - 0.022, np.abs(y - HIP - 0.040) - 0.014), np.abs(p[..., 2] + 0.121) - 0.004)
@@ -519,7 +523,7 @@ def weights(p, arms=True, legs=True):
         b = step(LEG[1][1] + 0.055, LEG[1][1] - 0.055, y)
         c = step(LEG[2][1] + 0.035, LEG[2][1] - 0.005, y)
         r = step(-0.035, 0.035, p[:, 0])
-        r = r * step(0.80, 0.86, y) + (p[:, 0] > 0) * (1 - step(0.80, 0.86, y))
+        r = r * step(0.73, FORK, y) + (p[:, 0] > 0) * (1 - step(0.73, FORK, y))
         for s, m in (("l", 1 - r), ("r", r)):
             o[:, BONES.index("thigh_" + s)] = a * m * (1 - b)
             o[:, BONES.index("shin_" + s)] = a * m * b * (1 - c)

@@ -25,6 +25,8 @@ varying vec3 way_out;
 #include "weave.gdshaderinc"
 uniform float belly = 0.0; // for tops and trousers: -1 slim, 1 heavy
 uniform float woman = 0.0; // 1: the shape of a woman
+uniform float spine = 0.0; // more than nought for clothes on the trunk: they follow the bend of the back
+uniform float poke = 0.0; // how far the head is ahead of the shoulders, as in scripts/figure.gd
 uniform bool skirt = false; // hangs from the hips
 uniform float seated = 0.0; // the skirt lies over the legs then
 uniform vec3 lean = vec3(0.0, 1.0, 0.0); // which way the trunk goes
@@ -59,10 +61,23 @@ vec3 girth(vec3 p) { // away from the middle, not along NORMAL: that pulls pocke
 	return vec3(way.x * out_, slope, way.y * out_);
 }
 
+// How far the back stands out behind: rounded over the shoulder blades, hollow above the hips. y: the same, and x: how that changes upwards.
+vec2 back(vec3 p) {
+	float a = (p.y - 1.350) / 0.085, b = (p.y - 1.095) / 0.070;
+	float h = 0.021 * exp(-a * a), l = -0.010 * exp(-b * b);
+	return vec2(-2.0 * a / 0.085 * h - 2.0 * b / 0.070 * l, h + l) * smoothstep(-0.03, 0.06, p.z) * (1.0 - smoothstep(0.12, 0.20, abs(p.x)));
+}
+
 void vertex() {
 	at = vec3(UV, UV2.x);
 	way_out = CUSTOM0.xyz;
 	if (skirt && seated > 0.0) VERTEX += lean * seated * smoothstep(0.90, 0.72, at.y) * (at.z < 0.0 ? min(at.z + 0.092 + 0.030 * max(belly, 0.0), 0.0) : max(at.z - 0.060, 0.0));
+	if (spine > 0.0 && at.y > 0.98) {
+		vec2 bent = back(at);
+		float neck = smoothstep(1.478, 1.578, at.y); // a collar goes along with the neck, whose points tools/figure.py shares out like this (on_neck)
+		VERTEX += cross(across, lean) * (bent.y * spine - neck * poke);
+		NORMAL = normalize(NORMAL - lean * bent.x * max(dot(NORMAL, cross(across, lean)), 0.0));
+	}
 	if (belly != 0.0 || woman > 0.0) {
 		vec3 more = girth(at), chest = woman > 0.0 && at.z < 0.02 ? bust(at) : vec3(0.0);
 		float slope = (dot(girth(at + vec3(0.0, 0.01, 0.0)) - girth(at - vec3(0.0, 0.01, 0.0)), vec3(at.x, 0.0, at.z)) / max(length(at.xz), 0.02)) / 0.02;

@@ -82,17 +82,19 @@ def ribbons(p, way, length, steps, wide, lift, wild=0.15, fall=0.0, stay=0.0, cu
 
 
 def mesh(parts, name, folder, soft=0.55, out=None, kinds=None, cols=(0, 8)):
-    V, N, T, C, UV, TG = [], [], [], [], [], []
+    V, N, T, C, UV, TG, U2 = [], [], [], [], [], [], []
     k0 = 0
-    for c, wide, layer in parts:
+    for c, wide, layer, *own in parts:  # own: how far each point hangs loose from the tie, 0 to 1, for a tail; and for hair that is not to thin out, which way each point faces and the part of the drawn hairs to use
         n, m = c.shape[:2]
+        U2.append(np.repeat(np.broadcast_to(own[0] if own else 0.0, (n, m)).ravel(), 2))
+        own = own[1:]
         d = unit(np.gradient(c, axis=1))
-        nrm = grad(body, c, 0.004) if out is None else np.broadcast_to(out[:, None], c.shape)
+        nrm = own[0] if own else grad(body, c, 0.004) if out is None else np.broadcast_to(out[:, None], c.shape)
         x = unit(np.cross(d, nrm))
         roll = rng.uniform(-0.55, 0.55, n)[:, None, None]  # ribbons do not lie quite flat
         x = unit(x + nrm * roll)
         t = np.linspace(0, 1, m)
-        half = (wide[:, None] * np.interp(t, [0, 0.15, 0.7, 1], [0.75, 1, 0.9, 0.45]) / 2)[..., None]
+        half = (wide[:, None] * (np.ones(m) if own else np.interp(t, [0, 0.15, 0.7, 1], [0.75, 1, 0.9, 0.45])) / 2)[..., None]
         v = np.stack([c - x * half, c + x * half], 2)
         face = unit(np.cross(x, d))
         face *= np.sign((face * nrm).sum(-1, keepdims=True) + 1e-9)
@@ -103,6 +105,8 @@ def mesh(parts, name, folder, soft=0.55, out=None, kinds=None, cols=(0, 8)):
         u0 = (col + 0.02 + 0.96 * flip) / 8
         u1 = (col + 0.98 - 0.96 * flip) / 8
         uv = np.stack([np.stack([np.broadcast_to(u0[:, None], (n, m)), np.broadcast_to(t, (n, m))], -1), np.stack([np.broadcast_to(u1[:, None], (n, m)), np.broadcast_to(t, (n, m))], -1)], 2)
+        if own:
+            uv[..., 1] = own[1][0] + (own[1][1] - own[1][0]) * uv[..., 1]
         tone = rng.random(n)
         co = np.stack([np.broadcast_to(tone[:, None], (n, m)), np.broadcast_to(layer[:, None], (n, m)), np.broadcast_to(t, (n, m))], -1)
         V.append(v.reshape(-1, 3)); N.append(nn.reshape(-1, 3)); UV.append(uv.reshape(-1, 2)); C.append(np.repeat(co, 2, 1).reshape(-1, 3)); TG.append(np.repeat(d, 2, 1).reshape(-1, 3))
@@ -111,6 +115,9 @@ def mesh(parts, name, folder, soft=0.55, out=None, kinds=None, cols=(0, 8)):
         k0 += n * m * 2
     V, N, T, C, UV, TG = (np.concatenate(a) for a in (V, N, T, C, UV, TG))
     o = {"v": V.round(5).ravel().tolist(), "n": N.round(3).ravel().tolist(), "t": T.ravel().tolist(), "c": C.round(2).ravel().tolist(), "uv": UV.round(4).ravel().tolist(), "along": TG.round(3).ravel().tolist()}
+    loose = np.concatenate(U2)
+    if loose.any():
+        o["uv2"] = np.stack([loose, 0 * loose], -1).round(3).ravel().tolist()
     if kinds is not None:
         o["uv2"] = np.repeat(kinds, len(V) // len(kinds), 0).round(2).ravel().tolist()
     json.dump(o, open(f"{folder}/{name}.json", "w"))
@@ -194,7 +201,7 @@ def styles():
         c += rng.normal(0, 0.0012, (n, 1, 3)) * t[None, :, None] * 3 + 0.002 * np.sin(t[None, :, None] * 9 + a[:, None, None]) * t[None, :, None]
         c = c[:, :, :] * 1.0
         c[:, 1:] = c[:, 1:] + (c[:, 1:] - c[:, :-1]) * 0
-        return [to_point(at, 3000, 0.058), (c, rng.uniform(0.007, 0.012, n), r)]
+        return [to_point(at, 3000, 0.058), (c, rng.uniform(0.007, 0.012, n), r, st(0, 0.3, t))]
 
     def bun():
         at = np.array([0, 0.090, 0.104])
@@ -243,34 +250,50 @@ def styles():
         c = c + out * (wave + 0.004 * np.clip(t * 2.2 - 0.6, 0, 1))[..., None]
         return [(c, w, l)]
 
-    def tail(path, thick, n, wide=(0.007, 0.012)):
+    def tail(path, thick, n, wide=(0.007, 0.012), loose=None):
         a, r = rng.random(n) * 6.283, np.sqrt(rng.random(n))
         c = path[None] + np.stack([np.cos(a)[:, None] * r[:, None] * thick, 0 * a[:, None] * thick, np.sin(a)[:, None] * r[:, None] * thick], -1)
         t = np.linspace(0, 1, len(path))
         c += rng.normal(0, 0.0012, (n, 1, 3)) * t[None, :, None] * 3 + 0.002 * np.sin(t[None, :, None] * 9 + a[:, None, None]) * t[None, :, None]
-        return c, rng.uniform(*wide, n), r
+        return c, rng.uniform(*wide, n), r, st(0, 0.2, t) if loose is None else loose
 
     def low():
         """A long ponytail from the nape: under every hat."""
         at = np.array([0, -0.026, 0.112])
         t = np.linspace(0, 1, 15)
-        path = np.stack([0 * t, np.interp(t, [0, 0.08, 0.25, 1], [0.0, -0.002, -0.040, -0.300]), np.interp(t, [0, 0.10, 0.3, 0.7, 1], [0, 0.012, 0.022, 0.030, 0.026])], -1) + at
+        path = np.stack([0 * t, np.interp(t, [0, 0.08, 0.25, 1], [0.0, -0.002, -0.040, -0.300]), np.interp(t, [0, 0.10, 0.3, 0.5, 0.7, 1], [0, 0.011, 0.018, 0.032, 0.047, 0.064])], -1) + at
         return [to_point(at, 3000, 0.058, 0.13), tail(path, np.interp(t, [0, 0.12, 0.5, 0.85, 1], [0.009, 0.019, 0.022, 0.015, 0.005]), 440)]
 
     def plait():
-        """Three strands laid over each other, with a tuft at the end."""
+        """Three strands laid over each other, tied, with a tuft at the end."""
         at = np.array([0, -0.022, 0.110])
-        t = np.linspace(0, 1, 34)
-        path = np.stack([0 * t, np.interp(t, [0, 0.06, 0.2, 1], [0.0, -0.004, -0.036, -0.270]), np.interp(t, [0, 0.08, 0.25, 0.7, 1], [0, 0.012, 0.020, 0.028, 0.025])], -1) + at
+        m = 46
+        t = np.linspace(0, 1, m)
+        path = np.stack([0 * t, np.interp(t, [0, 0.06, 0.2, 1], [0.0, -0.004, -0.036, -0.250]), np.interp(t, [0, 0.08, 0.25, 0.45, 0.7, 1], [0, 0.009, 0.013, 0.023, 0.040, 0.057])], -1) + at
         o = [to_point(at, 3000, 0.058, 0.13)]
-        slim = np.interp(t, [0, 0.1, 0.6, 1], [0.7, 1, 0.92, 0.62])
+        slim = np.interp(t, [0, 0.08, 0.6, 0.93, 1], [0.60, 1, 0.88, 0.66, 0.36])
+
+        def rope(mid, r, n, wide, v):
+            """Hairs all round a line, facing away from it, over a denser inside."""
+            d = unit(np.gradient(mid, axis=0))
+            s1 = unit(np.cross(d, [0, 0, 1.0]))
+            s2 = np.cross(d, s1)
+            a = (np.arange(n) + rng.uniform(-0.3, 0.3, n)) / n * 2 * np.pi
+            face = np.cos(a)[:, None, None] * s1 + np.sin(a)[:, None, None] * s2
+            deep = np.where(np.arange(n) % 3 == 0, 0.72, rng.uniform(0.93, 1.06, n))
+            return mid + face * (r * deep[:, None])[..., None], np.full(n, wide) * np.where(deep < 0.8, 1.6, 1.0), np.where(deep < 0.8, 0.25, deep - 0.1), st(0, 0.2, t), face, v
+
         for k in range(3):
-            a = t * 2 * np.pi * 4.5 + k * 2 * np.pi / 3
-            mid = path + np.stack([0.0125 * np.sin(a) * slim, 0 * t, 0.0070 * np.sin(2 * a) * slim], -1)
-            o.append(tail(mid, 0.0088 * slim, 120, (0.0045, 0.0075)))
-        s = np.linspace(0, 1, 34)
-        end = path[-1] + np.stack([0 * s, 0.012 - 0.062 * s, -0.004 * s], -1)
-        o.append(tail(end, np.interp(s, [0, 0.12, 0.2, 0.6, 1], [0.011, 0.006, 0.007, 0.012, 0.004]), 130, (0.005, 0.008)))
+            a = t * 2 * np.pi * 3.5 + k * 2 * np.pi / 3
+            mid = path + np.stack([0.0130 * np.sin(a) * slim, 0 * t, 0.0080 * np.sin(2 * a) * slim], -1)
+            o.append(rope(mid, 0.0098 * slim, 48, 0.0048, (0.02, 0.36)))
+        s = np.linspace(0, 2 * np.pi, 13)
+        for y in np.linspace(-0.004, 0.005, 6):  # tied with a lock of its own
+            ring = np.stack([np.cos(s), 0 * s, np.sin(s)], -1)
+            o.append(((path[-1] + [0, y, 0] + ring * 0.0072)[None], np.array([0.0035]), np.array([0.5]), 1.0, ring[None], (0.02, 0.3)))
+        s = np.linspace(0, 1, 12)
+        end = path[-1] + np.stack([0 * s, 0.004 - 0.060 * s, 0.010 * s], -1)
+        o.append(tail(end, np.interp(s, [0, 0.10, 0.5, 1], [0.005, 0.007, 0.012, 0.005]), 130, (0.005, 0.008), 1.0))
         return o
 
     def knot():
