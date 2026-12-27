@@ -75,7 +75,7 @@ var rise := 0.0
 var dip := 0.0 ## knees bending as you land
 var _yaw_was := 0.0
 
-var sens := 1.0
+var sens := {camera = 1.0, swing = 1.0} ## how far the mouse goes: for the club, and for everything else
 var jumps := true ## when you host: players may go straight to their ball or the next tee
 var format := 0 ## when you host: everyone their own ball, or a team game: see Sides
 var dropping := false ## your ball is about to be put where you chose to drop it
@@ -146,7 +146,7 @@ func _ready() -> void:
 	hud.grouped = func() -> bool: return party.net != null
 	hud.dropped.connect(take_drop)
 	hud.moved.connect(party.move)
-	hud.sensed.connect(func(to: float) -> void: sens = to)
+	hud.sensed.connect(func(what: String, to: float) -> void: sens[what] = to)
 	hud.join_game.connect(func(code: String, host: bool) -> void:
 		_save()
 		party.start(hud.nick.text, code, host))
@@ -317,7 +317,8 @@ func _load() -> void:
 	var c := ConfigFile.new()
 	c.load("user://settings.cfg")
 	Keys.from(c)
-	sens = clampf(float(c.get_value("game", "sensitivity", 1.0)), .01, 4)
+	sens.camera = clampf(float(c.get_value("game", "sensitivity", 1.0)), .01, 4)
+	sens.swing = clampf(float(c.get_value("game", "swing_sensitivity", sens.camera)), .01, 4) # there was one for both before: the swing starts at that
 	sw.pace = clampi(int(c.get_value("game", "pace", 1)), 0, 2)
 	quality = clampi(int(c.get_value("game", "quality", 1)), 0, 2)
 	fine = clampi(int(c.get_value("game", "fine", 2)), 0, 2)
@@ -363,14 +364,14 @@ func _save() -> void:
 		for k: String in rounds[i]: c.set_value(_part(i), k, rounds[i][k])
 		c.set_value(_part(i), "layout", Courses.ALL[i].get("layout", 1))
 	c.set_value("game", "course", home)
-	c.set_value("game", "sensitivity", sens); c.set_value("game", "pace", sw.pace); c.set_value("game", "quality", quality); c.set_value("game", "fine", fine); c.set_value("game", "chase", chasing); c.set_value("game", "jumps", jumps); c.set_value("game", "match", matched); c.set_value("game", "format", format); c.set_value("game", "fps", counting); c.set_value("game", "look", outfit.pack())
+	c.set_value("game", "sensitivity", sens.camera); c.set_value("game", "swing_sensitivity", sens.swing); c.set_value("game", "pace", sw.pace); c.set_value("game", "quality", quality); c.set_value("game", "fine", fine); c.set_value("game", "chase", chasing); c.set_value("game", "jumps", jumps); c.set_value("game", "match", matched); c.set_value("game", "format", format); c.set_value("game", "fps", counting); c.set_value("game", "look", outfit.pack())
 	c.set_value("game", "muted", Sfx.muted); c.set_value("game", "name", hud.nick.text)
 	for k: String in Sfx.KINDS: c.set_value("sound", k, Sfx.level[k])
 	Keys.to(c)
 	c.save("user://settings.cfg")
 
 func _options() -> void:
-	hud.show_sens(sens)
+	for k: String in sens: hud.show_sens(k, sens[k])
 	hud.show_options({pace = sw.pace, jumps = int(jumps), scoring = int(matched), format = format, chase = int(chasing), quality = quality, fine = fine, fps = int(counting), full = int(_is_full()), sound = int(not Sfx.muted)})
 	if hud.meter.visible != counting: hud.meter.watch(counting)
 	hud.show_sound()
@@ -576,7 +577,7 @@ func _unhandled_input(e: InputEvent) -> void:
 	if paused: return
 	if e is InputEventMouseMotion:
 		# the same units as a browser: physical pixels, less the screen's zoom
-		var k := sens / maxf(1, DisplayServer.screen_get_dpi() / 96.0)
+		var k: float = (sens.swing if _on_club() else sens.camera) / maxf(1, DisplayServer.screen_get_dpi() / 96.0)
 		move(clampf(e.screen_relative.x * k, -250, 250), clampf(e.screen_relative.y * k, -250, 250))
 	elif e is InputEventMouseButton:
 		if relief: return # the pointer is free, to choose with
@@ -628,6 +629,10 @@ func _unhandled_input(e: InputEvent) -> void:
 			elif k == KEY_5: set_club(2 if club == 4 else 4)
 			elif k in [KEY_4, KEY_6, KEY_7, KEY_8, KEY_9]: set_club(k - KEY_1)
 			elif k == KEY_0: set_club(club + 1 if club >= Ball.WEDGE and club < Ball.PUTTER - 1 else Ball.WEDGE)
+
+## The mouse moves the club now, not the view: the last case in move.
+func _on_club() -> bool:
+	return phase == "swing" and not held.scope_up and not hud.wheel.visible
 
 var _aimed := false ## the marks on the ground are out of date. A quick mouse moves many times in a frame, and they need drawing only once
 func move(dx: float, dy: float) -> void:
@@ -797,6 +802,7 @@ func walk(then: Callable) -> void:
 	later(func() -> void:
 		if then.is_valid(): then.call()
 		if Course.mats and in_hand and party.at_mat(Course.mats[mat]): _to_mat(_free_mat())
+		elif in_hand and not Course.mats: _tee_up(Vector2(ball.x, ball.z)) # a friend may have teed up there
 		setup()
 		if buggy.gap(ball.x, ball.z) > 14: buggy.park(ball.x, ball.z, aim, party.slot if party.on else 0), .4)
 
@@ -1409,10 +1415,13 @@ func _free_mat() -> int:
 		if not party.at_mat(Course.mats[m]): return m
 	return 3
 
-func _to_mat(i: int) -> void:
+## Puts a ball on a mat, in its middle or as near as it can be to a place. There is a basket to the right, where a left-hander would stand.
+func _to_mat(i: int, at := Vector2.INF) -> void:
 	mat = i
-	ball.x = Course.mats[i].x
-	ball.z = Course.mats[i].y
+	var m := Course.mats[i]
+	var p := m if at == Vector2.INF else at.clamp(m - Vector2(.9, .5), m + Vector2(.9 if sw.way > 0 else .3, .5))
+	ball.x = p.x
+	ball.z = p.y
 	ball.y = Course.ground(ball.x, ball.z) + Ball.RADIUS
 
 ## How the ball did, and then the next one.
@@ -1450,7 +1459,7 @@ func _lay_ball() -> void:
 	in_hand = true
 	drop = 0
 	hud.feedback.visible = false
-	_to_mat(mat)
+	_to_mat(mat, from)
 	lined = {x = ball.x, z = ball.z, aim = _same.aim, club = _same.club, pitch = _same.pitch}
 	shot = _same.shot
 	setup()
@@ -1554,6 +1563,22 @@ func near_ball() -> bool:
 	if in_hand: return Course.d_tee_of(here(), P.x, P.z) < 1.2
 	return Vector2(P.x - ball.x, P.z - ball.z).length() < 2.6
 
+## Where a ball goes that you put down in front of you: as far ahead as you stand behind it, so that your view stays where it is.
+func _before_you() -> Vector2:
+	var ahead := 3.0 if lined and Ball.CLUBS[lined.club].putt else 2.7 # as in _view
+	return Vector2(P.x + sin(yaw) * ahead + cos(yaw) * sw.way * .12, P.z - cos(yaw) * ahead + sin(yaw) * sw.way * .12)
+
+## Tees the ball up there, or as near to it as you may.
+func _tee_up(at: Vector2) -> void:
+	var p := Course.tee_spot(here(), at, _clear)
+	ball.x = p.x
+	ball.z = p.y
+	ball.y = Course.ground(p.x, p.y) + Ball.RADIUS
+
+## No friend's ball there, and no buggy.
+func _clear(p: Vector2) -> bool:
+	return buggy.gap(p.x, p.y) > 1.8 and party.clear(p)
+
 func roam(face: bool) -> void:
 	if phase == "aim": lined = {x = ball.x, z = ball.z, aim = aim, club = club, pitch = pitch}
 	P = eye
@@ -1571,10 +1596,10 @@ func _end_chase() -> void:
 
 func line_up() -> void:
 	var was := eye
-	if Course.mats and _mat_here() >= 0:
-		var same := lined
-		_to_mat(_mat_here())
-		if same: lined = same.merged({x = ball.x, z = ball.z}, true)
+	if in_hand:
+		if Course.mats: _to_mat(_mat_here(), _before_you())
+		else: _tee_up(_before_you())
+		if lined: lined.merge({x = ball.x, z = ball.z}, true) # you put it down somewhere else, for the same shot
 	setup()
 	look_snap = false
 	look_from = was

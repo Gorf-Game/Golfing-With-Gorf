@@ -43,7 +43,7 @@ func _init(hud: Hud) -> void:
 	var said := hud._label(15, 500, Hud.PALE); said.modulate.a = .8; said.text = "Low has no shadows and no reflections in the lakes, and is the fastest. A lower resolution is sharpened again, and helps most on a 4K screen."; _pages.Graphics.add_child(said)
 	_pick("sound", _pages.Sound)
 	hud.sound_rows(_pages.Sound)
-	hud.sens_row(_pages.Controls, 330)
+	hud.sens_rows(_pages.Controls, 330)
 	var r := _row("Keys", _pages.Controls)
 	keys = hud._button("See and change the keys"); keys.pressed.connect(hud.pressed.emit.bind("keys")); r.add_child(keys)
 	_pages.Controls.add_child(hud._cheat)

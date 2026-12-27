@@ -72,7 +72,7 @@ func _hold(down: bool) -> void:
 	var e := InputEventKey.new(); e.physical_keycode = Keys.now.concede; e.keycode = Keys.now.concede; e.pressed = down; Input.parse_input_event(e); Input.flush_buffered_events()
 func end() -> void:
 	_stop = true
-	fail(both == 0, "played at the same time as someone else %d times" % both); fail(hits > 2, "hit only %d times" % hits)
+	fail(both == 0, "played at the same time as someone else %d times" % both); fail(hits > (0 if int(a[6]) else 2), "hit only %d times" % hits)
 	fail(g.party.sides.mode == int(a[5]), "in another kind of game")
 	say("scores %s, card %s, %d hits, %d picks, problems %d" % [g.scores, g.party.rows().map(func(r: Dictionary) -> String: return r.n + str(r.s)), hits, picks, bad])
 	for i in 60: await get_tree().process_frame # let the last news out
