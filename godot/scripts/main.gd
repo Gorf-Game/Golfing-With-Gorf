@@ -223,6 +223,7 @@ func change_course(i: int) -> void:
 	if phase != "menu" or _moving or i == Course.id or party.net and not party.host: return
 	_moving = true
 	hud.show_course(i)
+	hud.lobby(party)
 	await get_tree().process_frame
 	await get_tree().process_frame
 	_moving = false
@@ -416,7 +417,7 @@ func _menu(what: String) -> void:
 		"look": hud.wardrobe.open(outfit)
 		"keys": hud.controls.open()
 		"mute": Sfx.muted = not Sfx.muted
-		"start_game": party.play()
+		"start_game": if not _moving: party.play()
 		"leave_game": party.leave()
 		"title":
 			_save()
