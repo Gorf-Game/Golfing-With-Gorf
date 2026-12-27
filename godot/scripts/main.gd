@@ -1173,7 +1173,7 @@ func _holed() -> void:
 	scores.append(strokes)
 	party.finished_hole()
 	party.sides.holed()
-	if scores.size() == 18 and not 0 in scores and not party.sides.on(): # what a team scored is not your own best round
+	if scores.size() == 18 and scores.min() > 0 and not party.sides.on(): # what a team scored is not your own best round
 		totals.append(total())
 		if totals.size() > 200: totals = totals.slice(-200)
 	_save()
@@ -1182,26 +1182,62 @@ func _holed() -> void:
 	_come_back(_finish, 1.5 if chase.on else .9)
 
 func total() -> int:
-	return scores.reduce(func(a: int, b: int) -> int: return a + b, 0)
+	return scores.reduce(func(a: int, b: int) -> int: return a + maxi(b, 0), 0)
 
 ## The hole is over: say how it went, and send you to the next tee.
 func _finish() -> void:
+	ended = time
 	var over: int = strokes - here().par
 	var n : String = "Hole in one" if strokes == 1 else {-3: "Albatross", -2: "Eagle", -1: "Birdie", 0: "Par", 1: "Bogey", 2: "Double bogey"}.get(over, "%d over par" % over)
 	var par := 0
-	for i in scores.size(): par += Course.holes[i].par if scores[i] else 0
+	for i in scores.size(): par += Course.holes[i].par if scores[i] > 0 else 0
 	var so := "level par" if total() == par else "%d %s par" % [absi(total() - par), "over" if total() > par else "under"]
+	var gone := scores[-1] < 0 # nobody holed out for you
+	var giver := party.given() if scores[-1] == Tally.GIVEN else ""
+	if gone: n = "The %s is yours" % nth(hole) if scores[-1] == Tally.GIVEN else "%s conceded the %s" % ["You" if not party.sides.on() or party.sides.ball.by == party.net.me else party.named(party.sides.ball.by), nth(hole)]
 	if scores.size() >= 18:
 		phase = "done"
 		hud.pin.text = "Round finished"
-		hud.sub.text = "%d strokes, %s" % [total(), so]
-		hud.say(n, "Round finished in %d, %s. %s" % [total(), so, "Click to play again." if not party.on else "Click for the next round once everyone is in." if party.host else "The host starts the next round."], 0)
+		var whole: bool = scores.min() >= 0 # a conceded hole has no score
+		hud.sub.text = "%d strokes, %s" % [total(), so] if whole else ""
+		hud.say(n, "Round finished%s. %s" % [" in %d, %s" % [total(), so] if whole else "", "Click to play again." if not party.on else "Click for the next round once everyone is in." if party.host else "The host starts the next round."], 0)
 		show_card(true)
 		return
 	hole += 1
 	new_hole()
 	if not phase in ["roam", "drive"]: roam(true) # unless you were on your way while a partner holed out
-	hud.say(n, "%d on the %s, %s so far. The %s tee is next." % [scores[-1], nth(hole - 1), so, nth(hole)], 5)
+	if gone: hud.say(n, "%sThe %s tee is next." % [giver + " conceded it. " if giver else "", nth(hole)], 5)
+	else: hud.say(n, "%d on the %s, %s so far. The %s tee is next." % [scores[-1], nth(hole - 1), so, nth(hole)], 5)
+
+var ended := -9.0 ## when your last hole ended
+const HOLD := 1.5 ## seconds to hold the key before the hole is conceded
+var conceding := 0.0
+
+## Whether you may concede: in match play, with your ball on the green, and not in the middle of a shot. It need not be your turn.
+func may_concede() -> bool:
+	if not party.contest() or in_hand or paused or relief or not phase in ["aim", "roam", "drive"] or scores.size() != hole: return false
+	if held.card_up or held.scope_up or hud.chart.visible: return false
+	var b := Vector2(party.sides.ball.x, party.sides.ball.z) if party.sides.on() else Vector2(ball.x, ball.z)
+	return (not party.sides.on() or party.sides.ball.n > 0) and Course.surface(b.x, b.y) == "green"
+
+func _concede(dt: float) -> void:
+	var may := may_concede()
+	conceding = conceding + dt if may and Keys.down("concede") else 0.0
+	if conceding >= HOLD:
+		may = false
+		_without_score(Tally.GAVE)
+	elif phase in ["aim", "roam", "drive"] and scores.size() == hole and party.given():
+		may = false
+		_without_score(Tally.GIVEN)
+	hud.show_concede(may, conceding / HOLD)
+
+## The hole ends for you without holing out: you conceded it, or it was given to you.
+func _without_score(n: int) -> void:
+	conceding = 0
+	scores.append(n)
+	party.finished_hole()
+	party.sides.holed()
+	_finish()
 
 ## A partner has played your team's ball, or the team has picked one: it lies there now, and everyone goes on from it. See Sides.
 func take_over(b: Dictionary) -> void:
@@ -1810,6 +1846,7 @@ func tick(dt: float) -> void:
 	fx.tick(dt)
 	world.water(dt, cam.position)
 	world.wild.tick(dt, cam, Vector2(cam.position.x, cam.position.z), ball.pos() if ball.moving else Vector3.INF, hole, fx)
+	_concede(dt)
 	_view(dt)
 	_show(dt)
 

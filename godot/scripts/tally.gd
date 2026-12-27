@@ -3,6 +3,9 @@ class_name Tally
 
 const OPEN := -2 ## not everyone has finished the hole
 const HALVED := -1
+## In place of a score: you conceded the hole, or everyone else did before you had finished it.
+const GAVE := -1
+const GIVEN := -2
 
 ## all: the scores of each player, 0 for a hole they were not there for. by: who won each hole. end: when it was decided, {who, up, left}, or empty.
 static func holes(all: Array, count := 18) -> Dictionary:
@@ -16,10 +19,11 @@ static func holes(all: Array, count := 18) -> Dictionary:
 		var who := HALVED
 		for k in all.size():
 			var n: int = all[k][i]
+			if n == GIVEN: low = 0; who = k; continue
 			if n <= 0: continue
 			if n < low: low = n; who = k
 			elif n == low: who = HALVED
-		if all.filter(func(s: Array) -> bool: return s[i] > 0).size() < 2: who = HALVED # nobody to beat
+		if all.filter(func(s: Array) -> bool: return s[i] != 0).size() < 2: who = HALVED # nobody to beat
 		by.append(who)
 		if who >= 0: won[who] += 1
 		var t := _top(won)
@@ -61,6 +65,10 @@ static func won(names: Array, t: Dictionary) -> String:
 	if names.size() > 2: how = "by " + many(t.end.up) + (" with %d to play" % t.end.left if t.end.left else "")
 	return "%s the match %s" % [_does(names[t.end.who], "win"), how]
 
+## For who goes first on the next tee: a score, or what stands in place of one.
+static func rank(n: int) -> int:
+	return n if n > 0 else 0 if n == GIVEN else 98 if n == GAVE else 99
+
 static func many(n: int) -> String:
 	return "no holes" if n == 0 else "%d hole%s" % [n, "" if n == 1 else "s"]
 
@@ -72,7 +80,7 @@ static func hole(names: Array, t: Dictionary, i: int, called: String) -> String:
 static func strokes(names: Array, all: Array, count := 18) -> String:
 	var sums := []
 	for k in all.size():
-		if all[k].size() >= count and not 0 in all[k]: sums.append([all[k].reduce(func(a: int, b: int) -> int: return a + b, 0), names[k]])
+		if all[k].size() >= count and all[k].min() > 0: sums.append([all[k].reduce(func(a: int, b: int) -> int: return a + b, 0), names[k]])
 	if sums.size() < 2: return ""
 	sums.sort_custom(func(a: Array, b: Array) -> bool: return a[0] < b[0])
 	var best := sums.filter(func(q: Array) -> bool: return q[0] == sums[0][0]).map(func(q: Array) -> String: return q[1])

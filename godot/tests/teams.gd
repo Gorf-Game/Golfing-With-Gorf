@@ -62,7 +62,7 @@ func _ready() -> void:
 	n = Net.new(); n.me = Net.PRE + "p" + "5".repeat(24); n.up = true; g.party.net = n; g.party.name_ = "Me"; g.party.code = "KTRW"
 	for q: String in ["3", "7", "8"]: ids.append(Net.PRE + "p" + q.repeat(24))
 	g.party._put({e = 1, r = 0, st = "lobby", h = 0, c = 0, tp = true, mp = false, w = 7, pl = [n.me]})
-	for part: Callable in [alternate, scramble, together, joining]: if args.size() < 2 or part.get_method() in args: await part.call()
+	for part: Callable in [alternate, scramble, together, joining, concede]: if args.size() < 2 or part.get_method() in args: await part.call()
 	print("problems %d" % bad); get_tree().quit(bad)
 func alternate() -> void:
 	start(Sides.ALTERNATE, 3)
@@ -146,3 +146,33 @@ func joining() -> void:
 	same([g.hole, g.scores, g.strokes], [3, [4, 5, 3], 2], "you take over your team's round"); fail(at(120) and g.phase == "aim", "at its ball")
 	n.known[ids[1]].pres.b = {"o": "x", "k": 3}; n.known[ids[1]].pres.a = [1]; t(.1); same(g.hole, 3, "nonsense from outside is ignored")
 	n.known[ids[1]].pres.b = sent({r = g.party._round, o = [4, 5, "x"], n = 1e30, s = -4, x = "a", z = 1e30, k = [[1, 2], 5, [99, 1, 3, 4]], by = "me"}); t(.1); same(g.hole, 3, "and half nonsense")
+## Match play: giving up a hole on the green.
+func hold(secs: float) -> void:
+	var e := InputEventKey.new(); e.physical_keycode = Keys.now.concede; e.keycode = Keys.now.concede; e.pressed = true; Input.parse_input_event(e); Input.flush_buffered_events()
+	t(secs); e = e.duplicate(); e.pressed = false; Input.parse_input_event(e); Input.flush_buffered_events()
+func mine(far: float) -> void: g.in_hand = false; g.strokes = 2; var b := spot(g.hole, far); g._put_ball(b.x, b.y); g.phase = "roam"
+func concede() -> void:
+	start(Sides.OWN, 1); g._choose("scoring", 1); g.party.play(); t(2)
+	put(0, 0, 2, 3); mine(60); t(.1); fail(not g.may_concede() and not g.hud._give.visible, "you cannot concede from the fairway"); hold(2); same(g.scores, [], "not by holding the key either")
+	mine(5); t(.1); fail(g.hud._give.visible, "on the green you can"); same(g.hud._give_l.text, "Hold K to concede the hole", "and it names the key"); await snap("concede")
+	hold(1); t(.1); same([g.scores, g.conceding], [[], 0.0], "letting go early changes nothing"); hold(1.7); same([g.scores, g.hole, g.in_hand], [[Tally.GAVE], 1, true], "after a second and a half the hole is given up"); same(g.hud.big.text, "You conceded the 1st", "it says so")
+	put(0, 1, 0, 300, false, [Tally.GIVEN]); t(4); same(g.hud.big.text, "Ann wins the 1st", "Ann wins it"); same(who(), "Ann", "and goes first"); same(g.party._lines()[0][1].contains("1 down"), true, "you are 1 down"); g.show_card(true); t(.5); await snap("concede-card"); g.show_card(false)
+	mine(100); put(0, 2, 0, 300, false, [Tally.GIVEN, Tally.GAVE]); t(.2); same(g.scores, [Tally.GAVE, Tally.GIVEN], "Ann gives you the 2nd"); same(g.hud.big.text, "The 2nd is yours", "and it says so"); same(g.hud.small.text, "Ann conceded it. The 3rd tee is next.", "with who"); same(g.party.standing().t.won, [1, 1], "one each")
+	g._choose("scoring", 0); mine(5); t(.1); fail(not g.may_concede(), "not in stroke play"); g._choose("scoring", 1)
+	mine(5); g.phase = "swing"; t(.05); fail(not g.may_concede(), "nor in the middle of a swing"); g.phase = "roam"
+	var o := []; for i in 17: o.append(4)
+	g.scores.assign(o); g.hole = 17; g.new_hole(); put(0, 17, 2, 2, false, o); mine(4); hold(1.7); same(g.phase, "done", "conceding the last hole ends the round"); fail("Round finished. " in g.hud.small.text, g.hud.small.text)
+	# three play on
+	start(Sides.OWN, 2); g.party.play(); t(2)
+	put(0, 1, 0, 300, false, [Tally.GAVE]); put(1, 0, 2, 5); mine(4); t(.2); same(g.scores, [], "with three, the hole goes on when one concedes")
+	put(1, 1, 0, 300, false, [Tally.GAVE]); t(.2); same(g.scores, [Tally.GIVEN], "and is yours when both have"); same(g.hud.small.text, "Ann and Bob conceded it. The 2nd tee is next.", "it names both")
+	same(Tally.holes([[Tally.GAVE], [5], [4]]).by, [2], "else the best of the rest wins"); same(Tally.holes([[Tally.GAVE], [Tally.GAVE]]).by, [Tally.HALVED], "two at once: halved")
+	# teams
+	start(Sides.ALTERNATE, 3); g.party.play(); t(2); for i in 3: put(i, 0, 1, 300)
+	ball(1, [], 1, 5); ball(0, [], 2, 4); t(.2); fail(g.may_concede(), "either partner may, even if it is not their turn"); hold(1.7); same([g.scores, s.ball.o], [[Tally.GAVE], [Tally.GAVE]], "for the whole team")
+	put(1, 1, 0, 300, false, [Tally.GAVE]); ball(1, [Tally.GAVE], 0, 0); put(2, 1, 0, 300, false, [Tally.GIVEN]); put(0, 1, 0, 300, false, [Tally.GIVEN]); ball(2, [Tally.GIVEN], 0, 0); t(.2)
+	same(g.party.standing().t.won.max(), 1, "the other team wins it")
+	var other := 1 - s.mine(); var i := ids.find(s.members(other)[0]); var h: int = g.hole
+	ball(i, [Tally.GIVEN, Tally.GAVE], 0, 0); t(.2); same([g.scores.size(), g.scores[-1]], [h + 1, Tally.GIVEN], "a team that concedes gives you the hole"); fail(g.hud.small.text.begins_with(g.party.named(ids[i]) + " conceded it"), g.hud.small.text)
+	var mate: String = s.members(s.mine()).filter(func(id: String) -> bool: return id != n.me)[0]; i = ids.find(mate)
+	ball(i, g.scores + [Tally.GAVE], 0, 0); t(.2); same(g.hud.big.text, "%s conceded the 3rd" % g.party.named(mate), "you hear that your partner conceded")

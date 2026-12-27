@@ -161,6 +161,11 @@ func _ready() -> void:
 	var gs := StyleBoxFlat.new(); gs.bg_color = Color(INK, .72); gs.set_content_margin_all(8); gs.content_margin_right = 12; _group_box.add_theme_stylebox_override("panel", gs)
 	var air := Control.new(); air.custom_minimum_size.y = 8; info.add_child(air)
 	info.add_child(_group_box); _group_box.add_child(_group)
+	_give = PanelContainer.new(); _give.size_flags_horizontal = Control.SIZE_SHRINK_BEGIN; _give.visible = false; _give.add_theme_stylebox_override("panel", gs); info.add_child(_give)
+	var give := VBoxContainer.new(); give.add_theme_constant_override("separation", 5); _give.add_child(give)
+	_give_l = _label(17, 600, PALE); give.add_child(_give_l)
+	var rail := ColorRect.new(); rail.color = Color(PALE, .3); rail.custom_minimum_size = Vector2(230, 6); give.add_child(rail)
+	_give_bar = ColorRect.new(); _give_bar.color = GOLD; _give_bar.size = Vector2(0, 6); rail.add_child(_give_bar)
 	var wr := HBoxContainer.new()
 	var wb := PanelContainer.new()
 	var ws := StyleBoxFlat.new(); ws.bg_color = Color(INK, .72); ws.set_content_margin_all(4); ws.content_margin_left = 12; wb.add_theme_stylebox_override("panel", ws)
@@ -244,7 +249,7 @@ func _let_through(c: Node) -> void:
 	for k in c.get_children(): _let_through(k)
 
 const HOW := "Aim with the mouse and scroll to change club. Hold the left button or {jump} to step up to the ball, sweep right to take the club back, then left to swing (the other way round if you choose left-handed under Your golfer).\nHow far back you go and how fast you swipe through set the power.\nStay level to hit it straight: drift down and it draws, drift up and it fades.\nThe panel in the bottom right shows your speed, path and shot shape.\nWalk with {walk}, jump with {jump}, or press {ride} by the buggy to drive, or by a friend's to ride with them. Hold {crouch} to crouch, also behind a putt to read it. Crouch at a run, or down a hill, and you slide.\nHold {spin} and move the mouse to add spin, and hold {shot} for a flop, splash, punch or bump and run.\nHold right click for the rangefinder: it shows the distance, the slope, and how far the shot plays with the slope allowed for. Press {card} for your scorecard, and {map} for the full map.\nPlay the holes in order: the arrow leads you to the next tee."
-const CHEAT := "\nHold click: step up and swing      Scroll, {prev}, {next}: change club\n1, 3 to 9: that club (5 again: 5 wood)      0: wedges      {putter}: putter\n{walk}, {run}: walk, run      {jump}: jump      {crouch}: crouch, slide at a run      {go}: go to your ball or the next tee\nKeep {jump} down, hold {left} or {right} and turn the same way: every hop gets faster\n{ride}: get in or out of a buggy, yours or a friend's      {call}: call yours over      {jump} in a turn: drift\nHold {spin} or the wheel and move the mouse: spin      Tap {spin}: normal spin      Hold {shot} and move the mouse: shot type\nRight click or {range}: rangefinder      {card}: scorecard      {map}: full map\n{restart}: restart hole      {mute}: sound on or off      {fps}: frame rate"
+const CHEAT := "\nHold click: step up and swing      Scroll, {prev}, {next}: change club\n1, 3 to 9: that club (5 again: 5 wood)      0: wedges      {putter}: putter\n{walk}, {run}: walk, run      {jump}: jump      {crouch}: crouch, slide at a run      {go}: go to your ball or the next tee\nKeep {jump} down, hold {left} or {right} and turn the same way: every hop gets faster\n{ride}: get in or out of a buggy, yours or a friend's      {call}: call yours over      {jump} in a turn: drift\nHold {spin} or the wheel and move the mouse: spin      Tap {spin}: normal spin      Hold {shot} and move the mouse: shot type\nRight click or {range}: rangefinder      {card}: scorecard      {map}: full map\nHold {concede} on the green in match play: concede the hole\n{restart}: restart hole      {mute}: sound on or off      {fps}: frame rate"
 var _how: Label
 var _cheat: Label
 var controls: Controls
@@ -575,6 +580,16 @@ func show_sound() -> void:
 func back_from_wardrobe() -> void:
 	if menu.visible: _menu_b.look.grab_focus()
 	elif start.visible: _start_b.look.grab_focus()
+
+## Conceding the hole: what to hold, and how far along you are, 0 to 1.
+var _give: PanelContainer
+var _give_l: Label
+var _give_bar: ColorRect
+func show_concede(yes: bool, k: float) -> void:
+	_give.visible = yes
+	if not yes: return
+	_give_l.text = "Keep holding to concede" if k > 0 else Keys.fill("Hold {concede} to concede the hole")
+	_give_bar.size = Vector2(230 * k, 6)
 
 ## In a scramble: which ball your team plays on from. The keys choose, so that you can walk round and look first.
 var _choice: PanelContainer

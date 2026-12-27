@@ -67,7 +67,7 @@ static func _shot(x: Variant) -> Array:
 
 static func check(x: Variant) -> Dictionary:
 	if not x is Dictionary or not x.get("o") is Array or not x.get("k") is Array: return {}
-	return {r = int(_num(x.get("r"), 0, 1e6)), o = x.o.slice(0, 18).map(func(q: Variant) -> int: return int(_num(q, 0, 99))), n = int(_num(x.get("n"), 0, 99)), s = int(_num(x.get("s"), 0, 99)),
+	return {r = int(_num(x.get("r"), 0, 1e6)), o = x.o.slice(0, 18).map(func(q: Variant) -> int: return int(_num(q, Tally.GIVEN, 99))), n = int(_num(x.get("n"), 0, 99)), s = int(_num(x.get("s"), 0, 99)),
 		x = _num(x.get("x"), -2000, 2000), z = _num(x.get("z"), -2000, 2000), k = x.k.slice(0, 40).map(_shot), by = x.by if Net.ok_id(x.get("by")) else ""}
 
 static func check_try(x: Variant) -> Dictionary:

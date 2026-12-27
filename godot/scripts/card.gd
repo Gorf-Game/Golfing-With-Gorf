@@ -70,6 +70,7 @@ func _draw() -> void:
 					_:
 						var s: Array = players[i - 3].s
 						if tally and h.n - 1 < tally.by.size() and tally.by[h.n - 1] == i - 3: draw_rect(r.grow(-3), Color("9fc487", .75))
+						if h.n - 1 < s.size() and s[h.n - 1] < 0: _cell("conceded" if s[h.n - 1] == Tally.GAVE else "given", r, _t, 16, PENCIL)
 						if h.n - 1 < s.size() and s[h.n - 1] > 0:
 							_score(s[h.n - 1], h.par, r)
 							sum += s[h.n - 1]
@@ -90,6 +91,7 @@ func _draw() -> void:
 					var all := 0
 					var par := 0
 					for k in players[i - 3].s.size():
+						if players[i - 3].s[k] <= 0: continue
 						all += players[i - 3].s[k]
 						par += Course.holes[k].par
 					_cell("%d (%s)" % [all, Card.over(all - par)], b, _b, 21, PENCIL)

@@ -48,6 +48,10 @@ func step() -> void:
 	if int(a[6]) and h + 1 >= int(a[6]) and g.phase == "swing" and _plan.n > 60: say("leaves in the middle of a swing"); end(); return
 	if g.relief: g.take_drop(randi() % 2); return
 	if s.ready() and s._free(): picks += 1; key(KEY_1); return
+	if a[1] == "Bob" and h == 0 and g.may_concede(): # gives up the first hole they can
+		if not Input.is_physical_key_pressed(Keys.now.concede): say("concedes"); _hold(true)
+		return
+	if a[1] == "Bob" and h > 0 and Input.is_physical_key_pressed(Keys.now.concede): _hold(false)
 	match g.phase:
 		"roam": if g.party.open(h) and g.party.my_turn(): key(KEY_F)
 		"aim":
@@ -64,6 +68,8 @@ func step() -> void:
 			if _plan.n > 80 and _plan.n <= 110: g.move(g.sw.max_back() * _plan.share / u / 30 * g.sw.way, 0)
 			elif _plan.n > 122 and not g.sw.done: g.move(-g.sw.ref_speed() * 1.02 / 60 / u * g.sw.way, 0)
 			elif g.sw.done: key(KEY_SPACE, false); _plan.next = g.time + .2
+func _hold(down: bool) -> void:
+	var e := InputEventKey.new(); e.physical_keycode = Keys.now.concede; e.keycode = Keys.now.concede; e.pressed = down; Input.parse_input_event(e); Input.flush_buffered_events()
 func end() -> void:
 	_stop = true
 	fail(both == 0, "played at the same time as someone else %d times" % both); fail(hits > 2, "hit only %d times" % hits)

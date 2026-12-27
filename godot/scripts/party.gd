@@ -336,8 +336,8 @@ func _honour(a: Dictionary, b: Dictionary) -> bool:
 	var p: Array = a.o
 	var q: Array = b.o
 	for i in range(main.hole - 1, -1, -1):
-		var x: int = p[i] if i < p.size() and p[i] > 0 else 99
-		var y: int = q[i] if i < q.size() and q[i] > 0 else 99
+		var x := Tally.rank(p[i] if i < p.size() else 0)
+		var y := Tally.rank(q[i] if i < q.size() else 0)
 		if x != y: return x < y
 	return a.i < b.i
 
@@ -383,7 +383,7 @@ func _watch(dt: float) -> void:
 		var was: float = i[2]
 		i[2] += dt
 		if was <= DAWDLE and i[2] > DAWDLE and t.id != net.me and my_turn(): main.hud.say("", "%s is taking a while, so you can play" % named(t.id), 3)
-	var now := my_turn()
+	var now: bool = my_turn() and main.time - main.ended > 3 # first you read how the last hole went
 	if now and not _mine and t and main.phase in ["aim", "roam", "drive"]:
 		main.hud.say("Your turn", sides.last_words(), 3 if sides.on() else 2)
 		Sfx.play("chime", .16)
@@ -416,6 +416,29 @@ func standing() -> Dictionary:
 		names.append(q.full if sides.on() else "You" if q.id == net.me else q.n)
 		all.append(q.s)
 	return {names = names, all = all, t = Tally.holes(all)}
+
+## The name of whoever conceded for this player's side.
+func gave_by(id: String) -> String:
+	var by: String = sides.newest(sides.of(id)).get("by", id) if sides.on() else id
+	return named(by if by else id)
+
+## Match play against somebody who is there.
+func contest() -> bool:
+	return match_play() and rows().size() > 1
+
+func _is_mine(r: Dictionary) -> bool:
+	return r.t == sides.mine() if sides.on() else r.id == net.me
+
+## Who conceded this hole and so gives it to you, once everyone you play against has and you have not finished it yourself. Otherwise empty.
+func given() -> String:
+	if not contest(): return ""
+	var h: int = main.hole
+	var by := ""
+	for r: Dictionary in rows():
+		if _is_mine(r): continue
+		if r.s.size() <= h or r.s[h] > 0 or r.s[h] == Tally.GIVEN: return ""
+		if r.s[h] == Tally.GAVE: by += (" and " if by else "") + gave_by(r.id)
+	return by
 
 ## Whose buggy you could get into from here, within this far: the nearest with nobody in the other seat. Empty if there is none.
 func lift_near(p: Vector3, reach: float) -> String:
@@ -534,6 +557,7 @@ func _note(o: Other, p: Dictionary) -> void:
 		var i: int = p.o.size() - 1
 		var id: String = players.find_key(o)
 		var team := sides.on()
+		if p.o[i] == Tally.GAVE and not (team and (sides.is_mate(id) or sides.members(sides.of(id))[0] != id)): main.hud.say("", "%s conceded the %s" % [gave_by(id), main.nth(i)], 3)
 		if p.o[i] > 0 and not (team and (sides.is_mate(id) or sides.members(sides.of(id))[0] != id)):
 			main.hud.say("", "%s finished the %s in %d" % [sides.called(sides.of(id)) if team else o.title, main.nth(i), p.o[i]], 3)
 			Sfx.play("chime", .16)
