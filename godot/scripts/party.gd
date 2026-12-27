@@ -473,7 +473,7 @@ func _process(dt: float) -> void:
 		o.rode = p.h == 3 and p.q == net.me
 		o.tick(dt, main.cam, not main.held.looking() and not main.held.card_up)
 		if not o.v: continue
-		var under: bool = o.ball.visible and o.ball.position.y < Course.WATER and Course.is_wet(o.ball.position.x, o.ball.position.z)
+		var under: bool = o.ball.visible and o.ball.position.y < Course.level(o.ball.position.x, o.ball.position.z) and Course.is_wet(o.ball.position.x, o.ball.position.z)
 		if under and not o.sunk: main.splash_at(Vector2(o.ball.position.x, o.ball.position.z), Vector2.ZERO, .7)
 		o.sunk = under
 		spots.append(Vector3(o.buggy.x, o.buggy.y, o.buggy.z))

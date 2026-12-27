@@ -18,7 +18,7 @@ func _ready() -> void:
 	var g := game()
 	fail(Course.id == 0 and g.scores == [4, 3, 5, 6] and g.strokes == 2 and absf(g.ball.x - at[0]) < .01 and g.totals == [80, 91], "the round from build 17 is still there")
 	fail(g.hud._start_b.go.text == "Carry on at hole 5", g.hud._start_b.go.text)
-	for i in Courses.practice():
+	for i: int in Courses.played():
 		var t := Time.get_ticks_msec()
 		g.hud.courses[i].pressed.emit(); await wait(.3)
 		while g._moving: await wait(.1)
@@ -29,9 +29,9 @@ func _ready() -> void:
 		if i: g._menu("go"); await wait(.5); g.scores.assign([3 + i]); g.hole = 1; g.new_hole(); g._menu("title"); await wait(3); g = game(); fail(Course.id == i and g.scores == [3 + i] and g.hud._start_b.go.text == "Carry on at hole 2", "left part way, and it comes back to the same course")
 	g.hud.courses[0].pressed.emit(); await wait(2)
 	fail(Course.id == 0 and g.scores == [4, 3, 5, 6] and g.strokes == 2 and g.totals == [80, 91], "and the first course's round is as it was")
-	for i in range(1, Courses.practice()): g.hud.courses[i].pressed.emit(); await wait(2); fail(g.scores == [3 + i], "so is the one on " + Course.about.name)
+	for i: int in Courses.played().slice(1): g.hud.courses[i].pressed.emit(); await wait(2); fail(g.scores == [3 + i], "so is the one on " + Course.about.name)
 	g.hud.courses[1].pressed.emit(); g.hud.courses[0].pressed.emit(); await wait(3); fail(Course.id == 1 and g.hud.courses[1].button_pressed, "a second press while one is being put up changes nothing")
-	g._menu("courses"); fail(g.hud.picker.visible and g.hud.picks.slice(0, Courses.practice()).map(func(q: Dictionary) -> String: return q.on.text) == ["Carry on at hole 5"] + range(1, Courses.practice()).map(func(_i: int) -> String: return "Carry on at hole 2"), "the course screen offers every round")
+	g._menu("courses"); fail(g.hud.picker.visible and g.hud.picks.filter(func(q: Dictionary) -> bool: return not q.is_empty()).map(func(q: Dictionary) -> String: return q.on.text) == ["Carry on at hole 5"] + Courses.played().slice(1).map(func(_i: int) -> String: return "Carry on at hole 2"), "the course screen offers every round")
 	g.hud.picks[2].on.pressed.emit(); await wait(3); fail(Course.id == 2 and g.phase == "aim" and g.hole == 1 and g.scores == [5], "carries on with the third")
 	DirAccess.remove_absolute(ProjectSettings.globalize_path("user://settings.cfg"))
 	print("problems: ", bad); get_tree().quit()

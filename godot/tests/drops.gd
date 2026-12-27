@@ -21,7 +21,7 @@ func lose(from: Vector2, at: Vector2, water: bool) -> void:
 
 func _ready() -> void:
 	g = load("res://main.tscn").instantiate(); add_child(g); g.set_process(false); g.scores.clear(); g.hole = 0; g.new_hole(); g._menu("go"); g.set_wind(Vector2.ZERO)
-	for c in Courses.practice():
+	for c: int in Courses.played():
 		if c > 0: g._build(c); g.scores.clear()
 		var spots := 0; var wrong := 0; var kept := 0; var far := 0.0
 		for n in 18:

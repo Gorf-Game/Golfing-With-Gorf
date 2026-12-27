@@ -579,7 +579,7 @@ func _picker() -> void:
 	v.add_theme_constant_override("separation", 18)
 	var head := _label(34, 600, PALE); head.text = "Choose a course"; v.add_child(head)
 	var all := _label(17, 500, PALE); all.text = "All of them are 18 holes, par 72."; all.modulate.a = .8; v.add_child(all)
-	var row := HBoxContainer.new(); row.add_theme_constant_override("separation", 16); v.add_child(row)
+	var row := GridContainer.new(); row.columns = 5; row.add_theme_constant_override("h_separation", 16); row.add_theme_constant_override("v_separation", 18); v.add_child(row)
 	for i in Courses.ALL.size():
 		if Courses.ALL[i].has("mats"): # it has a button of its own
 			picks.append({})

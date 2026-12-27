@@ -71,6 +71,19 @@ static func lumps() -> ImageTexture3D:
 var wild: Wild
 var tall := 1.0 ## the flags, against an ordinary one
 var bays: Bays ## on the driving range
+var banks: Banks ## pots and streams
+var _shape: Array[ShaderMaterial] = [] ## whatever has to know where the ground is
+
+## A material that knows the land of this course.
+func on_land(name: String, params := {}) -> ShaderMaterial:
+	var m := shader_mat(name, params)
+	m.set_shader_parameter("CORNER", Vector2(Course.X0, Course.Z0))
+	m.set_shader_parameter("CELLS", Vector2(Course.NX, Course.NZ))
+	_shape.append(m)
+	return m
+
+func turf(kind: String) -> ShaderMaterial:
+	return on_land(kind, {mown = tex("turf_mown"), long_t = tex("turf_long"), stones = tex("gravel"), grains = tex("sand"), sun_dir = sun_dir, dvt = divots, heights = _heights, field = _field})
 
 func _ready() -> void:
 	divots.resize(12)
@@ -85,10 +98,15 @@ func _ready() -> void:
 	_ground()
 	_ridges()
 	_lakes()
+	if Course.seas or look.has("plots"): add_child(Far.new(self))
+	if Course.about.has("houses"): add_child(Town.new(self, Course.about.houses))
+	if Course.cuts:
+		banks = Banks.new(self)
+		add_child(banks)
 	_plants()
 	_grass()
 	_flags()
-	_house()
+	if not Course.about.has("houses"): _house()
 	_bridges()
 	if Course.mats:
 		bays = Bays.new(self)
@@ -96,11 +114,12 @@ func _ready() -> void:
 	_leaves()
 	wild = Wild.new(self)
 	add_child(wild)
-	for m: ShaderMaterial in [ground_mat, _lake] + _cups + grass.map(func(g: Dictionary) -> ShaderMaterial: return g.mat):
+	for m in _shape:
 		m.set_shader_parameter("autumn", look.autumn)
 		m.set_shader_parameter("frost", look.frost)
 		m.set_shader_parameter("straw", look.get("straw", 0.0))
 		m.set_shader_parameter("lush", look.get("lush", 0.0))
+		m.set_shader_parameter("dry", look.get("dry", 0.0))
 		m.set_shader_parameter("first", float(Course.about.get("rough", 13)))
 		if look.has("sand"): m.set_shader_parameter("sand_c", look.sand)
 		if _woods: m.set_shader_parameter("woods", _woods)
@@ -204,7 +223,7 @@ func _ground() -> void:
 	nrm.fill(Vector3.UP)
 	var far := {.12: _coarse(N, 2), .3: _coarse(N, 4), .8: _coarse(N, 8)}
 	var m := _cells(pts, nrm, idx, far)
-	ground_mat = shader_mat("ground", {mown = tex("turf_mown"), long_t = tex("turf_long"), stones = tex("gravel"), grains = tex("sand"), sun_dir = sun_dir, dvt = divots, heights = _heights, field = _field})
+	ground_mat = turf("ground")
 	for j in Course.NZ / N:
 		for i in Course.NX / N:
 			var low := 1e9
@@ -216,6 +235,25 @@ func _ground() -> void:
 					high = maxf(high, y)
 			# the four cells round a pin are drawn apart, with the cup cut out of them
 			var mine: Mesh = m
+			var corner := Vector3(Course.X0 + i * N * Course.CELL, 0, Course.Z0 + j * N * Course.CELL)
+			var holed := Banks.cells(i * N, j * N, N) if Course.cuts else {}
+			if holed: # the cells round a pot or a stream are drawn apart as well, with a sharp edge
+				var gone := {}
+				for q: Vector2i in holed: gone[q] = true
+				var levels := {}
+				for step: int in [2, 4, 8]: levels[far.keys()[[2, 4, 8].find(step)]] = _coarse(N, step, gone)
+				mine = _cells(pts, nrm, _coarse(N, 1, gone), levels)
+				var edge := PackedInt32Array()
+				for q: Vector2i in holed:
+					if not holed[q]: continue
+					var k := q.y * (N + 1) + q.x
+					edge.append_array([k, k + 1, k + N + 1, k + 1, k + N + 2, k + N + 1])
+				if edge:
+					var cut := turf("ground_cut")
+					Banks.tell(cut, Vector2(corner.x, corner.z) + Vector2.ONE * N * Course.CELL / 2, N * Course.CELL / 2)
+					_cups.append(cut)
+					var rim := put(_cells(pts, nrm, edge), cut, corner, false)
+					rim.custom_aabb = AABB(Vector3(0, low - 1, 0), Vector3(N * Course.CELL, high - low + 2, N * Course.CELL))
 			for h: Dictionary in Course.holes:
 				var c := Vector2i(((h.pin - Vector2(Course.X0, Course.Z0)) / Course.CELL).round()) - Vector2i(1, 1) - Vector2i(i * N, j * N)
 				if c.x < -1 or c.y < -1 or c.x >= N or c.y >= N: continue
@@ -231,9 +269,15 @@ func _ground() -> void:
 				if cut.is_empty(): continue
 				var rest: PackedInt32Array = mine.surface_get_arrays(0)[Mesh.ARRAY_INDEX]
 				for k in cut:
+					if holed: # they are not where they would be
+						var first := pts.find(Vector3(k / 6 % N * Course.CELL, 0, k / 6 / N * Course.CELL))
+						k = -1
+						for t in range(0, rest.size(), 6): if rest[t] == first and rest[t + 1] == first + 1: k = t; break
+						if k < 0: continue
 					for t in 6: rest[k + t] = rest[k] # flattened to nothing
 				mine = _cells(pts, nrm, rest)
-				var cm := shader_mat("ground_cup", {mown = tex("turf_mown"), long_t = tex("turf_long"), stones = tex("gravel"), grains = tex("sand"), sun_dir = sun_dir, dvt = divots, heights = _heights, field = _field, pin = h.pin})
+				var cm := turf("ground_cup")
+				cm.set_shader_parameter("pin", h.pin)
 				_cups.append(cm)
 				var near := put(_cells(pts, nrm, out), cm, Vector3(Course.X0 + i * N * Course.CELL, 0, Course.Z0 + j * N * Course.CELL), false)
 				near.custom_aabb = AABB(Vector3(c.x * Course.CELL, Course.ground(h.pin.x, h.pin.y) - 1, c.y * Course.CELL), Vector3(4, 2, 4))
@@ -241,12 +285,27 @@ func _ground() -> void:
 			o.custom_aabb = AABB(Vector3(0, low - 1, 0), Vector3(N * Course.CELL, high - low + 2, N * Course.CELL))
 
 ## The same square in fewer, larger pieces, for when it is far away. Its rim keeps every point, so squares always meet without gaps.
-func _coarse(n: int, step: int) -> PackedInt32Array:
+## gone: cells that are left out. The pieces round them stay small.
+func _coarse(n: int, step: int, gone := {}) -> PackedInt32Array:
 	var out := PackedInt32Array()
+	var fine := {}
+	for q: Vector2i in gone: fine[q / step] = true
 	for j in range(0, n, step):
 		for i in range(0, n, step):
+			var b := Vector2i(i, j) / step
+			if fine.has(b):
+				for y in step:
+					for x in step:
+						if gone.has(Vector2i(i + x, j + y)): continue
+						var k := (j + y) * (n + 1) + i + x
+						out.append_array([k, k + 1, k + n + 1, k + 1, k + n + 2, k + n + 1])
+				continue
+			if step == 1:
+				var k := j * (n + 1) + i
+				out.append_array([k, k + 1, k + n + 1, k + 1, k + n + 2, k + n + 1])
+				continue
 			var rim: Array[Vector2i] = []
-			for q: Array in [[Vector2i(i, j), Vector2i(1, 0), j == 0], [Vector2i(i + step, j), Vector2i(0, 1), i + step == n], [Vector2i(i + step, j + step), Vector2i(-1, 0), j + step == n], [Vector2i(i, j + step), Vector2i(0, -1), i == 0]]:
+			for q: Array in [[Vector2i(i, j), Vector2i(1, 0), j == 0 or fine.has(b + Vector2i(0, -1))], [Vector2i(i + step, j), Vector2i(0, 1), i + step == n or fine.has(b + Vector2i(1, 0))], [Vector2i(i + step, j + step), Vector2i(-1, 0), j + step == n or fine.has(b + Vector2i(0, 1))], [Vector2i(i, j + step), Vector2i(0, -1), i == 0 or fine.has(b + Vector2i(-1, 0))]]:
 				for t in range(0, step, 1 if q[2] else step): rim.append(q[0] + q[1] * t)
 			var at := func(p: Vector2i) -> int: return p.y * (n + 1) + p.x
 			if rim.size() == 4: out.append_array([at.call(rim[0]), at.call(rim[1]), at.call(rim[3]), at.call(rim[1]), at.call(rim[2]), at.call(rim[3])])
@@ -265,6 +324,7 @@ func _cells(pts: PackedVector3Array, nrm: PackedVector3Array, idx: PackedInt32Ar
 	m.add_surface_from_arrays(Mesh.PRIMITIVE_TRIANGLES, arr, [], far)
 	return m
 
+var ripples: NoiseTexture2D
 func _lakes() -> void:
 	var n := FastNoiseLite.new()
 	n.frequency = .02
@@ -276,6 +336,7 @@ func _lakes() -> void:
 	t.bump_strength = 6
 	t.generate_mipmaps = true
 	t.noise = n
+	ripples = t
 	_rings.resize(RINGS)
 	mirror = SubViewport.new()
 	mirror.use_hdr_2d = true # plain light values, so the main picture does the colouring once
@@ -292,7 +353,7 @@ func _lakes() -> void:
 	e.adjustment_enabled = false
 	_mirror_cam.environment = e
 	mirror.add_child(_mirror_cam)
-	_lake = shader_mat("lake", {heights = _heights, field = _field, ripples = t, sun_dir = sun_dir, mirror = mirror.get_texture()})
+	_lake = on_land("lake", {heights = _heights, field = _field, ripples = t, sun_dir = sun_dir, mirror = mirror.get_texture()})
 	var disc := _disc()
 	for l: Array in Course.lakes:
 		var o := put(disc, _lake, Vector3(l[0], Course.WATER, l[1]), false)
@@ -323,6 +384,7 @@ func water(dt: float, eye: Vector3) -> void:
 		_rings[i].z += dt
 		if _rings[i].z > 3 + 5 * _rings[i].w: _rings[i] = Vector4.ZERO
 	_lake.set_shader_parameter("rings", _rings)
+	if banks: for m in banks.waters: m.set_shader_parameter("rings", _rings)
 
 var _look := 0
 var _wet := false
@@ -513,14 +575,18 @@ func _disc() -> ArrayMesh:
 	return st.commit()
 
 func _ridges() -> void:
+	var mid := Vector2(Course.X0 + Course.X1, Course.Z0 + Course.Z1) / 2
+	var more := maxf(1, Vector2(Course.X1, Course.Z1).distance_to(mid) / 780) # further off round a longer course
 	for q: Array in [[930.0, 62.0, look.hills[0]], [1350.0, 135.0, look.hills[1]]]:
 		var st := SurfaceTool.new()
 		st.begin(Mesh.PRIMITIVE_TRIANGLE_STRIP)
 		for i in 161:
 			var a := i / 160.0 * TAU
 			var y: float = q[1] * (.55 + .25 * sin(a * 3 + q[0]) + .15 * sin(a * 7 + 1) + .06 * sin(a * 17))
-			var x: float = cos(a) * q[0]
-			var z: float = -48 + sin(a) * q[0]
+			y *= look.get("high", 1.0) * more
+			var x: float = mid.x + cos(a) * q[0] * more
+			var z: float = mid.y + sin(a) * q[0] * more
+			if Course.seas and Course.at_sea(Vector2(x, z)): y = -10 # only the open horizon
 			st.add_vertex(Vector3(x, -20, z))
 			st.add_vertex(Vector3(x, y, z))
 		var m := plain(q[2])
@@ -660,7 +726,7 @@ func _grass() -> void:
 		o.custom_aabb = AABB(Vector3(-700, -50, -700), Vector3(1400, 200, 1400))
 		o.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
 		o.layers = GRASS
-		var mat := shader_mat("grass", {heights = _heights, field = _field, size = q[0], wide = q[4], kind = grass.size(), sun_dir = sun_dir, dvt = divots})
+		var mat := on_land("grass", {heights = _heights, field = _field, size = q[0], wide = q[4], kind = grass.size(), sun_dir = sun_dir, dvt = divots})
 		var over := PackedVector4Array([Vector4.ZERO, Vector4.ZERO])
 		for i in mini(2, Course.links.size()):
 			var l: Dictionary = Course.links[i]
@@ -789,6 +855,9 @@ func _bridges() -> void:
 	var timber := plain(Color("6b543c"))
 	var dark := plain(Color("14130f"))
 	for q: Dictionary in Course.links:
+		if q.get("hump"):
+			banks.bridge(q)
+			continue
 		var a := Vector3(q.a.x, q.ya, q.a.y)
 		var b := Vector3(q.b.x, q.yb, q.b.y)
 		var root := Node3D.new()
@@ -878,9 +947,8 @@ func set_wind(w: Vector2) -> void:
 	for f in flags: (f.material_override as ShaderMaterial).set_shader_parameter("blow", w.length())
 	for g in grass:
 		g.mat.set_shader_parameter("wind", w.limit_length(6) * .22) # any harder and the blades lie flat
-		g.mat.set_shader_parameter("drift", w * 1.6)
 	_breeze = w
-	for m: ShaderMaterial in [ground_mat, _lake] + _cups: m.set_shader_parameter("drift", w * 1.6)
+	for m in _shape: m.set_shader_parameter("drift", w * 1.6)
 	_lake.set_shader_parameter("blow", w.length())
 	var p: ParticleProcessMaterial = leaves.process_material
 	p.direction = Vector3(w.x, .05, w.y).normalized()
@@ -898,6 +966,7 @@ func follow(cam: Camera3D, ball: Vector3, contour: float) -> void:
 		g.mat.set_shader_parameter("ball", ball)
 	for m: ShaderMaterial in [ground_mat] + _cups: m.set_shader_parameter("contour", contour)
 	# they start upwind, so they blow past you
+	cam.far = maxf(2500, 2 * Vector2(Course.X1 - Course.X0, Course.Z1 - Course.Z0).length())
 	leaves.position = Vector3(cam.position.x, Course.ground(cam.position.x, cam.position.z) + 6.5, cam.position.z) - Vector3(_breeze.x, 0, _breeze.y) * 3 + Vector3(d.x, 0, d.z) * 11
 	_reflect(cam)
 

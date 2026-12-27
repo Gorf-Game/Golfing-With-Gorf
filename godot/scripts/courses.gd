@@ -147,7 +147,8 @@ const LOOKS := {
 		sky = {low = Vector3(.86, .68, .47), mid = Vector3(.42, .53, .66), top = Vector3(.13, .26, .48), glow = Vector3(.62, .34, .10), sunlit = Vector3(.92, .60, .32), earth = Vector3(.16, .11, .05)}},
 	"winter": {sun = Vector3(-.80, .22, -.42), colour = Color(1.0, .84, .66), energy = 2.2, ambient = .56, haze = Color(.40, .47, .56), fog = .0012, rich = 1.0, hills = [Color("8d98a2"), Color("a7b0b7")],
 		autumn = 0.0, bare = true, frost = 1.0, leaves = 0, falling = [Color("8a7a5a")],
-		sky = {low = Vector3(.60, .57, .55), mid = Vector3(.27, .39, .54), top = Vector3(.09, .19, .37), glow = Vector3(.44, .26, .13), shaded = Vector3(.25, .30, .38), sunlit = Vector3(.56, .43, .32), earth = Vector3(.30, .33, .35), clouds = .70}},	"spring": {sun = Vector3(-.62, .46, -.55), colour = Color(1.0, .89, .70), energy = 2.4, ambient = .74, haze = Color(.50, .58, .62), fog = .0008, rich = 1.10, hills = [Color("7f9478"), Color("a3b0a2")],
+		sky = {low = Vector3(.60, .57, .55), mid = Vector3(.27, .39, .54), top = Vector3(.09, .19, .37), glow = Vector3(.44, .26, .13), shaded = Vector3(.25, .30, .38), sunlit = Vector3(.56, .43, .32), earth = Vector3(.30, .33, .35), clouds = .70}},
+	"spring": {sun = Vector3(-.62, .46, -.55), colour = Color(1.0, .89, .70), energy = 2.4, ambient = .74, haze = Color(.50, .58, .62), fog = .0008, rich = 1.10, hills = [Color("7f9478"), Color("a3b0a2")],
 		autumn = 0.0, bare = false, frost = 0.0, leaves = 130, falling = [Color("f3e3ea"), Color("eaa6c2"), Color("f6f0ee"), Color("d96a9a")], straw = 1.0, lush = .85, sand = Vector3(.80, .775, .72), blooms = ["gorse", "birch"],
 		wall = Color("ece9df"), roof = Color("4a5450"), flag = Vector3(.78, .56, .03),
 		sky = {low = Vector3(.70, .73, .72), mid = Vector3(.30, .52, .78), top = Vector3(.08, .24, .55), glow = Vector3(.42, .28, .13), sunlit = Vector3(.82, .72, .56), clouds = .70}},
@@ -155,8 +156,16 @@ const LOOKS := {
 		autumn = 0.0, bare = false, frost = 0.0, leaves = 0, falling = [Color("7f8a3a")], lush = .7, sand = Vector3(.74, .67, .53),
 		wall = Color("eadfc6"), roof = Color("a4532f"), flag = Vector3(.70, .70, .66),
 		sky = {low = Vector3(.66, .76, .80), mid = Vector3(.24, .52, .80), top = Vector3(.05, .22, .56), glow = Vector3(.36, .28, .16), sunlit = Vector3(.88, .80, .66), clouds = .69}},
+	"links": {sun = Vector3(-.72, .38, -.30), colour = Color(1.0, .90, .74), energy = 2.45, ambient = .80, haze = Color(.55, .60, .64), fog = .0006, rich = 1.04, hills = [Color("939a88"), Color("aab0ab")], high = .35,
+		autumn = 0.0, bare = false, frost = 0.0, leaves = 0, falling = [Color("7f8a3a")], dry = 1.0, plots = 1.0, sand = Vector3(.66, .59, .45), blooms = [],
+		wall = Color("b9a98a"), roof = Color("5a5f66"), flag = Vector3(.72, .56, .04),
+		sky = {low = Vector3(.72, .74, .73), mid = Vector3(.32, .50, .70), top = Vector3(.09, .24, .48), glow = Vector3(.44, .32, .17), shaded = Vector3(.34, .38, .43), sunlit = Vector3(.86, .78, .64), earth = Vector3(.30, .32, .27), clouds = .60}},
 
 }
+
+## The places in ALL of the courses you play a round on: all but the driving range.
+static func played() -> Array:
+	return range(ALL.size()).filter(func(i: int) -> bool: return not ALL[i].has("mats"))
 
 ## The place of the driving range in ALL.
 static func practice() -> int:
@@ -172,4 +181,7 @@ const ALL := [
 	{name = "Pinebloom", time = "Spring", season = "spring", plan = PLAN_SPRING, lakes = LAKES_SPRING, house = HOUSE_SPRING, bridges = BRIDGES_SPRING, at = Vector2(4210, 1980), rolls = .8, hills = 1.2, trees = 3900, woods = 1.15, hollow = 120.0, wide = 19, rough = 20, bushes = 2600, fall = 20.0, rim = 8.0, layout = 2},
 	{name = "Palmwater", time = "Midsummer", season = "south", plan = PLAN_SOUTH, lakes = LAKES_SOUTH, house = HOUSE_SOUTH, at = Vector2(-3080, -2210), rolls = .6, hills = .45, trees = 2300, woods = .5, bushes = 300},
 	{name = "Driving range", time = "Late summer", season = "summer", plan = PLAN_RANGE, lakes = [[39.0, 181.0, 15.0, 10.0, .2, 12.0]], house = [0.0, 346.0, 13.0, 6.0, 0.0, 4.2], mats = MATS, marks = MARKS, at = Vector2(610, 940), rolls = .35, hills = .5, mix = [.3, .12, .2, .38], trees = 1100, woods = 1.1, bushes = 160, hollow = 24.0},
+	{name = "Auldmarram", time = "By the sea", season = "links", plan = Auldmarram.PLAN, twins = Auldmarram.TWINS, land = Auldmarram.LAND, pots = Auldmarram.POTS, out = Auldmarram.OUT, roads = Auldmarram.PATHS, houses = Auldmarram.HOUSES, sea = Auldmarram.SEA, shore = {sand = 26.0, rise = 46.0, dunes = 3.2, bed = .06}, lakes = [],
+		streams = [{at = Auldmarram.BURNS[0], wide = 2.7, bank = .85, deep = .45, wall = true, pace = .9}], bridges = [[-190.2, 1045.9, -176.0, 1046.5, .3, .75], [-85.6, 970.6, -82.9, 977.8, .5, .3], [-209.0, 991.8, -202.1, 996.1, .5, .3], [-168.6, 955.7, -163.9, 949.4, .5, .3], [-182.0, 1071.5, -178.0, 1077.1, .6, .3]],
+		house = [84.4, 1158.4, 13.0, 6.0, .945, 8.6], at = Vector2(1730, -860), rolls = .62, hills = .30, rim = 3.0, trees = 0, bushes = 3600, rough = 9},
 ]
