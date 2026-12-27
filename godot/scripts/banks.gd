@@ -215,12 +215,12 @@ func _wall(s: SurfaceTool, q: Dictionary, way: Array[Vector2], k: int, side: flo
 func _slope(s: SurfaceTool, q: Dictionary, way: Array[Vector2], k: int, side: float) -> void:
 	var wide: float = q.bank * Course.SIDE + .5
 	var at := func(i: int, e: int) -> Vector3:
-		var in_ := wide * e / 5 - .08
+		var in_ := wide * e / 5 - .08 if e >= 0 else -.45 # a hem under the turf, so that no gap shows between them
 		var out := way[i].orthogonal() * -side
 		var p: Vector2 = q.pts[i] + out * (q.half[i] - in_)
 		var edge: Vector2 = q.pts[i] + out * q.half[i]
-		var y: float = Course._mesh(p.x, p.y) - .01 if e == 0 else Course._floor([-1, q, q.y[i], "stream", 0.0], -in_) + (Course._mesh(edge.x, edge.y) - q.y[i] - q.bank) * (1 - Course.ss(0, Course.STEEP if q.step else wide, in_))
-		if q.step and e and e < 5: # rough rock, standing out here and there
+		var y: float = Course._mesh(p.x, p.y) - (.01 if e == 0 else .10) if e <= 0 else Course._floor([-1, q, q.y[i], "stream", 0.0], -in_) + (Course._mesh(edge.x, edge.y) - q.y[i] - q.bank) * (1 - Course.ss(0, Course.STEEP if q.step else wide, in_))
+		if q.step and e > 0 and e < 5: # rough rock, standing out here and there
 			var much: float = minf(.42, q.over[i] * .3)
 			var bulge := much * (sin(q.s[i] * 1.9 + e * 2.3 + side) * .5 + sin(q.s[i] * .83 + e * 1.1) * .5 + .35)
 			p -= out * bulge
@@ -230,9 +230,10 @@ func _slope(s: SurfaceTool, q: Dictionary, way: Array[Vector2], k: int, side: fl
 	var to: Vector2 = way[k].orthogonal() * side
 	var open_ := Vector3(to.x, .8, to.y) # over the water, and up
 	var normal := func(i: int, e: int) -> Vector3: # as the bank really lies, so that the light falls on it as on the ground
+		e = maxi(e, 0)
 		var up: Vector3 = (at.call(mini(i + 1, n), e) - at.call(maxi(i - 1, 0), e)).cross(at.call(i, mini(e + 1, 5)) - at.call(i, maxi(e - 1, 0)))
 		return (up if up.dot(open_) > 0 else -up).normalized()
-	for e in 5:
+	for e in range(-1, 5):
 		for three: Array in [[[0, 0], [1, 0], [1, 1]], [[0, 0], [1, 1], [0, 1]]]:
 			var p: Array = three.map(func(v: Array) -> Vector3: return at.call(k + v[0], e + v[1]))
 			if (p[2] - p[0]).cross(p[1] - p[0]).dot(open_) < 0: three.reverse() # the lit side is the upper one

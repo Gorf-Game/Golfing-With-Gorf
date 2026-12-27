@@ -24,21 +24,37 @@ varying vec3 at;
 varying vec3 way_out;
 #include "weave.gdshaderinc"
 uniform float belly = 0.0; // for tops and trousers: -1 slim, 1 heavy
+uniform float woman = 0.0; // 1: the shape of a woman
+uniform bool skirt = false; // hangs from the hips
+uniform float seated = 0.0; // the skirt lies over the legs then
 uniform vec3 lean = vec3(0.0, 1.0, 0.0); // which way the trunk goes
 uniform vec3 across = vec3(1.0, 0.0, 0.0); // and its right side
 
 // How much a heavy body gains to the side, in front and behind, every 8 cm (a little less beside the hip, where the thigh already widens) from the thighs at 0.80 m up to the neck at 1.52 m.
 const vec3 GIRTH[10] = {vec3(0.0), vec3(-0.012, 0.024, 0.012), vec3(0.027, 0.064, 0.022), vec3(0.052, 0.106, 0.024), vec3(0.049, 0.106, 0.021), vec3(0.038, 0.080, 0.023), vec3(0.026, 0.052, 0.024), vec3(0.014, 0.026, 0.020), vec3(0.003, 0.008, 0.010), vec3(0.0)};
 
+// What a woman has more or less, at the same heights, after the bones have made everything narrower.
+const vec3 CURVES[10] = {vec3(0.000, 0.000, 0.000), vec3(0.018, 0.002, 0.016), vec3(0.019, 0.004, 0.011), vec3(0.004, 0.000, -0.006), vec3(-0.007, -0.006, -0.012), vec3(-0.006, -0.002, -0.008), vec3(-0.004, 0.000, -0.004), vec3(-0.002, 0.000, -0.003), vec3(0.0), vec3(0.0)};
+
+vec3 ways(int i) { return GIRTH[i] * (belly > 0.0 ? belly : belly * 0.36) * mix(vec3(1.0), vec3(1.15, 0.78, 1.25), woman) + CURVES[i] * woman; }
+
+// The chest of a woman: how far it stands out, and how that changes to the side and upwards.
+vec3 bust(vec3 p) {
+	float side = abs(p.x) - 0.058, up = p.y - 1.262, tall = up > 0.0 ? 0.078 : 0.050;
+	float h = (0.034 + 0.012 * belly) * exp(-side * side / 0.0042 - up * up / (tall * tall)) * smoothstep(0.02, -0.05, p.z);
+	return vec3(h, -2.0 * side / 0.0042 * h * sign(p.x), -2.0 * up / (tall * tall) * h);
+}
+
 vec3 girth(vec3 p) { // away from the middle, not along NORMAL: that pulls pockets and hems apart
+	if (skirt) p.y = max(p.y, 0.88); // it goes on down as wide as the hips
 	float t = clamp((p.y - 0.80) / 0.08, 0.0, 8.999), f = fract(t);
 	int i = int(t);
-	vec3 a = GIRTH[max(i - 1, 0)], b = GIRTH[i], c = GIRTH[i + 1], d = GIRTH[min(i + 2, 9)];
+	vec3 a = ways(max(i - 1, 0)), b = ways(i), c = ways(i + 1), d = ways(min(i + 2, 9));
 	vec3 g = b + 0.5 * f * (c - a + f * (2.0 * a - 5.0 * b + 4.0 * c - d + f * (3.0 * (b - c) + d - a)));
 	float r = length(p.xz), side = abs(p.x);
 	vec2 way = p.xz / max(r, 0.02), much = way * way;
-	float out_ = (much.x * g.x + much.y * (way.y < 0.0 ? g.y : g.z)) * (1.0 - smoothstep(0.17, 0.23, side)) * (belly > 0.0 ? belly : belly * 0.36);
-	out_ += belly * (belly > 0.0 ? 0.011 : 0.005) * smoothstep(1.43, 1.48, p.y) * (1.0 - smoothstep(0.09, 0.14, r)); // the neck: the same in shaders/face.gdshader
+	float out_ = (much.x * g.x + much.y * (way.y < 0.0 ? g.y : g.z)) * (skirt && p.y < 0.96 ? 1.0 : 1.0 - smoothstep(0.17, 0.23, side));
+	out_ += (belly * (belly > 0.0 ? 0.011 : 0.005) - 0.005 * woman) * smoothstep(1.43, 1.48, p.y) * (1.0 - smoothstep(0.09, 0.14, r)); // the neck: the same in shaders/face.gdshader
 	float off = (side - 0.105) / 0.050, slope = max(belly, 0.0) * 0.011 * smoothstep(1.36, 1.46, p.y) * exp(-off * off); // from the neck to the shoulder
 	return vec3(way.x * out_, slope, way.y * out_);
 }
@@ -46,11 +62,12 @@ vec3 girth(vec3 p) { // away from the middle, not along NORMAL: that pulls pocke
 void vertex() {
 	at = vec3(UV, UV2.x);
 	way_out = CUSTOM0.xyz;
-	if (belly != 0.0) {
-		vec3 more = girth(at);
+	if (skirt && seated > 0.0) VERTEX += lean * seated * smoothstep(0.90, 0.72, at.y) * (at.z < 0.0 ? min(at.z + 0.092 + 0.030 * max(belly, 0.0), 0.0) : max(at.z - 0.060, 0.0));
+	if (belly != 0.0 || woman > 0.0) {
+		vec3 more = girth(at), chest = woman > 0.0 && at.z < 0.02 ? bust(at) : vec3(0.0);
 		float slope = (dot(girth(at + vec3(0.0, 0.01, 0.0)) - girth(at - vec3(0.0, 0.01, 0.0)), vec3(at.x, 0.0, at.z)) / max(length(at.xz), 0.02)) / 0.02;
-		VERTEX += across * more.x + lean * more.y + cross(across, lean) * more.z;
-		NORMAL = normalize(NORMAL - lean * slope);
+		VERTEX += across * more.x + lean * more.y + cross(across, lean) * (more.z - chest.x);
+		NORMAL = normalize(NORMAL - lean * (slope + chest.z) - across * chest.y);
 	}
 }
 
@@ -113,6 +130,7 @@ void fragment() {
 		float d = abs(abs(at.x) - 0.0235) - 0.0030, w = fwidth(d) + 0.0001;
 		second = smoothstep(w, -w, d) * step(1.300, at.y) * step(at.y, 1.450);
 	}
+	if (skirt && made == 8) second = max(second, band(at.y - 0.590, 0.018)); // the hem of a dress
 	c = mix(c, green, second);
 	c = mix(c, red, step(0.5, COLOR.r));
 	c = mix(c, blue, step(0.5, COLOR.b));

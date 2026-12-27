@@ -117,10 +117,11 @@ CHEST = [(-0.02, 0.150, 0.0, 0.108), (0.06, 0.146, 0.0, 0.102), (0.16, 0.140, -0
 HIPS = [(-0.15, 0.100, 0.004, 0.085), (-0.09, 0.158, 0.006, 0.112), (-0.02, 0.164, 0.006, 0.116), (0.05, 0.152, 0.0, 0.106), (0.10, 0.146, 0.0, 0.100)]
 
 
-def torso(p, more=0.0):
+def torso(p, more=0.0, cap=True):
+    """cap: with the round of the shoulders, for a sleeve to join on to."""
     q = side(p)
     d = outline(p, CHEST, 0.66)
-    d = join(d, rod(q, (0.05, HIP + 0.525, 0.014), SHOULDER + [-0.012, -0.012, 0.004], 0.040, 0.052), 0.05)
+    d = join(d, rod(q, (0.05, HIP + 0.525, 0.014), SHOULDER + ([-0.012, -0.012, 0.004] if cap else [-0.034, -0.004, 0.004]), 0.040, 0.052 if cap else 0.040), 0.05)
     return d - more
 
 
@@ -261,21 +262,47 @@ def folds(p, d, how=0.0022):
     return d + how * bumps(p * [1, 0.45, 1], 0.12, 7) + how * 0.5 * bumps(p, 0.055, 9)
 
 
-def collar(p, tall=0.046, thick=0.0060, out=0.018, gap=True):
+def collar(p, tall=0.046, thick=0.0060, out=0.018, gap=True, down=0.055):
     y = p[..., 1] - (HIP + 0.548) - (p[..., 2] - 0.014) * 0.30
     r = np.hypot(p[..., 0] / 1.0, (p[..., 2] - 0.013) / 0.96)
-    low = 0.012 + 0.055 * step(0.0, 0.055, p[..., 2])  # at the back it goes on down into the shirt, or there is a slit under it; shaders/cloth.gdshader gives that part the shirt's colour
+    low = 0.012 + down * step(0.0, 0.055, p[..., 2])  # at the back it goes on down into the shirt, or there is a slit under it; shaders/cloth.gdshader gives that part the shirt's colour
     ring = np.maximum(np.abs(r - 0.064 - out * step(tall, 0, y)) - thick, np.maximum(-y - low, y - tall))
     if gap:
         ring = cut(ring, np.maximum(np.abs(p[..., 0]) - 0.012 - 0.5 * np.maximum(y, 0), p[..., 2] + 0.02), 0.004)
     return ring
 
 
+SKIRT = [(-0.40, 0.226, 0.004, 0.176), (-0.28, 0.208, 0.004, 0.158), (-0.15, 0.188, 0.005, 0.138), (-0.06, 0.172, 0.006, 0.122), (0.0, 0.162, 0.005, 0.114), (0.06, 0.150, 0.0, 0.104), (0.12, 0.143, 0.0, 0.098)]
+HEM = 0.590
+
+
+def skirt(p, loose, up):
+    """A skirt with pleats, and the shorts under it. up: where it ends above the hip."""
+    q = side(p)
+    y = p[..., 1] - HIP
+    a = np.arctan2(p[..., 0] / 0.17, p[..., 2] / 0.125)
+    f = (a * 11 / np.pi) % 1
+    pleat = np.minimum(f / 0.22, (1 - f) / 0.78)  # each lies over the next
+    d = outline(p, SKIRT, 0.7) - loose + (0.0085 * pleat - 0.004) * step(-0.05, -0.20, y)
+    d = np.maximum(d, -(d + 0.0080 + 0.03 * step(-0.10, -0.04, y)))
+    d = both(d, HEM - p[..., 1], 0.003)
+    return np.minimum(both(d, y - up, 0.003), shorts(p))
+
+
+def shorts(p):
+    q = side(p)
+    return both(join(rod(q, LEG[0], LEG[1], 0.088, 0.062), outline(p, HIPS, 0.7), 0.04), np.maximum(HEM + 0.060 - p[..., 1], p[..., 1] - HIP + 0.02), 0.004)
+
+
 def top(kind):
     def f(p):
         q = side(p)
-        loose = {"tee": 0.014, "polo": 0.013, "long": 0.013, "jumper": 0.022, "vest": 0.019, "hoodie": 0.026}[kind]
-        d = torso(p, loose)
+        loose = {"sleeveless": 0.008, "fitted": 0.008, "dress": 0.008, "tee": 0.014, "polo": 0.013, "long": 0.013, "jumper": 0.022, "vest": 0.019, "hoodie": 0.026}[kind]
+        bare = kind in ("sleeveless", "dress")
+        more = 0.0
+        if kind in ("sleeveless", "fitted", "dress"):  # a tight shirt needs room at the back of the neck
+            more = 0.010 * np.exp(-((p[..., 1] - HIP - 0.505) / 0.050) ** 2 - (p[..., 0] / 0.075) ** 2) * step(0.0, 0.05, p[..., 2])
+        d = torso(p, loose + more, not bare)
         t = along(p, SHOULDER, ELBOW)
         if kind in ("tee", "polo"):
             end = 0.185 if kind == "tee" else 0.170
@@ -283,6 +310,11 @@ def top(kind):
             s = both(s, t - end, 0.004)
             if kind == "polo":
                 s = np.minimum(s, both(rod(q, SHOULDER, ELBOW, 0.054 + loose * 0.9, 0.052 + loose), np.maximum(t - end - 0.004, end - 0.020 - t), 0.003))
+        elif bare:
+            s = both(rod(q, SHOULDER + [-0.02, 0, 0], ELBOW, 0.050, 0.050), t - 0.010, 0.006)
+        elif kind == "fitted":
+            s = both(rod(q, SHOULDER + [0, -0.004, 0], ELBOW, 0.056, 0.053), t - 0.105, 0.004)
+            s = np.minimum(s, both(rod(q, SHOULDER, ELBOW, 0.0585, 0.0555), np.maximum(t - 0.108, 0.094 - t), 0.003))
         elif kind == "vest":
             s = both(rod(q, SHOULDER + [0, -0.004, 0], ELBOW, 0.052 + 0.011, 0.050 + 0.012), t - 0.170, 0.004)
         else:
@@ -299,6 +331,9 @@ def top(kind):
             d = join(d, folds(p, outline(p, [(low - 0.02, 0.166, 0.005, 0.118), (0.0, 0.166, 0.004, 0.118), (0.10, 0.156, 0.002, 0.110), (0.24, 0.110, 0, 0.070)], 0.66) - loose * 0.6), 0.03)
             rib = both(outline(p, [(low - 0.02, 0.160, 0.005, 0.113), (0.1, 0.160, 0.004, 0.113)], 0.66) - loose * 0.72, np.maximum(low - y, y - low - 0.045), 0.004)
             d = np.minimum(both(d, low + 0.004 - y, 0.004), rib)
+        elif kind == "dress":
+            d = both(d, 0.07 - y, 0.003)
+            d = np.minimum(join(d, both(skirt(p, 0.007, 0.115), -y - 0.05, 0.002), 0.02), skirt(p, 0.007, 0.115))
         else:
             d = both(d, low - y, 0.004)
         # room for the neck
@@ -310,8 +345,8 @@ def top(kind):
             under = torso(p, 0.008)
             under = both(cut(under, hole), np.maximum(HIP + 0.30 - p[..., 1], q[..., 0] - 0.10), 0.003)
             d = np.minimum(np.minimum(d, under), collar(p))
-        elif kind in ("polo", "long"):
-            d = np.minimum(d, collar(p))
+        elif kind in ("polo", "long", "sleeveless", "fitted", "dress"):
+            d = np.minimum(d, collar(p, down=0.055))
             d = np.minimum(d, both(torso(p, loose + 0.0025), np.maximum(np.maximum(q[..., 0] - 0.014, HIP + 0.40 - p[..., 1]), np.maximum(p[..., 2], p[..., 1] - HIP - 0.535)), 0.002))
         elif kind == "tee":
             d = np.minimum(d, collar(p, 0.010, 0.0045, 0.006, False))
@@ -338,8 +373,10 @@ def second_colour(kind):
         far = along(p, ELBOW, HAND)
         out = side(p)[..., 0]
         d = np.full(p.shape[:-1], 1.0)
-        if kind in ("polo", "long", "vest"):
-            d = np.minimum(d, collar(p))
+        if kind in ("polo", "long", "vest", "sleeveless", "fitted", "dress"):
+            d = np.minimum(d, collar(p, down=0.055))
+        if kind == "fitted":
+            d = np.minimum(d, np.maximum(0.094 - t, 0.2 - out))
         if kind == "tee":
             d = np.minimum(d, collar(p, 0.010, 0.0045, 0.006, False))
         if kind == "jumper":
@@ -380,6 +417,11 @@ def bottom(kind):
         buckle = np.maximum(np.maximum(np.abs(p[..., 0]) - 0.022, np.abs(y - HIP - 0.040) - 0.014), np.abs(p[..., 2] + 0.121) - 0.004)
         return np.minimum(np.minimum(d, belt), buckle)
     return f
+
+
+def skort(p):
+    d = folds(p, skirt(p, 0.007, 0.052), 0.0012)
+    return np.minimum(d, both(outline(p, HIPS, 0.7) - 0.0145, np.abs(p[..., 1] - HIP - 0.036) - 0.018, 0.003))  # its waistband
 
 
 def belt_colour(p):
@@ -487,6 +529,16 @@ def weights(p, arms=True, legs=True):
     return o
 
 
+def swing(p, top):
+    """A skirt goes along with both legs, more with the nearer one; the shorts under it like any others."""
+    o = weights(p, top, False)
+    s = step(0.955, 0.80, p[:, 1]) * (o[:, 0] > 0.5)
+    r = np.where(np.abs(shorts(p)) < 0.003, step(-0.02, 0.02, p[:, 0]), step(-0.055, 0.055, p[:, 0]))
+    o[:, BONES.index("thigh_l")], o[:, BONES.index("thigh_r")] = s * (1 - r), s * r
+    o[:, 0] -= s
+    return o
+
+
 def feet(p):
     o = np.zeros((len(p), len(BONES)))
     c = step(0.085, 0.13, p[:, 1])
@@ -521,6 +573,10 @@ def parts():
     for k in ("tee", "polo", "long", "jumper", "vest", "hoodie"):
         c = second_colour(k)
         yield "top_" + k, top(k), T, 0.0036, 15000, lambda p: weights(p, True, False), lambda p, c=c: np.stack([np.zeros(len(p)), c(p), np.zeros(len(p))], -1)
+    for k in ("sleeveless", "fitted", "dress"):
+        c = second_colour(k)
+        yield "top_" + k, top(k), ((-0.48, 0.55, -0.22), (0.48, 1.62, 0.22)) if k == "dress" else T, 0.0036, 21000 if k == "dress" else 15000, (lambda p: swing(p, True)) if k == "dress" else lambda p: weights(p, True, False), lambda p, c=c: np.stack([np.zeros(len(p)), c(p), np.zeros(len(p))], -1)
+    yield "bottom_skort", skort, ((-0.27, 0.55, -0.22), (0.27, 1.02, 0.22)), 0.0038, 12000, lambda p: swing(p, False), None
     for k in ("trousers", "slim", "shorts", "plus"):
         yield "bottom_" + k, bottom(k), B, 0.0042, 11000, lambda p: weights(p, False), belt_colour
     yield "socks_short", sock(0.165), ((-0.17, 0.05, -0.07), (0.17, 0.18, 0.09)), 0.003, 1600, feet, None

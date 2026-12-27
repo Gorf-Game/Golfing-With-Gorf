@@ -10,15 +10,16 @@ const LEG := .418
 const WRIST := Vector3(-.0231, .0648, .0603) ## in a right hand that grips, or hangs loose; printed by tools/hands.py
 const UP_ARM := Vector3(.191, .623, .759) ## the way its forearm comes from
 const BACK := Vector3(-.974, -.05, .222) ## the way the back of it faces
-const BROWS := [1.0, 1.0, 1.0, .75, 1.1, 1.0, .8, 1.0, .75, 1.0, .6, .7] ## how heavy they are on each face
-const AGE := [.25, .45, .60, .05, .45, .30, .05, .20, .10, .25, .85, 1.0] ## how lined each face is
-const EYES := [.0294, .0294, .0294, .0287, .0294, .0294, .0287, .0293, .0278, .0294, .0288, .0293] ## how far each face's eyes are from the middle
-const EARS: Array[Vector3] = [Vector3(0.0794, 0.0127, 0.0146), Vector3(0.0818, 0.0134, 0.015), Vector3(0.0801, 0.0141, 0.0152), Vector3(0.081, 0.0088, 0.0033), Vector3(0.0791, 0.0133, 0.0149), Vector3(0.0796, 0.0114, 0.0139), Vector3(0.0793, 0.0004, 0.0081), Vector3(0.078, 0.0134, 0.0102), Vector3(0.0803, 0.009, -0.0017), Vector3(0.0792, 0.0129, 0.014), Vector3(0.0797, 0.0062, 0.0114), Vector3(0.0811, 0.015, 0.0152)] ## where glasses rest on each face's ears; EYES, EARS and WIDE are printed by tools/heads.py
-const WIDE := [0.0695, 0.078, 0.0711, 0.0754, 0.0708, 0.0707, 0.0751, 0.075, 0.0769, 0.0706, 0.0745, 0.0713] ## how wide each head is on the way there
+const BROWS := [1.0, 1.0, 1.0, .75, 1.1, 1.0, .8, 1.0, .75, 1.0, .6, .7, .70, .85, .70, .75, .80, .70] ## how heavy they are on each face
+const AGE := [.25, .45, .60, .05, .45, .30, .05, .20, .10, .25, .85, 1.0, .03, .05, .05, .25, .30, .45] ## how lined each face is
+const EYES := [.0294, .0294, .0294, .0287, .0294, .0294, .0287, .0293, .0278, .0294, .0288, .0293, .0288, .0288, .0278, .0285, .0288, .0288] ## how far each face's eyes are from the middle
+const EARS: Array[Vector3] = [Vector3(0.0794, 0.0127, 0.0146), Vector3(0.0818, 0.0134, 0.015), Vector3(0.0801, 0.0141, 0.0152), Vector3(0.081, 0.0088, 0.0033), Vector3(0.0791, 0.0133, 0.0149), Vector3(0.0796, 0.0114, 0.0139), Vector3(0.0793, 0.0004, 0.0081), Vector3(0.078, 0.0134, 0.0102), Vector3(0.0803, 0.009, -0.0017), Vector3(0.0792, 0.0129, 0.014), Vector3(0.0797, 0.0062, 0.0114), Vector3(0.0811, 0.015, 0.0152), Vector3(0.0788, 0.012, 0.0044), Vector3(0.0794, 0.008, 0.0047), Vector3(0.0799, 0.005, 0.0063), Vector3(0.0801, 0.0075, 0.0078), Vector3(0.0783, 0.0056, 0.0045), Vector3(0.0802, 0.0079, 0.0052)] ## where glasses rest on each face's ears; EYES, EARS and WIDE are printed by tools/heads.py
+const WIDE := [0.0695, 0.078, 0.0711, 0.0754, 0.0708, 0.0707, 0.0751, 0.075, 0.0769, 0.0706, 0.0745, 0.0713, 0.0812, 0.0788, 0.0761, 0.0745, 0.0791, 0.075] ## how wide each head is on the way there
 const LAYERS := 14
 var look := Look.new()
 var tall := 1.0 ## against the standard golfer
 var fat := 0.0 ## -1 slim, 1 heavy
+var woman := false
 var _round: Array[ShaderMaterial] = [] ## the clothes that go over the belly
 var head := Node3D.new()
 var hands: Array[Node3D] = [Node3D.new(), Node3D.new()] ## left, right
@@ -75,7 +76,7 @@ static func skin(l: Look, nails := false) -> ShaderMaterial:
 
 ## What things are made of: the picture of tools/weaves.py, how wide it is in metres, how strongly the threads stand out, and how much it creases.
 const STUFF := {"jersey": [.016, .8, .9], "pique": [.0144, .8, .85], "wool": [.036, .8, .55], "twill": [.0128, .8, 1.0], "tweed": [.072, .9, 0.0], "leather": [.024, 1.4, 0.0], "fleece": [.030, .5, 1.1], "canvas": [.0128, .8, 0.0]}
-const TOPS := {"polo": "pique", "tee": "jersey", "long": "jersey", "jumper": "wool", "vest": "wool", "hoodie": "fleece"}
+const TOPS := {"polo": "pique", "tee": "jersey", "long": "jersey", "jumper": "wool", "vest": "wool", "hoodie": "fleece", "sleeveless": "pique", "fitted": "pique", "dress": "pique"}
 const HATS := {"cap": ["twill", 3], "visor": ["twill", 3], "bucket": ["canvas", 7], "beanie": ["wool", 0], "flat": ["tweed", 4]}
 
 ## made: where its seams run, see shaders/cloth.gdshader.
@@ -85,7 +86,7 @@ static func cloth(main: Color, green := Color.WHITE, red := Color.WHITE, blue :=
 		"stuff": load("res://assets/textures/weave_%s.png" % ("twill" if stuff == "canvas" else stuff)), "creases": load("res://assets/textures/creases.png")})
 
 static func top_cloth(l: Look) -> ShaderMaterial:
-	var m := cloth(l.shade("top_c"), l.shade("top_2"), Color.WHITE, Color.WHITE, TOPS[l.mesh("top")], {"polo": 8, "vest": 9, "hoodie": 10}.get(l.mesh("top"), 1))
+	var m := cloth(l.shade("top_c"), l.shade("top_2"), Color.WHITE, Color.WHITE, TOPS[l.mesh("top")], {"polo": 8, "sleeveless": 8, "fitted": 8, "dress": 8, "vest": 9, "hoodie": 10}.get(l.mesh("top"), 1))
 	m.set_shader_parameter("pattern", l.v.top_p)
 	Brand.put(m, "top", l.v.top_b, l.shade("top_c"))
 	return m
@@ -119,8 +120,9 @@ static func make_arm(to: Node3D, l: Look) -> void:
 	m.set_shader_parameter("many", 0) # the marks are on the chest and the back
 	if l.long():
 		_add_tube(to, [Vector2(.026, .008), Vector2(.0325, .010), Vector2(.0335, .034), Vector2(.0335, .038), Vector2(.041, .046), Vector2(.049, .16), Vector2(.053, .25), Vector2(.060, .42), Vector2(.064, 1.2)], m, l.thick())
-	else:
-		_add_tube(to, [Vector2(.048, .325), Vector2(.061, .327), Vector2(.062, .346), Vector2(.0615, .350), Vector2(.064, .44), Vector2(.066, 1.2)], cloth(l.shade("top_2"), Color.WHITE) if l.mesh("top") == "vest" else m, l.thick())
+	elif l.sleeve() > .01: # not a bare shoulder
+		var up := Vector2(0, .155 - l.sleeve())
+		_add_tube(to, [Vector2(.048, .325), Vector2(.061, .327), Vector2(.062, .346), Vector2(.0615, .350), Vector2(.064, .44), Vector2(.066, 1.2)].map(func(p: Vector2) -> Vector2: return p + up), cloth(l.shade("top_2"), Color.WHITE) if l.mesh("top") == "vest" else m, l.thick())
 
 static func _add_tube(to: Node3D, line: Array, mat: Material, thick := 1.0, uneven := true) -> void:
 	var st := SurfaceTool.new()
@@ -207,7 +209,7 @@ func _arms_of_glasses(face: int) -> void:
 	var line := Curve3D.new()
 	line.bake_interval = .004
 	line.add_point(Vector3(.0625, .0068, -.0830), Vector3.ZERO, Vector3(.0022, .0002, .014))
-	line.add_point(Vector3(maxf(.0725, WIDE[face] - .0005), .0090, -.0250), Vector3(-.0028, -.0006, -.016), Vector3(.0018, .0008, .012))
+	line.add_point(Vector3(clampf(WIDE[face] - .0005, .0725, ear.x - .0015), .0090, -.0250), Vector3(-.0028, -.0006, -.016), Vector3(.0018, .0008, .012))
 	line.add_point(ear, Vector3(0, -.0004, -.016), Vector3(-.0002, .0003, .007))
 	line.add_point(ear + Vector3(-.0010, -.0200, .0150), Vector3(.0002, .008, -.003), Vector3.ZERO)
 	var at := line.get_baked_points()
@@ -238,9 +240,10 @@ func _arms_of_glasses(face: int) -> void:
 func shape(l: Look) -> void:
 	tall = l.tall()
 	fat = l.fat()
-	for m in _round: m.set_shader_parameter("belly", fat)
+	woman = l.woman()
+	for m in _round: m.set_shader_parameter("belly", fat); m.set_shader_parameter("woman", 1.0 if woman else 0.0)
 	for m: Node in _worn:
-		if m is GeometryInstance3D and m.material_override is ShaderMaterial: m.material_override.set_shader_parameter("cheeks", fat)
+		if m is GeometryInstance3D and m.material_override is ShaderMaterial: m.material_override.set_shader_parameter("cheeks", fat); m.material_override.set_shader_parameter("woman", 1.0 if woman else 0.0)
 
 func wear(l: Look) -> void:
 	look = l
@@ -252,7 +255,7 @@ func wear(l: Look) -> void:
 		age = AGE[l.v.face], grown = maxi(0, 5 - l.v.beard) if l.v.beard > 1 else 0, lines = load("res://assets/textures/lines.png"), pores = load("res://assets/textures/skin.png")}))
 	if not l.long():
 		var bare := skin(l)
-		bare.set_shader_parameter("sleeve", .155)
+		bare.set_shader_parameter("sleeve", l.sleeve())
 		_add("arms", bare)
 	if l.v.hair:
 		var under := 0.0 if not l.v.hat else .5 if l.mesh("hat") == "visor" else 1.0
@@ -291,10 +294,19 @@ func wear(l: Look) -> void:
 		if l.v.hat == 2: h.transform = Transform3D(Basis(Vector3.UP, PI) * Basis(Vector3.RIGHT, .10), Vector3(0, -.004, .022))
 	var top := top_cloth(l)
 	_add("top_" + l.mesh("top"), top)
-	var bottom := _add("bottom_" + l.mesh("legs"), cloth(l.shade("legs_c"), Color("3a281c"), Color.WHITE, Color("3a281c"), "twill", 2))
-	_round = [top, bottom.material_override]
-	if l.mesh("legs") == "shorts": _add("legs", skin(l))
-	if l.mesh("legs") in ["shorts", "plus"]: _add("socks_long" if l.mesh("legs") == "plus" else "socks_short", cloth(l.shade("top_c") if l.mesh("legs") == "plus" else Look.CLOTH[0], Color.WHITE, Color.WHITE, Color.WHITE, "wool"))
+	_round = [top]
+	var legs := "dress" if l.mesh("top") == "dress" else l.mesh("legs") # a dress has shorts of its own
+	if legs == "dress": top.set_shader_parameter("skirt", true)
+	else:
+		var bottom := cloth(l.shade("legs_c"), Color("3a281c"), Color.WHITE, Color("3a281c"), "twill", 0 if legs == "skort" else 2)
+		bottom.set_shader_parameter("skirt", legs == "skort")
+		_add("bottom_" + legs, bottom)
+		_round.append(bottom)
+	if legs in ["shorts", "skort", "dress"]:
+		var bare := skin(l)
+		bare.set_shader_parameter("hem", .60 if legs == "shorts" else .67)
+		_add("legs", bare)
+	if legs in ["shorts", "skort", "dress", "plus"]: _add("socks_long" if legs == "plus" else "socks_short", cloth(l.shade("top_c") if legs == "plus" else Look.CLOTH[0], Color.WHITE, Color.WHITE, Color.WHITE, "wool"))
 	var pale := l.shade("shoes_c").get_luminance() > .5
 	var shoes := _add("shoes_" + l.mesh("shoes"), cloth(l.shade("shoes_c"), l.shade("shoes_2"), Color("f0ede4") if l.mesh("shoes") != "golf" else l.shade("shoes_2").lerp(Color("e8e2d4"), .55), l.shade("shoes_2") if l.mesh("shoes") != "golf" else Color("f0ede4") if not pale else Color("d8d2c4"), "leather", 6))
 	Brand.put(shoes.material_override, "saddles" if l.mesh("shoes") == "golf" else "shoes", l.v.shoes_b, l.shade("shoes_c"))
@@ -365,17 +377,19 @@ static func grip(y: Vector3, a: Vector3, at: Vector3) -> Transform3D:
 ## mode: FREE hands go along with the body, and holds is changed to where they really are; hands that HOLD stay where they are; SEATed, the hips do too.
 enum {FREE, HOLD, SEAT}
 func put(hip: Vector3, lean: Vector3, x: Vector3, gaze: Vector3, feet: Array[Vector3], toes: Vector3, holds: Array[Transform3D], knees: Vector3, elbows: Array[Vector3], mode := HOLD) -> void:
-	var wide := 1 + fat * (.025 if fat > 0 else .10) # the bones. What a body gains between them is in shaders/cloth.gdshader
-	var deep := 1 + fat * .05
+	var wide := (.90 if woman else 1.0) + fat * (.025 if fat > 0 else .07 if woman else .10) # the bones. What a body gains between them is in shaders/cloth.gdshader
+	var deep := (.93 if woman else 1.0) + fat * .05
 	var shoulder := .185 * tall * wide
-	var high := .478 - maxf(fat, 0) * .024 # heavy shoulders slope more
+	var hips := (.090 if woman else .088 * wide) + maxf(fat, 0) * .014
+	var out := maxf(fat, 0) * .045 + (.022 if woman else 0.0) # what the arms hang clear of
+	var high := .478 - maxf(fat, 0) * .024 - (.008 if woman else 0.0) # heavy shoulders slope more
 	if mode != SEAT:
 		var on := (feet[0] + feet[1]) / 2 - Vector3(0, .075, 0)
 		var was := hip
 		hip = on + (hip - on) * tall
 		feet = [on + (feet[0] - on) * tall, on + (feet[1] - on) * tall]
 		if mode == FREE:
-			for i in 2: holds[i].origin = hip + (holds[i].origin - was) * tall + x * (-1 if i == 0 else 1) * (shoulder - .185 * tall + maxf(fat, 0) * .045)
+			for i in 2: holds[i].origin = hip + (holds[i].origin - was) * tall + x * (-1 if i == 0 else 1) * (shoulder - .185 * tall + out)
 	if mode != FREE: # too far to reach? then bend to it, half from the hips and half with the knees
 		for k in 4:
 			var want := Vector3.ZERO
@@ -388,13 +402,14 @@ func put(hip: Vector3, lean: Vector3, x: Vector3, gaze: Vector3, feet: Array[Vec
 			x = (x - lean * x.dot(lean)).normalized() if absf(x.dot(lean)) > .3 else x
 	for m in _round:
 		m.set_shader_parameter("lean", lean)
+		m.set_shader_parameter("seated", 1.0 if mode == SEAT else 0.0)
 		m.set_shader_parameter("across", frame(x, lean).x)
 	_bones.position = hip # the bones are kept close to it: far from it, the smallest error in how a point is shared between bones pulls it out into a spike
 	_bone(TRUNK, frame(x, lean) * Basis.from_scale(Vector3(tall * wide, tall, tall * deep)), hip)
 	var s := hip + lean * .485 * tall
 	var lx := gaze.cross(Vector3.UP).normalized()
 	if lx.length_squared() < .5: lx = x
-	var hs := lerpf(1, tall, .5)
+	var hs := lerpf(1, tall, .5) * (.965 if woman else 1.0)
 	var hb := frame(lx, lx.cross(gaze).normalized())
 	var neck := s + lean * .10 * tall
 	head.transform = Transform3D(hb * Basis.from_scale(Vector3(hs * (1 + fat * .035), hs, hs)), neck + hb * Vector3(0, .137 * hs, 0))
@@ -402,11 +417,12 @@ func put(hip: Vector3, lean: Vector3, x: Vector3, gaze: Vector3, feet: Array[Vec
 	var thick := look.thick()
 	var fore := 1 + (thick - 1) * .6
 	var thigh := look.thigh()
+	var shoe := .93 if woman else 1.0
 	for i in 2:
 		var e := -1.0 if i == 0 else 1.0
-		var foot := _limb(THIGH_L if i == 0 else THIGH_R, hip + (x * e * (.088 * wide + maxf(fat, 0) * .014) - lean * .03) * tall, feet[i], LEG * tall, LEG * tall, knees, -1, thigh, 1 + (thigh - 1) * .6)
+		var foot := _limb(THIGH_L if i == 0 else THIGH_R, hip + (x * e * hips - lean * .03) * tall, feet[i], LEG * tall, LEG * tall, knees, -1, thigh, (.92 if woman else 1.0) * (1 + (thigh - 1) * .6))
 		var tb := frame(toes.cross(Vector3.UP).normalized(), Vector3.UP)
-		_bone(FOOT_L if i == 0 else FOOT_R, tb * Basis(Vector3.UP, -e * .16) * Basis.from_scale(Vector3.ONE * tall), foot)
+		_bone(FOOT_L if i == 0 else FOOT_R, tb * Basis(Vector3.UP, -e * .16) * Basis.from_scale(Vector3.ONE * tall * shoe), foot - Vector3(0, .075 * tall * (1 - shoe), 0))
 		var a := hip + lean * high * tall + x * e * shoulder
 		var g := holds[i]
 		var w := WRIST * Vector3(e, 1, 1) * look.hand()

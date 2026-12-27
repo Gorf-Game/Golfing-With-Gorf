@@ -163,11 +163,16 @@ void fragment() {
 	vec3 lie = vec3(0.0, 1.0, 0.0);
 	if (rocky > 0.0) {
 		lie = normalize((INV_VIEW_MATRIX * vec4(NORMAL, 0.0)).xyz);
+#ifdef BANK
+		vec3 side = lie; // near its top a bank is as bare as the land it is cut into, or the line between them would show
+		if (jungle == 0.0) lie = normalize(vec3(level(q - vec2(CELL, 0.0)) - level(q + vec2(CELL, 0.0)), 2.0 * CELL, level(q - vec2(0.0, CELL)) - level(q + vec2(0.0, CELL))));
+#endif
 		bare = rocky * smoothstep(0.80, 0.70, lie.y + (ns(q * 0.9) - 0.5) * 0.12) * (1.0 - sand) * smoothstep(1.0, 3.0, G);
 		bare *= 1.0 - 0.8 * alp * smoothstep(25.0, 45.0, F) * smoothstep(12.0, 24.0, wp.y - WATER); // the wooded mountainsides
 		bare = max(bare, rocky * (1.0 - smoothstep(1.3, 2.4, wp.y - WATER + (ns(q * 0.6) - 0.5) * 1.4)) * (1.0 - sand) * smoothstep(3.0, 9.0, min(F, G))) * (1.0 - arid);
 #ifdef BANK
-		bare = 0.0; // grass grows down to a stream
+		bare *= jungle > 0.0 ? 0.0 : 1.0 - smoothstep(0.10, 0.75, level(q) - wp.y + (ns(q * 1.7) - 0.5) * 0.3); // lower down, grass grows to the stream
+		lie = side;
 #endif
 	}
 	// gravel: pressed flat and dusty where the wheels run, loose between them, thinning into the grass at the sides

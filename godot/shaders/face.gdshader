@@ -25,12 +25,13 @@ float ns(vec3 p) {
 		mix(mix(hs(i + vec3(0, 0, 1)), hs(i + vec3(1, 0, 1)), f.x), mix(hs(i + vec3(0, 1, 1)), hs(i + vec3(1, 1, 1)), f.x), f.y), f.z);
 }
 
+uniform float woman = 0.0; // a slimmer neck
 uniform float cheeks = 0.0; // -1 thin, 1 round
 // How far the cheeks and what is under the chin stand out, going round the head by a and up by y.
 float plump(float a, float y) {
 	vec2 side = vec2((abs(a) - 0.85) / 0.42, (y + 0.050) / 0.030), under_ = vec2(a / 0.9, (y + 0.108) / 0.022);
 	float neck = smoothstep(-0.090, -0.130, y);
-	return cheeks * (cheeks > 0.0 ? 0.0115 * exp(-dot(side, side)) + 0.015 * exp(-dot(under_, under_)) * (1.0 - neck) + 0.011 * neck : 0.0060 * exp(-dot(side, side)) + 0.002 * exp(-dot(under_, under_)) + 0.005 * neck);
+	return -0.005 * woman * neck + cheeks * (cheeks > 0.0 ? 0.0115 * exp(-dot(side, side)) + 0.015 * exp(-dot(under_, under_)) * (1.0 - neck) + 0.011 * neck : 0.0060 * exp(-dot(side, side)) + 0.002 * exp(-dot(under_, under_)) + 0.005 * neck);
 }
 
 // How far round the head a point is, from the middle of the face. Not from UV: at the back that runs through the whole face from one side to the other.

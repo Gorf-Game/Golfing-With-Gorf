@@ -14,14 +14,20 @@ func _ready() -> void:
 			var l := Look.new(); l.v[k] = i; f.wear(l); f.ease(i); worn += 1
 			if f.find_children("*", "MeshInstance3D", true, false).any(func(m: MeshInstance3D) -> bool: return m.mesh == null or m.material_override == null): fail(false, "%s %d has a part missing" % [k, i])
 	fail(worn > 150, "%d choices worn" % worn)
-	for face in 12: # hair and beards are meshes of their own
+	for face in Look.new().many("face"): # hair and beards are meshes of their own
 		for b in [2, 3, 4]:
-			var l := Look.new(); l.v.merge({face = face, beard = b, hair = 2 + (face + b) % 6, hat = face % 7}, true); f.wear(l)
+			var l := Look.new(); l.v.merge({face = face, beard = b, hair = 2 + (face + b) % 11, sex = face % 2, hat = face % 7}, true); f.wear(l)
 			if f.find_children("*", "MultiMeshInstance3D", true, false).filter(func(m: MultiMeshInstance3D) -> bool: return not m.is_queued_for_deletion() and m.multimesh.mesh != null).size() != 2: fail(false, "face %d has no roots under its hair or beard" % face)
 	fail(true, "every face has its hair and beards")
 	var old := Look.new().pack().slice(0, Look.FIRST); old[0] = 3
 	var was := Look.from(old)
 	fail(was.v.face == 3 and was.v.top_b == 0 and was.v.hat_b == 0 and was.v.glove_b == 0 and was.v.shoes_b == 0, "a look from the first version is kept, and has no brands")
+	fail(not was.woman() and Look.from(was.pack().slice(0, 28)).v == was.v, "a look from before there were women stays the same")
+	var she := Look.new(); she.v.merge({sex = 1, face = 14, hair = 11, top = 8, legs = 4}, true)
+	var sent := she.pack(); var seen := sent.slice(0, 28) # all that an older game reads
+	fail(Look.from(sent).v == she.v and Look.from(sent.slice(0, 33)).v == she.v, "a woman in a golf dress arrives as she is")
+	fail(seen[0] < 12 and seen[0] in Look.WOMEN and seen[3] == 6 and seen[10] == 0 and seen[14] == 2, "an older game shows a woman's face, a ponytail, a polo shirt and shorts instead")
+	for k: String in Look.LATER: fail(Look.LATER[k][0] + Look.LATER[k][1].size() == she.many(k) and Look.LATER[k][1].all(func(i: int) -> bool: return i < Look.LATER[k][0]), "every new %s has a stand-in" % k)
 	for i in 40:
 		var l := Look.new(); l.shuffle(); f.wear(l)
 		if Look.from(JSON.parse_string(JSON.stringify(l.pack()))).v != l.v: fail(false, "a look survives being sent")
@@ -33,7 +39,7 @@ func _ready() -> void:
 	fail(was.tall() == 1.0 and was.fat() == 0.0 and not was.lefty(), "the standard height and weight, and plays right-handed")
 	# hands stay on the wrists, however far away something is to be held, and whatever size the golfer is
 	for i in 300:
-		var l := Look.new(); l.v.height = [23, 0, 46][i % 3]; l.v.weight = [10, 0, 20, 5][i % 4]; f.shape(l); f.look = l
+		var l := Look.new(); l.v.height = [23, 0, 46][i % 3]; l.v.weight = [10, 0, 20, 5][i % 4]; l.v.sex = i / 12 % 2; f.shape(l); f.look = l
 		var h: Array[Transform3D] = []; var e: Array[Vector3] = [Vector3.DOWN, Vector3.DOWN]; var feet: Array[Vector3] = [Vector3(-.1, .07, 0), Vector3(.1, .07, 0)]
 		for s in 2: h.append(Transform3D(Basis(Quaternion.from_euler(Vector3(randf(), randf(), randf()) * 6)), Vector3(randf_range(-1, 1), randf_range(.5, 2), randf_range(-1, 1))))
 		f.put(Vector3(0, .93, 0), Vector3.UP, Vector3.RIGHT, Vector3.FORWARD, feet, Vector3.FORWARD, h, Vector3.FORWARD, e)
@@ -46,8 +52,8 @@ func _ready() -> void:
 	var furthest := 0.0
 	var spots := {} # where the hands of each were
 	for lefty in 2:
-		for size: Array in [[23, 10], [0, 0], [0, 20], [46, 0], [46, 20]]:
-			var l := Look.new(); l.v.height = size[0]; l.v.weight = size[1]; l.v.lefty = lefty
+		for size: Array in [[23, 10], [0, 0], [0, 20], [46, 0], [46, 20], [12, 10, 1], [0, 20, 1], [46, 0, 1]]:
+			var l := Look.new(); l.v.height = size[0]; l.v.weight = size[1]; l.v.sex = size[2] if size.size() > 2 else 0; l.v.lefty = lefty
 			var o := Other.new(0, "x"); add_child(o); o.dress(l.pack())
 			for club: float in [0.0, 6.0, float(Ball.PUTTER)]:
 				for a: float in [0.0, .5, 1.2, 2.2, 2.8, -.6, -1.5, -2.4]:
@@ -100,9 +106,16 @@ func _ready() -> void:
 	for t: String in Wardrobe.TABS:
 		w._tabs[t].pressed.emit(); fail(buttons(w).size() > 5 or t == "Body" and w._rows.find_children("*", "HSlider", true, false).size() == 2, "%s: %d to choose from" % [t, buttons(w).size()])
 	w._tabs.Body.pressed.emit()
+	var pick := func(k: String, i: int) -> void:
+		for b: Button in buttons(w): if b.get_meta("spot") == [k, i]: b.pressed.emit(); break
+	w.look.v.beard = 4; w.look.v.hair = 4; w._changed(); pick.call("sex", 1)
+	fail(w.look.woman() and w.figure.woman and w.look.v.face in Look.WOMEN and w.look.v.beard == 0 and w.look.v.height == 12, "a woman has a face, hair and height of her own")
+	w._tabs.Face.pressed.emit(); fail(buttons(w).filter(func(b: Button) -> bool: return b.get_meta("spot")[0] == "face").size() == 10, "with ten faces to choose from")
+	w._tabs.Top.pressed.emit(); pick.call("top", 8); w._tabs.Legs.pressed.emit(); fail(buttons(w).is_empty(), "a golf dress goes with nothing else on the legs"); w._tabs.Top.pressed.emit(); pick.call("top", 0)
+	w._tabs.Body.pressed.emit(); pick.call("sex", 0); fail(not w.look.woman() and w.look.v.beard == 4 and w.look.v.hair == 4 and w.look.v.height == 23, "and going back brings back what there was"); w.look.v.beard = 0
 	var sl := w._rows.find_children("*", "HSlider", true, false)
 	sl[0].value = 46; sl[1].value = 20
-	fail(w.figure.tall > 1.1 and w.figure.fat == 1.0 and (w._rows.get_child(0) as Label).text == "Height: 6 ft 7 in (201 cm)", "the sliders change the golfer: " + (w._rows.get_child(2) as Label).text)
+	fail(w.figure.tall > 1.1 and w.figure.fat == 1.0 and (w._rows.get_child(2) as Label).text == "Height: 6 ft 7 in (201 cm)", "the sliders change the golfer: " + (w._rows.get_child(4) as Label).text)
 	w._tabs.Legs.pressed.emit()
 	for b: Button in buttons(w): if b.get_meta("spot") == ["legs", 2]: b.grab_focus(); b.pressed.emit(); break
 	fail(w.look.v.legs == 2 and g.outfit.v.legs == 0, "shorts are tried on, not worn yet")

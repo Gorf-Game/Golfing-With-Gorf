@@ -93,7 +93,7 @@ static func check(p: Variant) -> Dictionary:
 	var num := func(x: Variant, lo: float, hi: float) -> float: return clampf(x, lo, hi) if x is float and is_finite(x) else 0.0
 	var o: Array[int] = []
 	if p.get("o") is Array:
-		for x: Variant in p.o.slice(0, 18): o.append(int(num.call(x, 0, 99)))
+		for x: Variant in p.o.slice(0, 18): o.append(int(num.call(x, Tally.GIVEN, 99)))
 	var ask: Array = [] # see Party._ask
 	if p.get("x") is Array and p.x.size() > 2 and p.x[0] is float and is_finite(p.x[0]):
 		ask = [int(p.x[0]), 1 if p.x[1] is float and p.x[1] == 1.0 else 0] + p.x.slice(2, 6).map(Party._passing).filter(func(q: Array) -> bool: return not q.is_empty())
