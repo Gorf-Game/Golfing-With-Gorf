@@ -61,7 +61,7 @@ func start(format: int, friends: int) -> void:
 func _ready() -> void:
 	RenderingServer.render_loop_enabled = false
 	var args := OS.get_cmdline_user_args(); if args: to = args[0]
-	g = load("res://main.tscn").instantiate(); add_child(g); g.set_process(false); g.party.set_process(false); Sfx.muted = true; g.outfit = Look.new()
+	g = load("res://main.tscn").instantiate(); add_child(g); g.introduced = true; g.set_process(false); g.party.set_process(false); Sfx.muted = true; g.outfit = Look.new()
 	if to: get_window().mode = Window.MODE_WINDOWED; get_window().size = Vector2i(1280, 720); g._scale(); g.quality = 0; g._options()
 	for i in 5: g.tick(1.0 / 60)
 	s = g.party.sides

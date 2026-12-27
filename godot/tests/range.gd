@@ -32,7 +32,7 @@ func rest() -> void:
 		if not g.ball.moving and g.phase != "swing": return
 		t(1)
 func _ready() -> void:
-	seed(3); g = load("res://main.tscn").instantiate(); add_child(g); g.set_process(false); g.party.set_process(false); Sfx.muted = true
+	seed(3); g = load("res://main.tscn").instantiate(); add_child(g); g.introduced = true; g.set_process(false); g.party.set_process(false); Sfx.muted = true
 	await get_tree().process_frame; await get_tree().process_frame
 	var home: int = Course.id; var left: Array = g.scores.duplicate()
 	g._menu("range"); for i in 10: await get_tree().process_frame

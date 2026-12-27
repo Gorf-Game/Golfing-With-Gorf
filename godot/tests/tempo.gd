@@ -55,7 +55,7 @@ func _ready() -> void:
 			check(hit(c, r, 0).y > full.y + 1 and all[20].y < hit(c, r, 0).y and absf(all[20].x + all[0].x) < 1 and side > 0, "a gamble at %d%%" % (r * 100))
 	# in the game
 	var g: Node3D = load("res://main.tscn").instantiate(); add_child(g); g.set_process(false)
-	g._menu("relearn"); g.scores.clear(); g.hole = 0; g.new_hole(); g._menu("go"); g.set_wind(Vector2.ZERO)
+	g.sw.forget(); g.scores.clear(); g.hole = 0; g.new_hole(); g._menu("go"); g.set_wind(Vector2.ZERO)
 	check(g.sw.learns and g.sw.usual == [[], []], "the game starts out not knowing you")
 	for i in 7:
 		g._timers.clear(); g.lined = {}; g.strokes = 1; g.in_hand = false; g.ball.moving = false; g.ball.x = 5; g.ball.z = -150; g.setup(); g.set_club(4); g.press()
@@ -70,5 +70,5 @@ func _ready() -> void:
 	await get_tree().process_frame
 	var was: Array = g.sw.usual.duplicate(true); g.sw.forget(); g._load()
 	check(g.sw.usual == was and was[1].size() == 5, "and it is remembered")
-	g._menu("relearn"); check(g.sw.usual == [[], []], "until you ask it to learn again")
+	g._menu("relearn"); check(g.hud.tune.visible and g.sw.usual == was, "and stays until you have tuned in another")
 	print("problems: ", bad); get_tree().quit(1 if bad else 0)

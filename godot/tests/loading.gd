@@ -23,7 +23,7 @@ func gone() -> float:
 func group(a: PackedStringArray) -> void:
 	Net.server = a[0]; Net.ice = {}; var ann := a[1] == "Ann"
 	get_tree().change_scene_to_file("res://main.tscn"); await wait(2)
-	var g := game(); g.hud.nick.text = a[1]; g._name = a[1]; g.scores.assign([5]); g.hole = 1; g.new_hole()
+	var g := game(); g.introduced = true; g.hud.nick.text = a[1]; g._name = a[1]; g.scores.assign([5]); g.hole = 1; g.new_hole()
 	if not ann: g.party.began.connect(func() -> void: OS.delay_msec(4000))
 	while not ann and not FileAccess.file_exists(a[2]): await wait(.1)
 	g.hud.join_game.emit("" if ann else FileAccess.get_file_as_string(a[2]), ann)
@@ -52,7 +52,7 @@ func _ready() -> void:
 	if OS.get_cmdline_user_args() and OS.get_cmdline_user_args()[0].begins_with("ws"): await group(OS.get_cmdline_user_args()); return
 	get_tree().root.mode = Window.MODE_WINDOWED; get_tree().root.size = Vector2i(1600, 900)
 	get_tree().change_scene_to_file("res://main.tscn"); await wait(2)
-	var g := game()
+	var g := game(); g.introduced = true
 	fail(not Loading.up(), "none on the way to the first title screen")
 	g._play_course(6, true)
 	fail(Loading.up() and Loading.now.line.ends_with("hole 1") and Loading.now.title == Courses.ALL[6].name, "it is there at once: %s, %s" % [Loading.now.title, Loading.now.line])

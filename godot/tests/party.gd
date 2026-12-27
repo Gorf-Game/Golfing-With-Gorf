@@ -32,7 +32,7 @@ func outfit(who: String, changed: bool) -> Look:
 	return l
 func _ready() -> void:
 	Net.server = a[0]; Net.ice = {}; seed(hash(a[1]))
-	g = load("res://main.tscn").instantiate(); add_child(g)
+	g = load("res://main.tscn").instantiate(); add_child(g); g.introduced = true
 	g.set_process(false); g.hud.nick.text = a[1]; g.dress(outfit(a[1], false))
 	if a[1] == "Cat": g.party.began.connect(func() -> void: OS.delay_msec(6000); _slow = true) # a slow computer, still putting up the course
 	g.party.over.connect(func(why: String) -> void: say("out: " + why))

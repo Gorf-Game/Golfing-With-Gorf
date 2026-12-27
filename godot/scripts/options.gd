@@ -18,7 +18,8 @@ var tab := ""
 var now := {} ## name: which one is chosen
 var picks := {} ## name: its buttons
 var keys: Button ## leads to the list of keys
-var learn: Button ## forgets how fast you swing
+var learn: Array[Button] = [] ## lead to where you tune in your swing
+var _known: Array[Label] = [] ## and what the game knows of it
 var _hud: Hud
 var _tabs := {}
 var _pages := {}
@@ -39,13 +40,14 @@ func _init(hud: Hud) -> void:
 		var b := hud._button(n); b.size_flags_horizontal = Control.SIZE_EXPAND_FILL; b.pressed.connect(open_tab.bind(n)); t.add_child(b); _tabs[n] = b
 		var p := VBoxContainer.new(); p.add_theme_constant_override("separation", 12); body.add_child(p); _pages[n] = p
 	for k: String in ["chase", "pace", "jumps", "format", "scoring"]: _pick(k, _pages.Game)
-	learn = hud._button(""); learn.pressed.connect(func() -> void: hud.pressed.emit("relearn"); learn.text = "Your next swings will teach it"); var mine := _row("What counts as a 100% swing", _pages.Game); mine.add_child(learn); _pages.Game.move_child(mine, 2) # above what is for the whole group
+	_pages.Game.move_child(_tuning(_pages.Game), 2) # above what is for the whole group
 	_note = hud._label(15, 500, Hud.PALE); _note.modulate.a = .8; _note.autowrap_mode = TextServer.AUTOWRAP_WORD_SMART; _pages.Game.add_child(_note)
 	for k: String in ["quality", "fine", "full", "fps"]: _pick(k, _pages.Graphics)
 	var said := hud._label(15, 500, Hud.PALE); said.modulate.a = .8; said.text = "Low has no shadows and no reflections in the lakes, and is the fastest. A lower resolution is sharpened again, and helps most on a 4K screen."; _pages.Graphics.add_child(said)
 	_pick("sound", _pages.Sound)
 	hud.sound_rows(_pages.Sound)
 	hud.sens_rows(_pages.Controls, 330)
+	_tuning(_pages.Controls)
 	var r := _row("Keys", _pages.Controls)
 	keys = hud._button("See and change the keys"); keys.pressed.connect(hud.pressed.emit.bind("keys")); r.add_child(keys)
 	_pages.Controls.add_child(hud._cheat)
@@ -61,6 +63,17 @@ func _row(name: String, to: Container) -> HBoxContainer:
 	var l := _hud._label(18, 600, Hud.PALE); l.text = name; l.size_flags_horizontal = Control.SIZE_EXPAND_FILL; r.add_child(l)
 	_names[name] = l
 	return r
+
+func _tuning(to: Container) -> Control:
+	var r := _row("Your 100% swing", to)
+	var l := _hud._label(15, 500, Hud.PALE); r.add_child(l); _known.append(l)
+	var b := _hud._button("Tune in my swing"); b.pressed.connect(_hud.pressed.emit.bind("relearn")); r.add_child(b); learn.append(b)
+	return r
+
+## What the game knows of your swing. again: it would be good to tune it in, so the button stands out.
+func show_swing(what: String, again: bool) -> void:
+	for l in _known: l.text = what
+	for b in learn: _hud.paint(b, Hud.MAIN if again else Hud.PLAIN)
 
 ## A name and the things to choose from beside it.
 func _pick(k: String, to: Container) -> void:
@@ -81,7 +94,6 @@ func open_tab(n: String) -> void:
 
 ## host: also what only the host of a group decides.
 func open(n: String, host: bool, group: bool) -> void:
-	learn.text = "Learn my swing again"
 	_rows.jumps.visible = host
 	_rows.scoring.visible = host
 	_rows.format.visible = host

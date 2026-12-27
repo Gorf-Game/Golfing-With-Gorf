@@ -51,7 +51,7 @@ func _ready() -> void:
 			if s.distance_to(Vector2(h.tx, h.tz)) > .01: fail(false, "%s, %d: the middle of the tee is no place for a ball" % [Course.about.name, h.n])
 		fail(true, "%s: every tee is level, %d places left out" % [Course.about.name, off])
 	Course.use(0)
-	g = load("res://main.tscn").instantiate(); add_child(g); g.set_process(false); g.party.set_process(false); Sfx.muted = true
+	g = load("res://main.tscn").instantiate(); add_child(g); g.introduced = true; g.set_process(false); g.party.set_process(false); Sfx.muted = true
 	if to: get_window().mode = Window.MODE_WINDOWED; get_window().size = Vector2i(1280, 720); g._scale(); g._options()
 	await get_tree().process_frame
 	g._menu("go"); t(90); g.restart(); t(60)
