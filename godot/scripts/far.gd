@@ -27,6 +27,7 @@ func _init(world: World) -> void:
 		_threads(world)
 		_jungle(world)
 		_boulder_banks(world)
+	Course.wooded = true
 
 ## A ring round the land. It starts a little inside it and lower, so that no gap shows where the two meet.
 func _country() -> ArrayMesh:
@@ -293,8 +294,11 @@ func _wood(world: World) -> void:
 	rng.seed = 33
 	var one := {}
 	var many := {}
+	var gold := {} # the aspens among them, in the same way
+	var golds := {}
 	var put := func(into: Dictionary, x: float, z: float, s: float) -> void:
 		var y := Town._ground(x, z)
+		if world.look.autumn > 0 and y < 420 and rng.randf() < (.80 if sin(x * .021 + 2) + sin(z * .026 + x * .008) > .95 else .05): into = gold if into == one else golds # in groves, as tools/bake.gd plants them
 		if y > 560 + 60 * sin(x * .01) or y < Course.WATER + 1.2 or _by_castle(x, z): return
 		_sort(into, Transform3D(Basis(Vector3.UP, rng.randf() * TAU).scaled(Vector3(s, s * rng.randf_range(.85, 1.2), s)), Vector3(x, y - .3, z)))
 	var clear := func(x: float, z: float) -> bool: return Course.d_path(x, z) > 7 and Course.d_lake(x, z) > 9 and Course.d_house(x, z) > 24 and Course.d_tee(x, z) > 26 and Course.d_green(x, z) > 40
@@ -320,6 +324,15 @@ func _wood(world: World) -> void:
 	var mat := world.on_land("wood", {})
 	var plain := world.on_land("woods", {})
 	const SWAP := 300.0
+	if gold or golds:
+		var leafy := world.on_land("wood", {gold = Vector3(.45, .345, .055)})
+		var plainer := world.on_land("woods", {gold = Vector3(.45, .345, .055)})
+		_plain.append_array([leafy, plainer])
+		for key: Vector2i in gold: for t: Transform3D in gold[key]: _stands("birch", t)
+		for key: Vector2i in golds: for t: Transform3D in golds[key]: for q: Array in CLUMP: _stands("birch", t * Transform3D(Basis.from_scale(Vector3.ONE * q[2]), Vector3(q[0], 0, q[1])))
+		_many(gold, _aspen([[0, 0, 1.0]], 7, 6), leafy, 0.0, SWAP)
+		_many(gold, _aspen([[0, 0, 1.0]], 5, 4), plainer, SWAP)
+		_many(golds, _aspen(CLUMP, 5, 3), plainer)
 	_plain.append_array([mat, plain])
 	for key: Vector2i in one: for t: Transform3D in one[key]: _stands("spruce", t)
 	for key: Vector2i in many: for t: Transform3D in many[key]: for q: Array in CLUMP: _stands("spruce", t * Transform3D(Basis.from_scale(Vector3.ONE * q[2]), Vector3(q[0], 0, q[1])))
@@ -358,6 +371,37 @@ static func _spruce(at: Array, sides: int, skirts: int) -> ArrayMesh:
 					st.set_color(Color(v[2], (low + (high - low) * v[2]) / 14.5, rng.randf()))
 					st.set_uv2(Vector2(q[0], q[1]))
 					st.add_vertex((v[0] as Vector3) * q[2] + Vector3(q[0], 0, q[1]))
+	return st.commit()
+
+## Aspens about 12 m high: a long crown on a pale trunk.
+static func _aspen(at: Array, sides: int, rise: int) -> ArrayMesh:
+	var rng := RandomNumberGenerator.new()
+	rng.seed = 6
+	var st := SurfaceTool.new()
+	st.begin(Mesh.PRIMITIVE_TRIANGLES)
+	for q: Array in at:
+		var foot := Vector3(q[0], 0, q[1])
+		var turn := rng.randf() * TAU
+		var lump := range(sides * (rise + 1)).map(func(_i: int) -> float: return rng.randf_range(.75, 1.2))
+		var crown := func(i: int, j: int) -> Vector3:
+			var up := j / float(rise)
+			var r: float = 2.3 * pow(sin(PI * lerpf(.10, .95, up)), .6) * float(lump[j * sides + i % sides])
+			return Vector3(cos(turn + i * TAU / sides) * r, lerpf(2.0, 12.0, up), sin(turn + i * TAU / sides) * r)
+		for i in sides:
+			for j in rise:
+				for v: Array in [[0, 0], [1, 1], [1, 0], [0, 0], [0, 1], [1, 1]]:
+					var p: Vector3 = crown.call(i + v[0], j + v[1])
+					st.set_normal(Vector3(p.x, (p.y - 6) * .25 + .4, p.z).normalized())
+					st.set_color(Color(.27, p.y / 12.6, 0, 1))
+					st.set_uv2(Vector2(q[0], q[1]))
+					st.add_vertex(p * q[2] + foot)
+		for i in 3:
+			for v: Array in [[0, 0], [1, 1], [1, 0], [0, 0], [0, 1], [1, 1]]:
+				var a: float = (i + v[0]) * TAU / 3
+				st.set_normal(Vector3(cos(a), .2, sin(a)).normalized())
+				st.set_color(Color(1, .5, 0, 0))
+				st.set_uv2(Vector2(q[0], q[1]))
+				st.add_vertex(Vector3(cos(a) * .14, v[1] * 4.0, sin(a) * .14) * q[2] + foot)
 	return st.commit()
 
 ## The rainforest where you do not go: the tops of its trees, in clumps. None of them stands in a ball's way.
@@ -493,15 +537,22 @@ const REAL := 46.0 ## how near a tree is a real one
 const MOVE := 5.0 ## how far the camera goes before it is looked at again
 var _world: World
 var _plain: Array[ShaderMaterial] = [] ## what the simple ones are drawn with
-var _spots := {} ## for each square of REAL metres: the real tree's kind, where it stands, and the middle of the clump the shader goes by
+var _spots := {} ## for each square of REAL metres: the real tree's name, where it stands, and the middle of the clump the shader goes by
 var _real: Array[MultiMeshInstance3D] = []
 var _here := Vector2(1e6, 1e6)
+var _again: bool = Course.wooded ## the course has them already
 
 func _stands(kind: String, t: Transform3D, mid := Vector3.INF) -> void:
 	if t.origin.x < Course.X0 - 60 or t.origin.x > Course.X1 + 60 or t.origin.z < Course.Z0 - 60 or t.origin.z > Course.Z1 + 60: return # nobody gets there
 	var by := t.origin if mid == Vector3.INF else mid
 	t.origin.y = Town._ground(t.origin.x, t.origin.z) - .1
-	_spots.get_or_add(Vector2i(floori(by.x / REAL), floori(by.z / REAL)), []).append([kind, t, Vector2(by.x, by.z)])
+	var names: Array = Course.plants.keys().filter(func(n: String) -> bool: return n.get_slice("_", 0) == kind)
+	var name_: String = names[int(absf(t.origin.x * 7)) % names.size()]
+	if not _again and t.origin.x > Course.X0 and t.origin.x < Course.X1 and t.origin.z > Course.Z0 and t.origin.z < Course.Z1: # it stops a ball, a buggy and a walker like any other tree
+		var k: int = range(Course.SPECIES.size()).filter(func(n: int) -> bool: return Course.SPECIES[n].n == kind)[0]
+		var s := t.basis.y.length()
+		Course.grow({x = t.origin.x, z = t.origin.z, y = t.origin.y, s = s, k = k, tr = Course.SPECIES[k].tr * s, quiet = 0.0, name = name_, stands = t})
+	_spots.get_or_add(Vector2i(floori(by.x / REAL), floori(by.z / REAL)), []).append([name_, t, Vector2(by.x, by.z)])
 
 func _process(_dt: float) -> void:
 	if not _spots: return
@@ -517,8 +568,7 @@ func _process(_dt: float) -> void:
 		for i in range(-1, 2):
 			for q: Array in _spots.get(key + Vector2i(i, j), []):
 				if at.distance_to(q[2]) >= REAL: continue
-				var names: Array = _world.grown.keys().filter(func(n: String) -> bool: return n.begins_with(q[0]))
-				if names: now.get_or_add(names[int(absf(q[1].origin.x * 7)) % names.size()], []).append(q[1])
+				if _world.grown.has(q[0]): now.get_or_add(q[0], []).append(q[1])
 	for o in _real: o.visible = false
 	var n := 0
 	for name_: String in now:
@@ -542,14 +592,3 @@ func _process(_dt: float) -> void:
 			_real[n].material_override = part[1]
 			_real[n].visible = true
 			n += 1
-
-## The trunks near a place that a walker cannot go through: where, and how thick.
-func trunks(x: float, z: float) -> Array[Vector3]:
-	var out: Array[Vector3] = []
-	var key := Vector2i(floori(x / REAL), floori(z / REAL))
-	for j in range(-1, 2):
-		for i in range(-1, 2):
-			for q: Array in _spots.get(key + Vector2i(i, j), []):
-				var o: Vector3 = q[1].origin
-				if absf(o.x - x) < 3 and absf(o.z - z) < 3: out.append(Vector3(o.x, .24 * q[1].basis.y.length(), o.z))
-	return out
