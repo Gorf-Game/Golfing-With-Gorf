@@ -114,6 +114,8 @@ func wear(l: Look) -> void:
 		var h: MeshInstance3D = _parts["hair_" + l.mesh("hair")]
 		h.set_blend_shape_value(h.find_blend_shape_by_name("hat"), 1.0 if hat and hat != "visor" else 0.0)
 		h.set_blend_shape_value(h.find_blend_shape_by_name("visor"), 1.0 if hat == "visor" else 0.0)
+		var into := h.find_blend_shape_by_name("hood") # long hair goes into the hood of a hoodie
+		if into >= 0: h.set_blend_shape_value(into, 1.0 if top == "hoodie" and not costume else 0.0)
 	_sole = _parts["shoes_" + l.mesh("shoes")].get_aabb().position.y
 	if _last: _lay()
 

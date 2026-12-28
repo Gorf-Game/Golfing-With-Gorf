@@ -126,8 +126,8 @@ def weigh(o, like):
         if g.name not in o.vertex_groups: o.vertex_groups.new(name=g.name)
     apply(o, 'DATA_TRANSFER', object=like, use_vert_data=True, data_types_verts={'VGROUP_WEIGHTS'}, vert_mapping='POLYINTERP_NEAREST')
 NB = tree_of(body)
-def around_neck(shirt, profile, name, m, gap=.20, thick=.004, point=.75, deep=0.0):
-    st = tree_of(shirt); ax = Vector((1, 0, 0)); ay = nn.cross(ax).normalized(); cen = npt - nn * deep; N = 72; rad = []
+def around_neck(shirt, profile, name, m, gap=.20, thick=.004, point=.75, deep=0.0, on=()):
+    st = tree_of(shirt, *on); ax = Vector((1, 0, 0)); ay = nn.cross(ax).normalized(); cen = npt - nn * deep; N = 72; rad = []
     ang = [gap + (math.tau - 2 * gap) * k / N for k in range(N + 1 if gap else N)]
     for a in ang:
         d = ax * math.sin(a) - ay * math.cos(a); far = .05
@@ -144,7 +144,10 @@ def around_neck(shirt, profile, name, m, gap=.20, thick=.004, point=.75, deep=0.
             d = ax * math.sin(a) - ay * math.cos(a); pt = 1 + point * smooth(.45, 1, max(0, math.cos(a)))
             p = cen + d * (rad[k] + dr * (pt if h is None else 1)) + nn * (h or 0)
             if h is None:
-                q = st.ray_cast(p + nn * .08, -nn, .25); p = q[0] + nn * .0065 if q[0] else p
+                q = st.ray_cast(p + nn * .08, -nn, .25); f_ = q[0] + nn * .0065 if q[0] else p; u = smooth(.35, -.05, math.cos(a)) # at the back it hangs down, on the outside of the cloth
+                if u > 0:
+                    t_ = cen + d * (rad[k] + dr) + nn * (.012 - (dr - .026) * 2.6); h_ = st.find_nearest(t_); n_ = h_[1] if h_[1].dot(d) + h_[1].dot(nn) > 0 else -h_[1]; f_ = f_.lerp(h_[0] + n_ * .0085, u)
+                p = f_
             row.append(p)
         rows.append(row)
     bm = loft(rows, not gap)
@@ -152,7 +155,7 @@ def around_neck(shirt, profile, name, m, gap=.20, thick=.004, point=.75, deep=0.
     o = new(name, bm, [m]); weigh(o, shirt) # it goes with the shirt it is sewn to
     return apply(o, 'SOLIDIFY', thickness=thick, offset=-1) if thick else o
 FOLD = ((.006, -.016), (.007, .006), (.009, .022), (.013, .026), (.019, .022), (.026, .010), (.034, None), (.041, None))
-THICK = ((.004, -.014), (.006, .000), (.010, .009), (.017, .011), (.024, .004), (.030, -.010), (.036, -.018), (.050, -.024), (.048, -.036))
+THICK = ((.004, -.014), (.006, .002), (.010, .013), (.017, .017), (.025, .013), (.036, None), (.046, None))
 CREW = ((.004, -.014), (.006, .000), (.009, .006), (.014, .007), (.019, .001), (.022, -.010), (.020, -.018))
 def buttons(shirt, n=2):
     st = tree_of(shirt); out = []
@@ -164,8 +167,8 @@ HEM, OVER = WAIST - .02, WAIST - .075
 s = cloth('top_polo', SLEEVE, HEM, placket=True); join('top_polo', [s, around_neck(s, FOLD, 'c', 'trim')] + buttons(s))
 s = cloth('top_tee', SLEEVE, OVER, cuff=.010, rib=.010, cuffm='main'); join('top_tee', [s, around_neck(s, CREW, 'c', 'trim', 0, 0)])
 s = cloth('top_long', WRIST - .022, OVER, cuff=.024, rib=.014, blouse=.4); join('top_long', [s, around_neck(s, CREW, 'c', 'trim', 0, 0)])
-s = cloth('top_jumper', WRIST - .022, OVER + .01, off=.015, rounds=30, roomy=1.4, cuff=.045, rib=.045, blouse=1.6, cuffm='rib'); join('top_jumper', [s, around_neck(s, THICK, 'c', 'rib', 0, 0)])
-s = cloth('top_vest', SLEEVE, OVER + .01, off=.012, cuff=.012, rib=.040, arms=SHOULDER + .012, cuffm='trim'); join('top_vest', [s, around_neck(s, FOLD, 'c', 'second'), around_neck(s, [(a + .012, b - .006) for a, b in CREW], 'v', 'trim', 0, 0)])
+s = cloth('top_jumper', WRIST - .022, OVER + .01, off=.015, rounds=30, roomy=1.4, cuff=.045, rib=.045, blouse=1.6, cuffm='rib'); join('top_jumper', [s, around_neck(s, THICK, 'c', 'rib', 0, .004, .12)])
+s = cloth('top_vest', SLEEVE, OVER + .01, off=.012, cuff=.012, rib=.040, arms=SHOULDER + .012, cuffm='trim'); vc = around_neck(s, [(a + .012, b - .006) for a, b in CREW], 'v', 'trim', 0, 0); join('top_vest', [s, around_neck(s, FOLD, 'c', 'second', on=(vc,)), vc])
 s = cloth('top_hoodie', WRIST - .022, OVER, off=.017, rounds=30, roomy=1.6, cuff=.045, rib=.045, blouse=1.6, cuffm='rib')
 def hood(): # it lies down the back
     rows = []
@@ -175,7 +178,8 @@ def hood(): # it lies down the back
             b = (k / 32 - .5) * 4.6; w = max(0, math.cos(b / 2.3 * math.pi / 2)); r = (.088 if not MAN else .100) + (.055 if not MAN else .078) * math.sin(a) * (.35 + .65 * w)
             row.append(npt + Vector((math.sin(b) * r * 1.05, math.cos(b) * r + (.010 if not MAN else .030), (-.020 if not MAN else .004) - .10 * w * (1 - math.cos(a)) / 2 + .036 * math.sin(a) - (b / 2.3) ** 2 * .020)))
         rows.append(row)
-    h_ = new('h', loft(rows, False), ['main']); weigh(h_, s); return h_
+    global HOOD_
+    h_ = new('h', loft(rows, False), ['main']); weigh(h_, s); HOOD_ = h_.copy(); HOOD_.data = h_.data.copy(); return h_
 def pouch(shirt):
     st = tree_of(shirt); rows = []
     for i in range(13):
@@ -192,7 +196,8 @@ for e in (1, -1):
     for i in range(9):
         z = PL + .060 - i * .013; h = hs.ray_cast(Vector((e * (.030 + .002 * i), -1, z)), Vector((0, 1, 0))); line.append((h[0] or Vector((e * .03, -.1, z))) + Vector((0, -.004, 0)))
     cords.append(new('s', tube(line, [.0035] * 8 + [.005], 8), ['trim'], 'spine_03'))
-join('top_hoodie', [s, around_neck(s, THICK, 'c', 'rib', 0, 0), hood(), pouch(s)] + cords)
+hc_ = around_neck(s, THICK, 'c', 'rib', 0, .004, .12); HCOL_ = hc_.copy(); HCOL_.data = hc_.data.copy()
+join('top_hoodie', [s, hc_, hood(), pouch(s)] + cords)
 s = cloth('top_sleeveless', SHOULDER, HEM, cuff=.012, placket=True, blouse=.5); join('top_sleeveless', [s, around_neck(s, FOLD, 'c', 'trim')] + buttons(s))
 s = cloth('top_fitted', SLEEVE - .07, HEM, off=.006, rounds=20, roomy=.5, blouse=.3, waistline=.45, cuff=.018, placket=True); join('top_fitted', [s, around_neck(s, FOLD, 'c', 'trim')] + buttons(s))
 

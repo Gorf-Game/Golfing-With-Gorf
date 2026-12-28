@@ -25,12 +25,49 @@ def skull(a, e): return look_up(grid, a, e)
 def noise3(p, s): return noise.noise(p * s)
 under_o = extra[-1]
 # the hairline, from the cropped hair of the pack
-LINE = [(0, 31), (30, 29), (48, 21), (58, 2), (66, -16), (74, -18), (82, -2), (92, 5), (102, 0), (112, -16), (126, -31), (150, -36), (180, -37)]
+LINE = [(0, 31), (30, 29), (48, 21), (58, 2), (66, -16), (74, -18), (82, -2), (92, 5), (102, 0), (112, -18), (126, -36), (150, -45), (180, -48)]
 def hairline(a):
     x = abs(math.degrees((a + PI) % math.tau - PI))
     for (x0, y0), (x1, y1) in zip(LINE, LINE[1:]):
         if x <= x1 + 1e-6: u = (x - x0) / (x1 - x0); return math.radians(y0 + (y1 - y0) * u * u * (3 - 2 * u))
-    return math.radians(-37)
+    return math.radians(-48)
+# what the tops take up round the neck: how far out they come, by how far round and how high. Hair hangs outside it
+EN, EZ0, ES = 128, J['upperarm_l'].z - .20, .004; ER = int((C.z - EZ0) / ES) + 1
+def outline(objs, room):
+    t = tree_of(*objs); g = []
+    for k in range(ER):
+        row = []
+        for i in range(EN):
+            a = i * math.tau / EN - PI; d = Vector((math.sin(a), -math.cos(a), 0)); h = t.ray_cast(Vector((C.x, C.y, EZ0 + k * ES)) + d * .32, -d, .32); row.append(.32 - h[3] if h[0] else 0)
+        g.append(row)
+    wide = [[max(g[y][(x + j) % EN] for y in range(max(0, k - 2), min(ER, k + 3)) for j in (-2, -1, 0, 1, 2)) for x in range(EN)] for k in range(ER)]
+    for _ in range(3): wide = [[max(g[k][x], (wide[k][x - 1] + wide[k][(x + 1) % EN] + wide[max(0, k - 1)][x] + wide[min(ER - 1, k + 1)][x] + wide[k][x] * 2) / 6) for x in range(EN)] for k in range(ER)]
+    return [[v + room if v else 0 for v in row] for row in wide]
+def at_outline(g, a, z):
+    x = (a + PI) / math.tau * EN; y = max(0, min(ER - 1.001, (z - EZ0) / ES)); i = int(math.floor(x)); k = int(y); u = x - i; w = y - k
+    return (g[k][i % EN] * (1 - u) + g[k][(i + 1) % EN] * u) * (1 - w) + (g[k + 1][i % EN] * (1 - u) + g[k + 1][(i + 1) % EN] * u) * w
+TOPS = [o for o in scene.objects if o.name.startswith('top_') and o.name != 'top_hoodie']; OUT_ = outline(TOPS, .010); COLLAR = NECK + .035
+def with_shirt(o, top=None, low_=None): # above the collar it goes with the head, below it with what it lies on
+    top = top or J['Head'].z + .02; low_ = low_ or NECK + .015; t = bpy.data.objects['top_polo']; weigh(o, t); names = {g.index: g.name for g in o.vertex_groups}; keep_ = {}
+    for v in o.data.vertices:
+        w = smooth(top, low_, v.co.z); q = {}
+        for e in v.groups:
+            n = names[e.group]; n = 'clavicle_' + n[-1] if n.startswith('upperarm') else n
+            if n in ('spine_03', 'neck_01', 'clavicle_l', 'clavicle_r', 'spine_02'): q[n] = q.get(n, 0) + e.weight
+        s = sum(q.values()); q = {n: x / s * w for n, x in q.items()} if s else {'spine_03': w}; q['Head'] = q.get('Head', 0) + 1 - w; keep_[v.index] = q
+    o.vertex_groups.clear(); gs = {}
+    for i, q in keep_.items():
+        for n, x in q.items():
+            if x > .001: gs.setdefault(n, o.vertex_groups.get(n) or o.vertex_groups.new(name=n)).add([i], x, 'REPLACE')
+    return o
+def hang(z0, y0, r, z1): # a rope from there down the middle of the back, over whatever is in its way
+    n = 60; zs = [z0 + (z1 - z0) * k / n for k in range(n + 1)]; dz = (z0 - z1) / n; ys = [max(y0 if k == 0 else 0, C.y + at_outline(OUT_, PI - 1e-4, z) + r(k / n) * .9, NB_back(z) + r(k / n) + .006) for k, z in enumerate(zs)]
+    for k in range(1, n + 1): ys[k] = max(ys[k], ys[k - 1] - dz * .30)
+    for k in range(n - 1, -1, -1): ys[k] = max(ys[k], ys[k + 1] - dz * .9)
+    for _ in range(6): ys = [ys[0]] + [max(ys[k], (ys[k - 1] + ys[k + 1]) / 2) for k in range(1, n)] + [ys[n]]
+    def f(z): x = max(0, min(n - 1e-6, (z0 - z) / dz)); i = int(x); return ys[i] + (ys[i + 1] - ys[i]) * (x - i)
+    return f
+def NB_back(z): h = NB.ray_cast(Vector((0, .6, z)), Vector((0, -1, 0))); return h[0].y if h[0] and z < J['Head'].z + .05 else -1
 print('NOTE', WHO, 'C', [round(x, 3) for x in C], 'eyes', round(EZ, 3), round(EY[0].x, 3), 'top', round(TOPZ, 3), 'hairline', [round(math.degrees(hairline(math.radians(x)))) for x in (0, 30, 60, 75, 90, 105, 120, 150, 180)])
 
 def cap(name, thick, line=None, N=96, R=30, tuck=.010, m='hair'):
@@ -103,15 +140,16 @@ def spread(o, top, low_, much=.75): # what hangs down the back follows the body 
     for v in o.data.vertices: w = smooth(top, low_, v.co.z) * much; g[0].add([v.index], 1 - w, 'REPLACE'); g[1].add([v.index], w, 'REPLACE')
     return o
 def tail(tie, drop, r, name='t', out=.05):
-    p0 = at_tie(tie, .004); d = ang(*TIE[tie]); n = 16; line, rad = [], []
+    p0 = at_tie(tie, .004); d = ang(*TIE[tie]); n = 24; line, rad = [], []; rt = lambda t: r * (.45 + .60 * smooth(0, .3, t)) * (1 - .85 * smooth(.55, 1.05, t)); hy = hang(p0.z, p0.y, rt, p0.z - drop)
     for i in range(n + 1):
-        t = i / n; p = p0 + Vector((0, d.y * out * 1.6 * math.sin(min(1, t * 1.5) * PI / 2) + .02 * math.sin(t * PI), d.z * .055 * math.sin(min(1, t * 3) * PI / 2) - drop * smooth(.02, 1, t) ** 1.0))
-        p.y = max(p.y, max((h[0].y for h in [NB.ray_cast(Vector((0, .6, p.z)), Vector((0, -1, 0)))] if h[0]), default=-1) + .022 + r * .7) if p.z < J['Head'].z + .04 else p.y
-        line.append(p); rad.append(r * (.42 + .75 * math.sin(min(1, t * 1.35 + .10) * PI) ** .8 if t < .66 else .42 + .75 * math.sin(min(1, .66 * 1.35 + .10) * PI) ** .8 * 0 + r * 0) if False else r * (.45 + .60 * smooth(0, .3, t)) * (1 - .85 * smooth(.55, 1.05, t)))
+        t = i / n; p = p0 + Vector((0, d.y * out * 1.6 * math.sin(min(1, t * 1.5) * PI / 2) + .02 * math.sin(t * PI), d.z * .055 * math.sin(min(1, t * 3) * PI / 2) - drop * smooth(.02, 1, t))); lie = hy(p.z)
+        if t > .08 and p.z < J['Head'].z + .06: p.y = max(p.y if p.z > COLLAR else min(p.y, lie + .012), lie)
+        line.append(p); rad.append(rt(t))
+    for _ in range(3): line = [line[0]] + [Vector((0, (line[k - 1].y + 2 * line[k].y + line[k + 1].y) / 4, line[k].z)) for k in range(1, n)] + [line[n]]
     bm = tube(line, rad, 20, .85)
     for v in bm.verts: v.co += Vector((math.sin(v.co.z * 70) * .002, 0, 0))
     return new(name, bm, ['hair'], 'Head')
-join('hair_ponytail', [slick('s', 'hi'), spread(tail('hi', .27, .042), J['Head'].z + .02, J['Head'].z - .14), ring_at('hi', .008, .021)])
+join('hair_ponytail', [slick('s', 'hi'), with_shirt(tail('hi', .27, .042)), ring_at('hi', .008, .021)])
 def bun(tie, r):
     c = at_tie(tie, r * .72); d = ang(*TIE[tie]); u = d.cross(Vector((1, 0, 0))).normalized(); w = d.cross(u); bm = ball(c, r, 40, 24)
     for v in bm.verts:
@@ -119,53 +157,89 @@ def bun(tie, r):
     return new('b', bm, ['hair'], 'Head')
 join('hair_bun', [slick('s', 'hi'), bun('hi', .050), ring_at('hi', .010, .034)])
 join('hair_knot', [slick('s', 'low'), bun('low', .046), ring_at('low', .010, .031)])
-join('hair_low', [slick('s', 'low'), spread(tail('low', .24, .036, out=.02), J['Head'].z + .02, J['Head'].z - .12), ring_at('low', .008, .020)])
+join('hair_low', [slick('s', 'low'), with_shirt(tail('low', .24, .036, out=.02)), ring_at('low', .008, .020)])
 def plait():
-    parts = []; p0 = at_tie('low', .012)
+    parts = []; p0 = at_tie('low', .012); rt = lambda t: .026 * (1 - .42 * t); z1 = p0.z - .012 - 8 * .030 * .8 - .05; f = hang(p0.z, p0.y, lambda t: rt(t) * .8, z1)
     for i in range(9):
-        t = i / 8; r = .026 * (1 - .42 * t); z = p0.z - .012 - i * .030 * (1 - .2 * t)
-        h = NB.ray_cast(Vector((0, .6, z)), Vector((0, -1, 0))); y = max(p0.y if i < 2 else -1, (h[0].y if h[0] else -1) + .022)
+        t = i / 8; r = rt(t); z = p0.z - .012 - i * .030 * (1 - .2 * t); lean_ = math.atan2(f(z - .012) - f(z + .012), .024)
         for e in (1, -1):
-            bm = ball((0, 0, 0), (r * .85, r * .72, r * 1.30), 14, 10); R_ = Matrix.Rotation(e * .62, 3, 'Y')
-            for v in bm.verts: v.co = R_ @ v.co + Vector((e * r * .48, y, z - (.012 if e > 0 else 0)))
+            bm = ball((0, 0, 0), (r * .85, r * .72, r * 1.30), 14, 10); zz = z - (.012 if e > 0 else 0); R_ = Matrix.Rotation(lean_, 3, 'X') @ Matrix.Rotation(e * .62, 3, 'Y')
+            for v in bm.verts: v.co = R_ @ v.co + Vector((e * r * .48, f(zz), zz))
             parts.append(new('b', bm, ['hair'], 'Head'))
-    end = parts[-1].data.vertices[0].co; b = new('b', ball((0, y, z - .040), (.013, .012, .030), 14, 10), ['hair'], 'Head'); tie_ = new('b', ball((0, y, z - .022), (.015, .014, .008), 14, 8), ['tie'], 'Head')
-    return spread(join('p', parts + [b, tie_]), J['Head'].z + .02, J['Head'].z - .12)
+    b = new('b', ball((0, f(z - .040), z - .040), (.013, .012, .030), 14, 10), ['hair'], 'Head'); tie_ = new('b', ball((0, f(z - .022), z - .022), (.015, .014, .008), 14, 8), ['tie'], 'Head')
+    return with_shirt(join('p', parts + [b, tie_]))
 join('hair_plait', [slick('s', 'low'), plait()])
-def flowing(name, end, thick, wave, part=.35): # loose hair, down to a height, open round the face
-    N, R1, R2 = 128, 26, 22; side = 1.18; rows = []; st = tree_of(SHIRTS['top_jumper'])
+ears = [[max(full[max(0, min(GE, k + y))][(i + x) % GA] for y in range(-2, 3) for x in range(-3, 4)) for i in range(GA)] for k in range(GE + 1)]
+for _ in range(5): ears = [[(ears[k][i - 1] + ears[k][(i + 1) % GA] + ears[max(0, k - 1)][i] + ears[min(GE, k + 1)][i] + ears[k][i] * 2) / 6 for i in range(GA)] for k in range(GE + 1)]
+EDGE = 1.14 # how far round from the nose the hair beside the face begins
+def flowing(name, end, thick, wave): # loose hair, down to a height, open round the face
+    N, R1, R2 = 144, 26, 34; rows = []
     pt = lambda a, e: math.exp(-((ang(a, e).x - .018) / .012) ** 2) * smooth(.45, .75, e) * (1 if abs(a) < 1.6 else .0) * .008
-    def reach(a): return smooth(side - .30, side + .16, abs(a)) # how much of the full length there is this way round
     for k in range(1, R1 + 1):
         t = k / R1; row = []
         for i in range(N):
-            a = i * math.tau / N - PI; hl = hairline(a) if abs(a) < 1.15 else hairline(1.15) + (-.25 - hairline(1.15)) * smooth(1.15, 1.5, abs(a)); e = PI / 2 + (hl - PI / 2) * t; d = ang(a, e)
-            h = thick * (.55 + .45 * smooth(1.3, .3, e)) + strand(a, e, 11, .0022) - pt(a, e); ed = 1 - reach(a)
-            h *= math.sqrt(max(.0, 1 - ed * max(0, (t - .80) / .20) ** 2.2))
-            row.append(C + d * (max(skull(a, e), look_up(full, a, e) * smooth(1.2, 1.4, abs(a))) + h + wave * math.sin(e * 16 + abs(a) * 3) * smooth(.8, .2, e)))
+            a = i * math.tau / N - PI; hl = hairline(a) if abs(a) < EDGE else hairline(EDGE) + (-.25 - hairline(EDGE)) * smooth(EDGE, 1.5, abs(a)); e = PI / 2 + (hl - PI / 2) * t; d = ang(a, e); ed = 1 - smooth(EDGE - .04, EDGE + .30, abs(a))
+            h = (thick * (.55 + .45 * smooth(1.3, .3, e)) + strand(a, e, 11, .0022) - pt(a, e) + wave * .55 * math.sin(e * 16 + abs(a) * 3) * smooth(.8, .2, e)) * math.sqrt(max(.02, 1 - ed * max(0, (t - .80) / .20) ** 2.2))
+            s = skull(a, e); row.append(C + d * (s + max(0, look_up(ears, a, e) - s) * smooth(1.18, 1.45, abs(a)) + h))
         rows.append(row)
-    base = rows[-1]
-    for k in range(1, R2 + 1):
-        t = k / R2; row = []
-        for i in range(N):
-            a = i * math.tau / N - PI; w = reach(a); b = base[i]; stop = max(end, SH + .035) + (end - max(end, SH + .035)) * smooth(1.75, 2.35, abs(a)); z = b.z + (stop + .006 * math.cos(a * 9) - b.z) * t; out = Vector((math.sin(a), -math.cos(a), 0)); r = Vector((b.x - C.x, b.y - C.y, 0)).length
-            zc = z; want = r * (1 - .22 * smooth(.0, .55, t)) ; near = 0
-            for tr in (NB, st):
-                q = tr.ray_cast(Vector((C.x, C.y, zc)) + out * .5, -out, .5)
-                if q[0] and .5 - q[3] < .20: near = max(near, .5 - q[3] + .014)
-            rr = max(want, near) + strand(a, z * 12, 11, .003) + wave * 1.6 * math.sin(z * 62 + abs(a) * 3) * smooth(0, .2, t)
-            rr = min(rr, .125 + .10 * smooth(1.9, 2.5, abs(a))); rr *= 1 - .12 * smooth(.82, 1, t); aa, ee, qq = polar(b); inn = C + ang(aa, ee) * (skull(aa, ee) - .012 * min(1, t * 4)); row.append(inn.lerp(Vector((C.x, C.y, 0)) + out * rr + Vector((0, 0, z)), smooth(.0, .55, w)))
-        rows.append(row)
-    for _ in range(4): # even it out
-        for k in range(R1 + 1, len(rows) - 1): rows[k] = [(rows[k][i - 1] + rows[k][(i + 1) % N] + rows[k - 1][i] + rows[k + 1][i] + rows[k][i] * 2) / 6 for i in range(N)]
-    bm = loft(rows); top = bm.verts.new(C + Vector((0, 0, skull(0, PI / 2) + thick * .5))); bm.verts.ensure_lookup_table()
+    base = rows[-1]; cols = [i for i in range(N) if abs(i * math.tau / N - PI) >= EDGE]; cols = sorted(cols, key=lambda i: (i * math.tau / N) % math.tau); cols = [i for i in cols if i >= N // 2] + [i for i in cols if i < N // 2]
+    stop = []
+    for i in cols: # down to its length, or until it lies on the shoulder
+        a = i * math.tau / N - PI; lim = .118 + .10 * smooth(1.9, 2.6, abs(a)); z = base[i].z
+        while z > end and at_outline(OUT_, a, z - ES) < lim: z -= ES
+        z = max(z, COLLAR + .012 + .040 * smooth(1.75, EDGE, abs(a))) if abs(a) < 1.75 else z
+        stop.append(z + .007 * math.cos(a * 9) * (1 if z <= end + ES else .3))
+    for _ in range(10): stop = [stop[0]] + [max((stop[q - 1] + stop[q + 1]) / 2, stop[q]) * .5 + stop[q] * .5 for q in range(1, len(stop) - 1)] + [stop[-1]]
+    R = []
+    for q, i in enumerate(cols):
+        a = i * math.tau / N - PI; b = base[i]; r0 = Vector((b.x - C.x, b.y - C.y, 0)).length; inw = .06 + .20 * smooth(1.7, 2.6, abs(a)); face_ = smooth(EDGE, EDGE + .22, abs(a)); col = []
+        for k in range(R2 + 1):
+            t = k / R2; z = b.z + (stop[q] - b.z) * t; w = (strand(a, z * 12, 11, .003) + wave * 1.15 * math.sin(z * 62 + abs(a) * 3)) * smooth(0, .2, t)
+            col.append(max(r0 * (1 - inw * smooth(0, .55, t)) - .008 * (1 - face_) + w, at_outline(OUT_, a, z) + .009))
+        dz = (b.z - stop[q]) / R2
+        for k in range(1, R2 + 1): col[k] = max(col[k], col[k - 1] - dz * .22)
+        for k in range(R2 - 1, 0, -1): col[k] = max(col[k], col[k + 1] - dz * .60)
+        col[0] = r0; R.append(col)
+    low0 = [c[:] for c in R]
+    for _ in range(5): R = [[R[q][0]] + [max(low0[q][k] - .001, (R[max(0, q - 1)][k] + R[min(len(R) - 1, q + 1)][k] + R[q][k - 1] + R[q][min(R2, k + 1)] + R[q][k] * 2) / 6) for k in range(1, R2 + 1)] for q in range(len(R))]
+    bm = loft(rows); bm.verts.ensure_lookup_table(); top = bm.verts.new(C + Vector((0, 0, skull(0, PI / 2) + thick * .5))); bm.verts.ensure_lookup_table()
     for i in range(N): bm.faces.new((bm.verts[i], bm.verts[(i + 1) % N], top))
+    grid_ = []; vs = list(bm.verts)
+    for q, i in enumerate(cols):
+        a = i * math.tau / N - PI; c_ = [vs[(R1 - 1) * N + i]]
+        for k in range(1, R2 + 1): c_.append(bm.verts.new(Vector((C.x + math.sin(a) * R[q][k], C.y - math.cos(a) * R[q][k], base[i].z + (stop[q] - base[i].z) * k / R2))))
+        grid_.append(c_)
+    for q in range(len(cols) - 1):
+        for k in range(R2): bm.faces.new((grid_[q][k], grid_[q + 1][k], grid_[q + 1][k + 1], grid_[q][k + 1]))
     bmesh.ops.recalc_face_normals(bm, faces=bm.faces)
-    bmesh.ops.dissolve_degenerate(bm, dist=.0002, edges=bm.edges); o = new(name, bm, ['hair'], 'Head'); apply(o, 'SOLIDIFY', thickness=.010, offset=-1); return spread(o, J['Head'].z + .03, J['Head'].z - .14, .85)
+    if sum(f.normal.dot(f.calc_center_median() - Vector((C.x, C.y, f.calc_center_median().z))) for f in bm.faces) < 0: bmesh.ops.reverse_faces(bm, faces=bm.faces)
+    o = new(name, bm, ['hair'], 'Head'); apply(o, 'SOLIDIFY', thickness=.008, offset=-1, use_even_offset=False); return with_shirt(o)
 SH = J['upperarm_l'].z
 flowing('hair_long', SH - .11, .022, .0)
 flowing('hair_waves', SH - .02, .028, .0052)
-over(mapped('Hair_Long', 'hair_bob', not MAN))
+bob_ = over(mapped('Hair_Long', 'hair_bob', not MAN)); lo_ = min(v.co.z for v in bob_.data.vertices); hi_ = J['Head'].z + .06; to_ = max(lo_, COLLAR + .016)
+for v in bob_.data.vertices: # it ends above the collar, whichever way the head is turned
+    if v.co.z < hi_: v.co.z = hi_ - (hi_ - v.co.z) * (hi_ - to_) / (hi_ - lo_)
+for v in bob_.data.vertices:
+    if v.co.z < J['Head'].z + .03:
+        a = math.atan2(v.co.x - C.x, -(v.co.y - C.y)); q = Vector((v.co.x - C.x, v.co.y - C.y, 0)); need = at_outline(OUT_, a, v.co.z) + .002
+        if .03 < q.length < need < .16: v.co += q.normalized() * (need - q.length)
+with_shirt(bob_)
+# with a hood down the back, long hair goes into it
+HOOD = tree_of(HOOD_); hoodrim = []; HCO_ = outline([HCOL_], .022)
+for i in range(EN):
+    a = i * math.tau / EN - PI; d = Vector((math.sin(a), -math.cos(a), 0)); best = None
+    for k in range(ER - 1, 0, -1):
+        h = HOOD.ray_cast(Vector((C.x, C.y, EZ0 + k * ES)) + d * .03, d, .3)
+        if h[0]: best = (EZ0 + k * ES, h[3] + .03); break
+    hoodrim.append(best)
+def into_hood(p):
+    a = math.atan2(p.x - C.x, -(p.y - C.y)); x = (a + PI) / math.tau * EN; i = int(math.floor(x)); A_, B_ = hoodrim[i % EN], hoodrim[(i + 1) % EN]
+    if not A_ or not B_ or p.z > A_[0] + .20: return Vector()
+    zr = A_[0] + (B_[0] - A_[0]) * (x - i); rr = A_[1] + (B_[1] - A_[1]) * (x - i); q = Vector((p.x - C.x, p.y - C.y, 0)); r_ = q.length; z = p.z if p.z > zr else zr - .030 * (1 - math.exp(-(zr - p.z) / .030)); lim = rr - .012 + max(0, z - zr) * .9
+    s_ = .012; m_ = min(r_, lim) - s_ * math.log(1 + math.exp(-abs(r_ - lim) / s_)) * smooth(A_[0] + .20, A_[0] + .10, p.z) # a soft bend, not a corner
+    if abs(a) > 1.5: m_ = max(m_, min(at_outline(HCO_, a, max(z, zr + .004)), rr + .004 + max(0, z - zr) * 2.2)) # but outside the collar in front of the hood
+    return q.normalized() * (max(m_, .045) - r_ if r_ > .045 else 0) + Vector((0, 0, z - p.z))
 
 # ---- beards
 bd = hairpiece('Hair_Beard', 'beard_beard')

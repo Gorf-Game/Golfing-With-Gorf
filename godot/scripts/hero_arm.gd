@@ -56,11 +56,11 @@ static func _wrist(to: Node3D, m: Hero, i: int, h: Transform3D, hand_: MeshInsta
 	for t in range(0, all.size(), 3): if v[all[t]].x * e > 0: used.append(all[t]); used.append(all[t + 1]); used.append(all[t + 2])
 	var bones := PackedInt32Array(); var much := PackedFloat32Array(); bones.resize(v.size() * 4); much.resize(v.size() * 4)
 	for k in v.size():
-		var w := smoothstep(.004, .056, (at.x - v[k].x) * e)
+		var w := smoothstep(.004, .044, (at.x - v[k].x) * e)
 		bones[k * 4 + 1] = 1; much[k * 4] = 1 - w; much[k * 4 + 1] = w
 	if String(was.name).begins_with("glove"): # it is a little slimmer under a glove
 		var b := was.mesh.get_aabb(); var edge := minf(absf(b.position.x), absf(b.end.x)); var n: PackedVector3Array = a[Mesh.ARRAY_NORMAL]
-		for k in v.size(): v[k] -= n[k] * .0055 * smoothstep(edge - .006, edge + .012, v[k].x * e)
+		for k in v.size(): v[k] -= n[k] * .0065 * smoothstep(edge - .018, edge + .001, v[k].x * e)
 		a[Mesh.ARRAY_VERTEX] = v
 	a[Mesh.ARRAY_INDEX] = used; a[Mesh.ARRAY_BONES] = bones; a[Mesh.ARRAY_WEIGHTS] = much; a[Mesh.ARRAY_TANGENT] = null
 	var o := MeshInstance3D.new(); o.mesh = ArrayMesh.new(); o.mesh.add_surface_from_arrays(Mesh.PRIMITIVE_TRIANGLES, a); o.set_surface_override_material(0, part.get_surface_override_material(0)); o.extra_cull_margin = .2
@@ -70,6 +70,17 @@ static func _wrist(to: Node3D, m: Hero, i: int, h: Transform3D, hand_: MeshInsta
 	var turned := Basis(Vector3(0, -e, 0), Vector3(0, 0, -wide), Vector3(e * wide, 0, 0)) * m._k
 	skin.add_bind(0, on_hand); skin.add_bind(1, Transform3D(turned, -(turned * at)))
 	to.add_child(s); s.add_child(o); o.skin = skin; o.skeleton = NodePath("..")
+	if String(was.name).begins_with("glove"): # you can see some way into a glove, so the skin goes on in there
+		var in_: MeshInstance3D = m._parts["skin_hand_" + Hero.SIDE[i]]; var c := in_.mesh.surface_get_arrays(0); var p: PackedVector3Array = c[Mesh.ARRAY_VERTEX]; var pn: PackedVector3Array = c[Mesh.ARRAY_NORMAL]; var tri: PackedInt32Array = c[Mesh.ARRAY_INDEX]; var some := PackedInt32Array()
+		for t in range(0, tri.size(), 3): if maxf((p[tri[t]].x - at.x) * e, maxf((p[tri[t + 1]].x - at.x) * e, (p[tri[t + 2]].x - at.x) * e)) < .026: some.append(tri[t]); some.append(tri[t + 1]); some.append(tri[t + 2])
+		if some.size():
+			bones = PackedInt32Array(); much = PackedFloat32Array(); bones.resize(p.size() * 4); much.resize(p.size() * 4)
+			for k in p.size():
+				var w := smoothstep(.004, .044, (at.x - p[k].x) * e); bones[k * 4 + 1] = 1; much[k * 4] = 1 - w; much[k * 4 + 1] = w
+				p[k] -= pn[k] * .0065
+			c[Mesh.ARRAY_VERTEX] = p; c[Mesh.ARRAY_INDEX] = some; c[Mesh.ARRAY_BONES] = bones; c[Mesh.ARRAY_WEIGHTS] = much; c[Mesh.ARRAY_TANGENT] = null
+			var u := MeshInstance3D.new(); u.mesh = ArrayMesh.new(); u.mesh.add_surface_from_arrays(Mesh.PRIMITIVE_TRIANGLES, c); u.set_surface_override_material(0, part.get_surface_override_material(0)); u.extra_cull_margin = .2
+			s.add_child(u); u.skin = skin; u.skeleton = NodePath("..")
 	# the hand itself, or its glove, bends there too, so that the skin does not come through
 	var both := ArrayMesh.new(); var k0 := 0
 	for q in was.mesh.get_surface_count():
@@ -78,7 +89,7 @@ static func _wrist(to: Node3D, m: Hero, i: int, h: Transform3D, hand_: MeshInsta
 		var c := hand_.mesh.surface_get_arrays(k0); k0 += 1
 		bones = PackedInt32Array(); much = PackedFloat32Array(); bones.resize(rest.size() * 4); much.resize(rest.size() * 4)
 		for k in rest.size():
-			var w := smoothstep(.004, .056, (at.x - rest[k].x) * e)
+			var w := smoothstep(.004, .044, (at.x - rest[k].x) * e)
 			bones[k * 4 + 1] = 1; much[k * 4] = 1 - w; much[k * 4 + 1] = w
 		c[Mesh.ARRAY_BONES] = bones; c[Mesh.ARRAY_WEIGHTS] = much; both.add_surface_from_arrays(Mesh.PRIMITIVE_TRIANGLES, c)
 	var mats: Array[Material] = []
