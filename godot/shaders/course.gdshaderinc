@@ -98,6 +98,9 @@ float divot(vec2 q, float wob, out float sandy) {
 }
 
 #ifdef STANDIN
+uniform float about = 46.0; // as far as this, in metres
 uniform vec2 here = vec2(1e6); // round this place real trees stand instead of the simple ones (scripts/far.gd)
-bool real(mat4 m, vec2 tree) { return distance((m * vec4(tree.x, 0.0, tree.y, 1.0)).xz, here) < 46.0; }
+bool real(mat4 m, vec2 tree) { return distance((m * vec4(tree.x, 0.0, tree.y, 1.0)).xz, here) < about; }
+instance uniform vec2 seen = vec2(0.0, 1e6); // from how near to how far it is drawn, for each tree by itself (Far.only)
+bool elsewhere(mat4 m, vec3 cam) { float d = distance(m[3].xyz, cam); return d < seen.x || d >= seen.y; }
 #endif

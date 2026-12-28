@@ -5,6 +5,7 @@ uniform vec3 sun_dir;
 uniform float turned = 0.0; // 1 where the leaves have changed colour: they take the tree's own
 uniform float bloom = 0.0; // 1 where the bush is all flowers, 2 for a tree in blossom
 uniform float frost = 0.0;
+instance uniform float gone = 1e6; // from this far on a simpler tree stands in its place (World._plants)
 varying vec3 ww;
 varying vec3 own;
 varying vec3 vn;
@@ -16,6 +17,7 @@ void vertex() {
 	VERTEX.z += sin(TIME * 0.9 + ph * 1.3 + VERTEX.y * 0.3) * 0.03 * r;
 	ww = (MODEL_MATRIX * vec4(VERTEX, 1.0)).xyz;
 	vn = normalize((VIEW_MATRIX * MODEL_MATRIX * vec4(NORMAL, 0.0)).xyz);
+	if (distance(at, CAMERA_POSITION_WORLD) >= gone) VERTEX = vec3(0.0, -5000.0, 0.0);
 }
 void fragment() {
 	vec4 t = texture(tex, UV);
