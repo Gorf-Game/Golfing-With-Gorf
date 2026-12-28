@@ -110,6 +110,15 @@ func _ready() -> void:
 			for q: Array in [["front", F + Vector3.UP * .1], ["target", S + F * .3], ["behind", -S + F * .3], ["above", F * .5 + Vector3.UP * .9]]:
 				cam.position = c + q[1].normalized() * 1.6; cam.look_at(c); await snap("hands_%s_%s" % [who, q[0]])
 			o.queue_free()
+	for n: String in ["man", "woman", "lefty"]: # the hands on the club as in a photograph from the front, and through the swing
+		if a.size() < 5 or not "photo_" + n in a[4].split(","): continue
+		for arm: float in [0.0, .8, 1.5, 3.0, -.9, -2.6]:
+			var o := one((WOMAN if n == "woman" else MAN).merged({lefty = 1 if n == "lefty" else 0, legs_c = 3, top_c = 3}, true), 1, 0.0, arm); things.clear()
+			var c: Vector3 = (o.body.hands[0].global_position + o.body.hands[1].global_position) / 2; var F := Vector3(f.x, 0, f.y); var S := Vector3(f.y, 0, -f.x) * (-1 if n == "lefty" else 1)
+			for q: Array in [["front", F + Vector3.UP * .05, 15], ["close", F + Vector3.UP * .05, 8], ["target", S + F * .15, 8], ["trail", -S + F * .15, 8], ["top", F * .6 + Vector3.UP, 8]]:
+				if arm != 0.0 and q[0] != "front": continue
+				cam.fov = q[2]; cam.position = c + q[1].normalized() * 2.4; cam.look_at(c - Vector3(0, .04 if q[2] > 10 else 0.0, 0)); await snap("photo_%s_%d_%s" % [n, arm * 10, q[0]])
+			o.queue_free()
 	if a.size() > 4 and wanted("film"): # a whole swing, 30 pictures a second
 		var os: Array[Other] = [one(MAN, 1, 1.0), one(WOMAN, 1, -1.0)]; things.clear(); look(5.8, 1.4, 1.12, 34, -.25); DirAccess.make_dir_absolute(a[0] + "/film")
 		for i in 110:

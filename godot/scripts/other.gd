@@ -225,13 +225,13 @@ func _pose(dt: float) -> void:
 		r0 = r0.normalized()
 		var back: Vector3 = (-F + r0 * r0.dot(F)).normalized()
 		var at := func(t: float) -> Vector3: return r0 * cos(t) + back * sin(t)
-		var hn: Vector3 = s + at.call(clampf(lerpf(a, hand, .35) * (.95 if putt else .62), -2.3, 2.2)) * (.55 if putt else .58) - back.cross(r0).normalized() * (.07 if putt else .11) # the arms hang, so the hands are below the line from the shoulders to the ball
+		var hn: Vector3 = s + at.call(clampf(lerpf(a, hand, .35) * (.95 if putt else .62), -2.3, 2.2)) * (.60 if putt else .64) - back.cross(r0).normalized() * (.07 if putt else .11) # the arms hang, so the hands are below the line from the shoulders to the ball
 		tip = s + at.call(a) * length
 		_dir = (tip - hn).normalized()
 		_right = R
 		held = hn
 		var turn := Golfer.on_club(_dir, r0, back, a, putt)
-		hands = [Transform3D(Basis(_dir, -Golfer.SPREAD) * turn, hn - _dir * .035), Transform3D(Basis(_dir, Golfer.SPREAD) * turn, hn + _dir * .045)]
+		hands = [Transform3D(Basis(_dir, -Golfer.SPREAD.x) * turn, hn - _dir * Golfer.HIGH), Transform3D(Basis(_dir, Golfer.SPREAD.y) * turn, hn + _dir * Golfer.LOW)]
 		# the head stays down through the strike, then comes up and goes with the ball
 		var flown := m * Vector3(v[BX], v[BY], v[BZ])
 		var eye := s + up * .22
@@ -297,8 +297,8 @@ func _pose(dt: float) -> void:
 	_grip.visible = on
 	for i in _clubs.size(): _clubs[i].visible = on and i == club
 	if not on: return
-	Golfer.between(_shaft, tip - _dir * Golfer.NECK if putt else tip, held - _dir * .12)
-	_grip.transform = Transform3D(Golfer.along(-_dir), held + _dir * .01)
+	Golfer.between(_shaft, tip - _dir * Golfer.NECK if putt else tip, held - _dir * (Golfer.BUTT if how == 1 else .12))
+	_grip.transform = Transform3D(Golfer.along(-_dir), held + _dir * ((.13 - Golfer.BUTT if how == 1 else 0.0) + .01))
 	var u := -_dir
 	var out := (_right - u * _right.dot(u)).normalized()
 	var turned := Basis(out, u, out.cross(u))

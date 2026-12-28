@@ -1,16 +1,16 @@
 class_name Hero extends Figure
 ## A golfer in the bold, simple style. It takes the same orders as a Figure (put, holding, wear), so everything that poses golfers works with it unchanged.
 ## The models are made by tools/heroes/build.py and rig.py from the CC0 "Universal Base Characters" of Quaternius. They look along +z at rest, with their left at +x.
-const CURL := {"grip": [[15, 73, 74], [47, 90, 71], [70, 81, 69], [76, 70, 66]], "carry": [[40, 88, 64], [62, 88, 73], [68, 82, 71], [60, 76, 73]], "rest": [[14, 20, 12], [20, 26, 16], [25, 30, 18], [30, 32, 20]], "pinch": [[34, 34, 22], [38, 38, 24], [42, 40, 26], [46, 42, 28]], "hold": [[30, 52, 34], [32, 54, 34], [34, 54, 34], [38, 54, 34]]} ## how far each joint of each finger bends, in degrees
-const THUMB := {"grip": [Vector3(.74, -.54, .40), Vector3(.93, -.36, .08), Vector3(.93, .10, -.35)], "carry": [Vector3(.84, -.45, .30), Vector3(.97, .06, 0), Vector3(.72, .69, -.05)], "rest": [Vector3(.70, -.35, .62), Vector3(.76, -.40, .50), Vector3(.82, -.42, .38)], "carry_woman": [Vector3(.72, -.66, .35), Vector3(.93, -.36, .08), Vector3(.95, .10, .10)], "pinch": [Vector3(.72, -.52, .46), Vector3(.86, -.46, .22), Vector3(.93, -.36, .06)], "hold": [Vector3(.60, -.72, .34), Vector3(.60, -.78, .10), Vector3(.62, -.78, 0)]} ## the way each joint of a left thumb points
+const CURL := {"grip": [[35, 82, 70], [66, 84, 75], [81, 70, 75], [82, 63, 67]], "carry": [[38, 88, 63], [62, 87, 75], [68, 81, 72], [58, 80, 64]], "rest": [[14, 20, 12], [20, 26, 16], [25, 30, 18], [30, 32, 20]], "pinch": [[34, 34, 22], [38, 38, 24], [42, 40, 26], [46, 42, 28]], "hold": [[30, 52, 34], [32, 54, 34], [34, 54, 34], [38, 54, 34]]} ## how far each joint of each finger bends, in degrees
+const THUMB := {"grip": [Vector3(.94, -.13, -.30), Vector3(.93, -.12, .35), Vector3(.50, 0, .87)], "grip_woman": [Vector3(.84, -.37, -.41), Vector3(.95, -.30, .09), Vector3(.60, -.05, .80)], "carry": [Vector3(.84, -.45, .30), Vector3(.97, .06, 0), Vector3(.72, .69, -.05)], "rest": [Vector3(.70, -.35, .62), Vector3(.76, -.40, .50), Vector3(.82, -.42, .38)], "carry_woman": [Vector3(.72, -.66, .35), Vector3(.93, -.36, .08), Vector3(.95, .10, .10)], "pinch": [Vector3(.72, -.52, .46), Vector3(.86, -.46, .22), Vector3(.93, -.36, .06)], "hold": [Vector3(.60, -.72, .34), Vector3(.60, -.78, .10), Vector3(.62, -.78, 0)]} ## the way each joint of a left thumb points
 const SIDE: Array[String] = ["l", "r"]
-const APART := .012 ## the hands are larger than those the game was laid out for, so they hold the club a little further from each other
 const HANG := .988 ## how much of its length an arm hangs down
 const ROLL := .3
 const FINGERS := ["index", "middle", "ring", "pinky"]
-const SLANT := {"grip": 36.0, "carry": 20.0} ## the club lies slantwise across the fingers, by this many degrees
-const PALM := {"grip": Vector3(-.008, -.029, 0), "carry": Vector3(-.010, -.029, 0)} ## where it lies in the hand, from the middle of the knuckles
-const SPLAY := {"grip": 24.0, "carry": 18.0} ## and the fingers turn at the knuckles by this much, to go square round it
+const FAN := [7.0, 2.5, -2.5, -7.0] ## closed fingers lie against each other
+const SLANT := {"grip": 30.0, "carry": 20.0} ## the club lies slantwise across the fingers, by this many degrees
+const PALM := {"grip": Vector3(-.016, -.030, 0), "carry": Vector3(-.010, -.029, 0)} ## where it lies in the hand, from the middle of the knuckles
+const SPLAY := {"grip": 22.0, "carry": 18.0} ## and the fingers turn at the knuckles by this much, to go square round it
 static var _kept: Array[PackedScene] = [null, null] ## the two models, so that they are read only once
 var skel: Skeleton3D
 var _at := {} ## where each joint is at rest
@@ -279,7 +279,7 @@ func _hand(i: int, h: Transform3D, from := Vector3.INF) -> Transform3D:
 		var t := deg_to_rad(SLANT[_how])
 		var at := h.origin
 		if from != Vector3.INF:
-			at += h.basis.y * e * APART * _k
+			if woman: at -= h.basis.y * e * .006 * _k # smaller hands, closer together
 			var y := h.basis.y # a hand may lie round the grip where the arm comes from, but not turn all the way
 			var usual := (arm - y * y.dot(arm)).normalized()
 			var best := from - at; best = (best - y * y.dot(best)).normalized()
@@ -331,7 +331,7 @@ func _arms(hip: Vector3, lean: Vector3, x: Vector3, front: Vector3, toes: Vector
 			sum[k] = clampf(was + j[0][k] * p + j[1][k] * q, -1, 1); step[k] = (sum[k] - was) * much[k]
 		var r := Basis(lean, step[0]) * Basis(front, step[1]) * Basis(x, step[2])
 		lean = (r * lean).normalized(); x = r * x; x = (x - lean * x.dot(lean)).normalized(); front = lean.cross(x)
-		hip += -flat * step[3] + Vector3.UP * step[4]
+		hip = _down(hip - flat * step[3] + Vector3.UP * step[4]) # no higher than the legs reach
 func put(hip: Vector3, lean: Vector3, x: Vector3, gaze: Vector3, feet: Array[Vector3], toes: Vector3, holds: Array[Transform3D], knees: Vector3, elbows: Array[Vector3], mode := HOLD) -> void:
 	_last = [hip, lean, x, gaze, feet, toes, holds.duplicate(), knees, elbows, mode]
 	var got := _lay()
@@ -420,11 +420,11 @@ func _fingers(i: int, h: Transform3D, how: String) -> void:
 	var sd := SIDE[i]
 	var e := 1.0 if i == 0 else -1.0
 	for k in 4:
-		for q in 3: _bend("%s_0%d_%s" % [FINGERS[k], q + 1, sd], _rot[_parent["%s_0%d_%s" % [FINGERS[k], q + 1, sd]]] * Basis(Vector3.UP, e * deg_to_rad(SPLAY[how]) if q == 0 and how in SPLAY else 0.0) * Basis(Vector3.BACK, -e * deg_to_rad(CURL[how][k][q])))
+		for q in 3: _bend("%s_0%d_%s" % [FINGERS[k], q + 1, sd], _rot[_parent["%s_0%d_%s" % [FINGERS[k], q + 1, sd]]] * Basis(Vector3.UP, e * deg_to_rad(SPLAY[how] + FAN[k]) if q == 0 and how in SPLAY else 0.0) * Basis(Vector3.BACK, -e * deg_to_rad(CURL[how][k][q])))
 		_bend(FINGERS[k] + "_04_leaf_" + sd)
 	for q in 3:
 		var n := "thumb_0%d_%s" % [q + 1, sd]; var next := "thumb_0%d%s_%s" % [q + 2, "_leaf" if q == 2 else "", sd]
-		_bend(n, h.basis * Basis(Quaternion((_at[next] - _at[n]).normalized(), (THUMB["carry_woman" if woman and how == "carry" else how][q] * Vector3(e, 1, 1)).normalized())))
+		_bend(n, h.basis * Basis(Quaternion((_at[next] - _at[n]).normalized(), (THUMB[how + "_woman" if woman and how + "_woman" in THUMB else how][q] * Vector3(e, 1, 1)).normalized())))
 	_bend("thumb_04_leaf_" + sd)
 
 ## Where a foot stands: flat on the ground, however that slopes, or up on its toes behind the swing.

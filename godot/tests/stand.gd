@@ -44,7 +44,7 @@ func _solve(how: String) -> void:
 			var cost := func(c: Array) -> float:
 				var r: Basis = h.basis; var p: Vector3 = h.origin + r * (m._at[n + "_01_l"] - m._at["hand_l"]); var sum := 0.0
 				for q in 3:
-					r = r * Basis(Vector3.UP, deg_to_rad(Hero.SPLAY[how]) if q == 0 else 0.0) * Basis(Vector3.BACK, -deg_to_rad(c[q]))
+					r = r * Basis(Vector3.UP, deg_to_rad(Hero.SPLAY[how] + Hero.FAN[k]) if q == 0 else 0.0) * Basis(Vector3.BACK, -deg_to_rad(c[q]))
 					var b: Vector3 = m._at[n + ("_0%d_l" % (q + 2) if q < 2 else "_04_leaf_l")] - m._at[n + "_0%d_l" % (q + 1)]
 					for z: float in [.35, .6, .85]:
 						var o := p + r * (b * z); var d := Vector2(o.x, o.z).length() - want; sum += d * d * (4.0 if d < 0 else 1.0)
@@ -59,6 +59,40 @@ func _solve(how: String) -> void:
 							if v < least - 1e-12: least = v; best = c
 					if least >= was: break
 			print("STAND solve ", how, " ", s, " ", n, " ", best, " off by %.1f mm" % (sqrt(least / 9) * 1000), " length ", m._at[n + "_01_l"].distance_to(m._at[n + "_04_leaf_l"]))
+		_thumb(m, h, s, how)
 		if how == "grip": m.free(); continue
 		var b: AABB = m._parts["top_vest"].mesh.get_aabb(); print("STAND vest ", b, " knuckle ", m._at["middle_01_l"] - m._at["hand_l"], " thumb ", m._at["thumb_01_l"] - m._at["hand_l"], m._at["thumb_02_l"] - m._at["hand_l"], m._at["thumb_04_leaf_l"] - m._at["hand_l"])
 		m.free()
+## Finds how the thumb lies along the club, on the side of the wrist, for Hero.THUMB. In the hand of a left-hander's grip: x along the fingers, -y out of the palm, z towards the thumb.
+func _thumb(m: Hero, h: Transform3D, s: int, how: String) -> void:
+	var to := h.affine_inverse(); var c := to * Vector3.ZERO; var axis := (to.basis * Vector3.DOWN).normalized(); var want := .0125 + (.0050 if s == 0 else .0040)
+	var top := (Vector3(-1, -.25, 0) - axis * axis.dot(Vector3(-1, -.25, 0))).normalized(); var len := []
+	for q in 3: len.append(m._at["thumb_0%d_l" % (q + 1)].distance_to(m._at["thumb_0%d%s_l" % [q + 2, "_leaf" if q == 2 else ""]]))
+	var dir := func(u: float, v: float) -> Vector3: return Vector3(cos(u) * cos(v), sin(v), sin(u) * cos(v))
+	var cost := func(p: Array) -> float:
+		var at: Vector3 = m._at["thumb_01_l"] - m._at["hand_l"]; var sum := 0.0; var was := Vector3.ZERO
+		for q in 3:
+			var d: Vector3 = dir.call(p[q * 2], p[q * 2 + 1])
+			if q: sum += 3e-4 * pow(maxf(0, was.angle_to(d) - .75), 2) + 2e-5 * was.angle_to(d)
+			for z: float in ([.5, 1.0] if q else [1.0]):
+				var o: Vector3 = at + d * len[q] * z - c; o -= axis * axis.dot(o); var short: float = want - o.length()
+				if q == 2: sum += pow(o.distance_to(top * want), 2)
+				elif q == 1: sum += pow(o.distance_to(top * want), 2) * .25 + pow(maxf(0, short), 2) * 4
+				elif short > 0: sum += short * short * 4
+			at += d * len[q]; was = d
+		return sum + 2e-4 * pow(was.angle_to(axis), 2)
+	var best := []; var least := INF; var rng := RandomNumberGenerator.new(); rng.seed = 7
+	for start in 12:
+		var p := []; for i in 3: p.append(rng.randf_range(0, 1.3)); p.append(rng.randf_range(-.8, .3))
+		var v: float = cost.call(p); var step := .3
+		while step > .004:
+			var was := v
+			for i in 6:
+				for d: float in [-step, step]:
+					var n := p.duplicate(); n[i] += d; var w: float = cost.call(n)
+					if w < v: v = w; p = n
+			if v >= was - 1e-12: step *= .5
+		if v < least: least = v; best = p
+	var say := "STAND thumb %s %d off %.1f mm" % [how, s, sqrt(least) * 1000]
+	for q in 3: say += " Vector3%s" % (dir.call(best[q * 2], best[q * 2 + 1]) as Vector3).snapped(Vector3.ONE * .01)
+	print(say, " knuckles ", [0, 1, 2, 3].map(func(k: int) -> Vector3: return ((m._at[Hero.FINGERS[k] + "_01_l"] - m._at["hand_l"]) as Vector3).snapped(Vector3.ONE * .001)))
