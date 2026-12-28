@@ -37,7 +37,7 @@ static func _lay(m: ShaderMaterial, marks: Array, which: int, cloth: Color, flip
 	for q: Array in marks:
 		var z: Vector3 = q[2].normalized()
 		var x: Vector3 = q[3].cross(z).normalized()
-		var b := Basis(x * (-1.0 if flip else 1.0), z.cross(x), z) * Basis.from_scale(Vector3(q[4], q[4], .045))
+		var b := Basis(x * (-1.0 if flip else 1.0), z.cross(x), z) * Basis.from_scale(Vector3(q[4], q[4], q[5] if q.size() > 5 else .045))
 		box.append(Projection(Transform3D(b, q[1]).affine_inverse()))
 		cell.append(Vector4((which - 1) / 3.0, .5 if q[0] else 0.0, 1 / 3.0, .5))
 		ink.append((DEEP[which] if cloth.get_luminance() > .55 else LIGHT[which]) if q[0] else INK[which])

@@ -8,6 +8,9 @@ var grip: MeshInstance3D
 var ghosts: Array[MeshInstance3D] = []
 const NECK := .045 ## how far above the ground the shaft of the putter ends, in the neck of the head
 var _wrists: Array[Transform3D] = [Transform3D(), Transform3D()] ## how each hand lies on its grip, with the wrist at the origin
+var _steers: Array[Node3D] = [] ## your hands on the wheel
+var _steer: Array[Transform3D] = [Transform3D(), Transform3D()]
+var _look: Look
 var _tall := 1.0
 var _lefty := false
 var _steel: Material
@@ -26,7 +29,7 @@ static func tube(top: float, bottom: float, h := 1.0) -> CylinderMesh:
 	return c
 
 func _ready() -> void:
-	for list: Array[Node3D] in [arms, hands]:
+	for list: Array[Node3D] in [arms, hands, _steers]:
 		for i in 2:
 			list.append(Node3D.new())
 			add_child(list[i])
@@ -51,7 +54,8 @@ func _ready() -> void:
 
 ## Puts on the sleeves and gloves of a look. Your own arms are not in the lakes, so they are on a layer of their own.
 func wear(l: Look) -> void:
-	for n: Node3D in arms + hands:
+	_look = l
+	for n: Node3D in arms + hands + _steers:
 		for c in n.get_children():
 			n.remove_child(c)
 			c.queue_free()
@@ -60,17 +64,17 @@ func wear(l: Look) -> void:
 	for i in 3: ghosts[i].scale = Vector3(_tall * [(.88 if l.woman() else 1.0) + l.fat() * .2, l.thick(), 1.0][i], _tall, _tall * [1 + l.fat() * .35, l.thick(), 1.0][i])
 	for i in 2:
 		HeroArm.arm(arms[i], l, i == 0)
-		_wrists[i] = HeroArm.hand(hands[i], "grip", l, i == 0)
-	for n: Node3D in arms + hands:
+		_steer[i] = HeroArm.hand(_steers[i], "grip", l, i == 0)
+		_wrists[i] = HeroArm.hand(hands[i], "grip", l, i == 0, Vector3(.155 * (1 if i == 0 else -1), .66, .18)) # where your shoulders are at the ball, seen from the grip
+	for n: Node3D in arms + hands + _steers:
 		for m: VisualInstance3D in n.find_children("*", "VisualInstance3D", true, false): m.layers = 2
 
 func _exit_tree() -> void: HeroArm.free_models()
 
 ## Runs an arm from the wrist of a hand towards the shoulder.
-func _reach(i: int, shoulder: Vector3) -> void:
-	var on := hands[i].transform * _wrists[i]
-	arms[i].transform = HeroArm.along(shoulder, on)
-	HeroArm.bend(hands[i], hands[i].transform.affine_inverse() * arms[i].transform)
+func _reach(i: int, shoulder: Vector3, hand: Node3D, wrist: Transform3D) -> void:
+	arms[i].transform = HeroArm.along(shoulder, hand.transform * wrist)
+	HeroArm.bend(hand, hand.transform.affine_inverse() * arms[i].transform)
 
 static func along(d: Vector3) -> Basis:
 	return Basis(Quaternion(Vector3.UP, d.normalized())) if d.normalized().dot(Vector3.UP) > -.99999 else Basis(Vector3.RIGHT, PI)
@@ -85,6 +89,7 @@ func show_club(i: int) -> void:
 
 func holding(on: bool) -> void:
 	for o: Node3D in arms + hands + [shaft, grip]: o.visible = on
+	for o in _steers: o.visible = false
 	for g in ghosts: g.visible = true
 	if not on:
 		for h in heads: h.visible = false
@@ -100,14 +105,16 @@ func sit(b: Buggy, steering: bool) -> void:
 	for g in ghosts: g.visible = false
 	for i in 2:
 		var e := -1.0 if i == 0 else 1.0
-		hands[i].visible = steering
+		_steers[i].visible = steering
 		arms[i].visible = steering
 		var w := b.wheel.global_transform.orthonormalized()
-		hands[i].global_transform = w * Transform3D(Basis(Vector3.LEFT, Vector3.DOWN, Vector3.BACK), Vector3(e * .165, .02, .012))
-		_reach(i, b.transform * Vector3(-.27 + e * .27, 1.0, .62))
+		_steers[i].global_transform = w * Transform3D(Basis(Vector3.LEFT, Vector3.DOWN, Vector3.BACK), Vector3(e * .165, .02, .012))
+		_reach(i, b.transform * Vector3(-.27 + e * .27, 1.0, .62), _steers[i], _steer[i])
 
 const SPREAD := Vector2(.0, .20) ## how far each hand is turned outwards round the grip, as the arms come from both sides
-const OWN := Vector2(.75, .85) ## the same for your own, so that you see your hands past your forearms
+const AWAY := .20 ## how much further from your eyes than that your hands are at the ball: the club lies flatter there, so your wrists are straight and your thumbs on top
+const SHOULDER := Vector3(.24, .20, .20) ## where the shoulders you see your arms come from are: to the side, down, and back
+const SHOULDER_UP := Vector3(.24, .42, .24) ## and with the club up, so that you never see where your arms end
 const BUTT := .075 ## how much of the grip is above the middle of the hands
 const HIGH := .028 ## how far up the grip the upper hand is, and how far down it the lower one, close enough to cover the thumb of the other
 const LOW := .034
@@ -127,8 +134,8 @@ func _body(at: Vector3, lean: Vector3) -> void:
 	ghosts[1].position = at + Vector3(0, .5 * _tall, 0)
 	ghosts[2].position = at + Vector3(0, 1.62 * _tall, 0) + lean
 
-## org: ground under the ball. eye: where your eyes are. F: towards the target, R: to the right of that. e: how far you have stepped up.
-func pose(club: int, sw: Swing, org: Vector3, eye: Vector3, F: Vector3, R: Vector3, e: float) -> void:
+## org: ground under the ball. eye: where your eyes are. F: towards the target, R: to the right of that. see: from where your eyes will be over the ball to where they are, while you step up.
+func pose(club: int, sw: Swing, org: Vector3, eye: Vector3, F: Vector3, R: Vector3, see := Transform3D.IDENTITY) -> void:
 	holding(true)
 	show_club(club)
 	var m := mirror(org, R)
@@ -145,20 +152,21 @@ func pose(club: int, sw: Swing, org: Vector3, eye: Vector3, F: Vector3, R: Vecto
 	var at := func(t: float) -> Vector3: return r0 * cos(t) + back * sin(t)
 	# the hands turn less than the club, so the wrists hinge
 	var hg := lerpf(sw.a, sw.hand, .35)
-	c.y -= (1 - e) * .7
 	var hp: Vector3 = c + at.call(clampf(hg * (.95 if putt else .6), -2.1, 2.15)) * ARM - back.cross(r0).normalized() * (.07 if putt else .15) # the arms hang: the hands are nearer to you than the line from the shoulders to the ball, and in sight past the forearms
+	hp += (hp - eye).normalized() * AWAY * (1 - smoothstep(.3, 1.4, absf(hg)))
 	var tip: Vector3 = c + at.call(sw.a) * length
 	var dir := (tip - hp).normalized()
 	between(shaft, tip - dir * NECK if putt else tip, hp - dir * BUTT)
 	var turned := along(-dir)
 	grip.transform = Transform3D(turned, hp + dir * (.135 - BUTT))
 	var turn := on_club(dir, r0, back, sw.a, putt)
-	hands[0].transform = Transform3D(Basis(dir, -OWN.x) * turn, hp - dir * (HIGH + .004))
-	hands[1].transform = Transform3D(Basis(dir, OWN.y) * turn, hp + dir * (LOW + .004))
+	hands[0].transform = Transform3D(Basis(dir, -SPREAD.x) * turn, hp - dir * HIGH)
+	hands[1].transform = Transform3D(Basis(dir, SPREAD.y) * turn, hp + dir * LOW)
 	var tr := clampf(hg, -2.2, 2.6) * .2
-	var drop := Vector3(0, .03, 0)
-	var sl := c + F * .17 * cos(tr) + R * (-.12 + .17 * sin(tr)) - drop
-	var sr := c - F * .17 * cos(tr) + R * (-.12 - .17 * sin(tr)) - drop
+	var from := SHOULDER.lerp(SHOULDER_UP, smoothstep(.5, 1.6, absf(hg)))
+	var drop := Vector3(0, from.y, 0)
+	var sl := c + F * from.x * cos(tr) + R * (-from.z + from.x * sin(tr)) - drop
+	var sr := c - F * from.x * cos(tr) + R * (-from.z - from.x * sin(tr)) - drop
 	# head: x away from you, y up the shaft, flat on the ground at rest
 	var up := -dir
 	var x := (R - up * R.dot(up)).normalized()
@@ -177,8 +185,13 @@ func pose(club: int, sw: Swing, org: Vector3, eye: Vector3, F: Vector3, R: Vecto
 		var s := sl
 		sl = m * sr
 		sr = m * s
-	_reach(0, sl)
-	_reach(1, sr)
+	if see != Transform3D.IDENTITY: # they come up into your view, wherever you are
+		for n: Node3D in [hands[0], hands[1], shaft, grip, heads[club]]: n.transform = see * n.transform
+		sl = see * sl; sr = see * sr
+	for i in 2:
+		var side := sl if i == 0 else sr
+		hands[i].transform = HeroArm.on_grip(_look, i, hands[i].transform, side) * _wrists[i].affine_inverse()
+		_reach(i, side, hands[i], _wrists[i])
 
 ## The mirror that stands along the line of a shot.
 static func mirror(at: Vector3, r: Vector3) -> Transform3D:

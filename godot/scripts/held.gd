@@ -98,8 +98,7 @@ func _hand(to: Node3D, pose: String, l: Look, left: bool, at: Vector3, stub: Vec
 	var wrist := HeroArm.hand(h, pose, l, left)
 	if pose == "pinch": # beside what is written, however big the hand is
 		var over := 0.0; var e := -1.0 if left else 1.0
-		for c: Node in h.get_children():
-			if not c is MeshInstance3D: continue
+		for c: MeshInstance3D in [h.find_child("Hand", true, false)]:
 			for s in c.mesh.get_surface_count():
 				for p: Vector3 in c.mesh.surface_get_arrays(s)[Mesh.ARRAY_VERTEX]:
 					p = h.transform * p

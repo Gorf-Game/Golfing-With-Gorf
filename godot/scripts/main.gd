@@ -2197,6 +2197,7 @@ func _view(dt: float) -> void:
 		above.y -= sin(clampf(sw.a, 0, 3.2)) * .018
 	var at := behind.lerp(above, e)
 	var q := Quaternion(Basis.looking_at(Vector3(F.x * cos(tip), sin(tip), F.z * cos(tip))))
+	var down := Basis.looking_at(org + F * (.03 if putt else .05) + out * .12 - above) # how you look once you are over the ball
 	if step > .001:
 		q = q.slerp(Quaternion(Basis.looking_at(org + F * (.03 if putt else .05) + out * .12 - at)), e)
 	var want := 62.0
@@ -2260,7 +2261,12 @@ func _view(dt: float) -> void:
 		_measure()
 	if phase == "drive": me.sit(cart(), not aboard and not held.card_up and not held.scope_up)
 	elif walking: me.stand(P.x, P.z, yaw, lift() - bent * .6)
-	elif me.visible: me.pose(club, sw, org, above, F, R, e)
+	elif me.visible:
+		var see := Transform3D.IDENTITY
+		if step < 1: # your arms and club are where they will be in your view, and come up into it as you get there
+			var over_ := Transform3D(down, above)
+			see = Transform3D(cam.basis.orthonormalized(), at - cam.basis.y * .55 * (1 - e)).interpolate_with(over_, smoothstep(.9, 1, e)) * over_.affine_inverse()
+		me.pose(club, sw, org, above, F, R, see)
 
 func _show(dt: float) -> void:
 	var at := ball.pos()

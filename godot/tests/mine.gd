@@ -24,7 +24,7 @@ func _ready() -> void:
 		for q: float in [0.0, 1.0, 2.2]:
 			g.sw.a = q; g.sw.hand = q
 			var f := Vector3(sin(g.aim), 0, -cos(g.aim)); var r: Vector3 = Vector3(cos(g.aim), 0, sin(g.aim))
-			g.me.pose(g.club, g.sw, Vector3(g.ball.x, Course.ground(g.ball.x, g.ball.z), g.ball.z), g.cam.global_position, f, r, 1.0)
+			g.me.pose(g.club, g.sw, Vector3(g.ball.x, Course.ground(g.ball.x, g.ball.z), g.ball.z), g.cam.global_position, f, r)
 			await snap("%s_%d" % [n, q * 10])
 		g.phase = "drive"; g.me.sit(g.buggy, true)
 		g.cam.global_transform = g.buggy.global_transform * Transform3D(Basis.from_euler(Vector3(-.45, 0, 0)), Vector3(-.27, 1.55, .55)); await snap(n + "_wheel")

@@ -102,7 +102,7 @@ func _ready() -> void:
 	for w in [0, 10, 20]:
 		var l := Look.new(); l.v.weight = w; var held := Held.new(); add_child(held); held.wear(l)
 		for i in 2:
-			var m: MeshInstance3D = held._hands[i].get_child(0)
+			var m: MeshInstance3D = held._hands[i].find_child("Hand", true, false)
 			for p: Vector3 in m.mesh.surface_get_arrays(0)[Mesh.ARRAY_VERTEX]:
 				p = held._hands[i].transform * (m.transform * p)
 				if p.z > .012: least = minf(least, absf(p.x) - Card.FULL / 2 * Card.DOT)

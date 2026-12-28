@@ -27,7 +27,7 @@ func mine() -> void:
 			if lefty and q in [1.0, 2.2]: continue
 			g.sw.a = q; g.sw.hand = q
 			var f := Vector3(sin(g.aim), 0, -cos(g.aim)); var r := Vector3(cos(g.aim), 0, sin(g.aim))
-			g.me.pose(g.club, g.sw, Vector3(g.ball.x, Course.ground(g.ball.x, g.ball.z), g.ball.z), g.cam.global_position, f, r, 1.0)
+			g.me.pose(g.club, g.sw, Vector3(g.ball.x, Course.ground(g.ball.x, g.ball.z), g.ball.z), g.cam.global_position, f, r)
 			await snap("mine%d_%d" % [lefty, q * 10])
 	g.pause(false); g.show_card(true)
 	for i in 40: g.tick(1.0 / 60)

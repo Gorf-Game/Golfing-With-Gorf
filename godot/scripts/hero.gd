@@ -5,6 +5,7 @@ const CURL := {"grip": [[35, 82, 70], [66, 84, 75], [81, 70, 75], [82, 63, 67]],
 const THUMB := {"grip": [Vector3(.94, -.13, -.30), Vector3(.93, -.12, .35), Vector3(.50, 0, .87)], "grip_woman": [Vector3(.84, -.37, -.41), Vector3(.95, -.30, .09), Vector3(.60, -.05, .80)], "carry": [Vector3(.84, -.45, .30), Vector3(.97, .06, 0), Vector3(.72, .69, -.05)], "rest": [Vector3(.70, -.35, .62), Vector3(.76, -.40, .50), Vector3(.82, -.42, .38)], "carry_woman": [Vector3(.72, -.66, .35), Vector3(.93, -.36, .08), Vector3(.95, .10, .10)], "pinch": [Vector3(.72, -.52, .46), Vector3(.86, -.46, .22), Vector3(.93, -.36, .06)], "hold": [Vector3(.60, -.72, .34), Vector3(.60, -.78, .10), Vector3(.62, -.78, 0)]} ## the way each joint of a left thumb points
 const SIDE: Array[String] = ["l", "r"]
 const HANG := .988 ## how much of its length an arm hangs down
+const ROLL_OWN := .5 ## the same for your own hands
 const ROLL := Vector2(.25, .75) ## how far a hand may turn round the grip: usually, and to save a wrist that would bend too much
 const FINGERS := ["index", "middle", "ring", "pinky"]
 const FAN := [7.0, 2.5, -2.5, -7.0] ## closed fingers lie against each other
@@ -190,7 +191,7 @@ func _marks(part: String, n: String, l: Look, where: Dictionary) -> Array:
 		if not spot or not l.v.hat_b or (n == "hat2") != (spot in ["beanie", "bucket"]) and spot != "bucket": return []
 		var big: float = {"cap": .036, "flat": .026, "bucket": .026}.get(spot, .017)
 		return [mark.call(l.v.hat_b == 3, spot, big * (1.7 if l.v.hat_b == 3 else 1.0))]
-	if part.begins_with("glove_") and n == "glove" and l.v.glove_b: return [mark.call(false, part, .019)]
+	if part.begins_with("glove_") and n == "glove" and l.v.glove_b: return [mark.call(false, part, .019) + [.012]] # not through to the palm
 	if part.begins_with("shoes_") and n in ["shoe", "shoe2"] and l.v.shoes_b:
 		var spot: String = {"shoes_golf": "heel_", "shoes_trainer": "shoe_", "shoes_boot": "boot_"}[part]
 		return [mark.call(l.v.shoes_b != 2, spot + "l", .036 if l.v.shoes_b != 2 else .021), mark.call(l.v.shoes_b != 2, spot + "r", .036 if l.v.shoes_b != 2 else .021)]
@@ -286,12 +287,12 @@ func _hold(i: int) -> Dictionary:
 	return o
 
 ## How the hand of the model lies where the game wants a hand: its wrist, and its turn.
-func _hand(i: int, h: Transform3D, from := Vector3.INF) -> Transform3D:
+func _hand(i: int, h: Transform3D, from := Vector3.INF, keep := false) -> Transform3D:
 	var e := 1.0 if i == 0 else -1.0
 	var m := Vector3(-e, 1, 1) # the game's hands are given as right ones
 	var arm := (h.basis * (UP_ARM * m)).normalized()
 	if _grips[i]:
-		if _how == "grip" and from != Vector3.INF: # it gives towards where the arm comes from
+		if _how == "grip" and from != Vector3.INF and not keep: # it gives towards where the arm comes from
 			var off := rad_to_deg((h.origin - from).angle_to(-h.basis.y)); var over := 52.0 - off
 			_slant[i] = clampf(38 + signf(over) * maxf(0, absf(over) - 12), 20, 52)
 		var t := deg_to_rad(_slant[i] if _how == "grip" else SLANT[_how])
@@ -305,7 +306,7 @@ func _hand(i: int, h: Transform3D, from := Vector3.INF) -> Transform3D:
 			var hand := func(to: float) -> Vector3: # the way the hand lies then
 				return _turn(Vector3(e * sin(t), 0, cos(t)), Vector3(-e, 0, 0), -y, flat.rotated(y, to)) * Vector3(-e, 0, 0)
 			var some := clampf(by, -ROLL.x, ROLL.x)
-			arm = arm.rotated(y, lerpf(some, clampf(by, -ROLL.y, ROLL.y), smoothstep(.45, .75, (hand.call(some) as Vector3).angle_to(line))))
+			arm = arm.rotated(y, clampf(by, -ROLL_OWN, ROLL_OWN) if keep else lerpf(some, clampf(by, -ROLL.y, ROLL.y), smoothstep(.45, .75, (hand.call(some) as Vector3).angle_to(line))))
 		var r := _turn(Vector3(e * sin(t), 0, cos(t)), Vector3(-e, 0, 0), -h.basis.y, arm)
 		return Transform3D(r, at - r * _palm(SIDE[i], e))
 	return Transform3D(_turn(Vector3(-e, 0, 0), Vector3.UP, arm, h.basis * (BACK * m)), h * (WRIST * m * look.hand()))
