@@ -3,6 +3,7 @@ extends Node
 var a := OS.get_cmdline_user_args()
 var g: Node3D
 func snap(n: String) -> void:
+	g.hud.visible = false # the game pauses when its window is not in front
 	RenderingServer.render_loop_enabled = true
 	for i in 3: await get_tree().process_frame
 	await RenderingServer.frame_post_draw
@@ -28,7 +29,7 @@ func mine() -> void:
 			var f := Vector3(sin(g.aim), 0, -cos(g.aim)); var r := Vector3(cos(g.aim), 0, sin(g.aim))
 			g.me.pose(g.club, g.sw, Vector3(g.ball.x, Course.ground(g.ball.x, g.ball.z), g.ball.z), g.cam.global_position, f, r, 1.0)
 			await snap("mine%d_%d" % [lefty, q * 10])
-	g.show_card(true)
+	g.pause(false); g.show_card(true)
 	for i in 40: g.tick(1.0 / 60)
 	await snap("card"); g.show_card(false)
 func theirs() -> void:

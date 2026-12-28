@@ -1,0 +1,474 @@
+class_name Hero extends Figure
+## A golfer in the bold, simple style. It takes the same orders as a Figure (put, holding, wear), so everything that poses golfers works with it unchanged.
+## The models are made by tools/heroes/build.py and rig.py from the CC0 "Universal Base Characters" of Quaternius. They look along +z at rest, with their left at +x.
+const CURL := {"grip": [[58, 88, 50], [62, 88, 55], [66, 88, 55], [70, 86, 55]], "rest": [[14, 20, 12], [20, 26, 16], [25, 30, 18], [30, 32, 20]], "pinch": [[34, 34, 22], [38, 38, 24], [42, 40, 26], [46, 42, 28]], "hold": [[30, 52, 34], [32, 54, 34], [34, 54, 34], [38, 54, 34]]} ## how far each joint of each finger bends, in degrees
+const THUMB := {"grip": [Vector3(.74, -.54, .40), Vector3(.93, -.36, .08), Vector3(.93, .10, -.35)], "rest": [Vector3(.70, -.35, .62), Vector3(.76, -.40, .50), Vector3(.82, -.42, .38)], "pinch": [Vector3(.72, -.52, .46), Vector3(.86, -.46, .22), Vector3(.93, -.36, .06)], "hold": [Vector3(.60, -.72, .34), Vector3(.60, -.78, .10), Vector3(.62, -.78, 0)]} ## the way each joint of a left thumb points
+const SIDE: Array[String] = ["l", "r"]
+const APART := .012 ## the hands are larger than those the game was laid out for, so they hold the club a little further from each other
+const ROLL := .3
+const FINGERS := ["index", "middle", "ring", "pinky"]
+const SLANT := 36.0 ## the club lies slantwise across the fingers, by this many degrees
+const SPLAY := 24.0 ## and the fingers turn at the knuckles by this much, to go square round it
+static var _kept: Array[PackedScene] = [null, null] ## the two models, so that they are read only once
+var skel: Skeleton3D
+var _at := {} ## where each joint is at rest
+var _r0 := {} ## and how its bone lies
+var _parent := {}
+var _id := {}
+var _order: Array[String] = []
+var _rot := {} ## how far each bone is turned from rest
+var _pos := {}
+var _k := 1.0 ## how large the golfer is, against the model
+var _body: Node3D
+var _grips := [true, true]
+var ground := Callable() ## how high the ground is at x, z, for whoever does not stand on a flat floor
+var _sole := 0.0 ## how thick the soles are left out of the model
+var _plant: Array[Dictionary] = [{}, {}] ## where each foot stands
+var missed := [0.0, 0.0] ## how far each wrist is from where it should be
+var _last: Array = [] ## what put() was last asked, to do it again when a hand lets go
+
+func _init() -> void:
+	super()
+	_bones.visible = false
+
+const HAT_PARTS := ["", "cap", "back", "visor", "bucket", "beanie", "flat", "frog", "viking", "propeller", "cone"]
+const COSTUMES := ["", "ball", "banana", "frog"]
+const BEARDS := ["", "", "moustache", "goatee", "beard"]
+const FIXED := {"gold": Color("e0ad42"), "metal": Color("9aa3ab"), "horn": Color("efe4c8"), "green": Color("69a848"), "pale": Color("d3e2a4"), "white": Color("f7f4ec"), "ball": Color("f7f4ec"), "black": Color("17181a"), "dark": Color("33502a"), "pink": Color("ef9d9d"),
+	"orange": Color("ee6a20"), "yellow": Color("f3c92f"), "cream": Color("f3e8bd"), "red": Color("d8402f"), "blue": Color("3a6fc0"), "brown": Color("5d4022"), "belt": Color("5a3420"), "sole": Color("efece4"), "sock": Color("f2efe6"), "frame": Color("232427"), "shade": Color("121416")}
+## Each face, as how much of each change to the common one: jaw, chin, nose, lips, eyes, brow, cheeks, smile, length.
+const SHAPES := ["jaw", "chin", "nose", "lips", "eyes", "brow", "cheek", "smile", "long"]
+const FACES := [[0, 0, 0, 0, 0, 0, 0, 0, 0], [.7, .8, .5, -.4, -.3, 1, 0, -.5, .2], [-.6, .3, .9, 0, .1, .3, -.7, .2, 1.1], [0, 0, 0, 0, 0, 0, 0, 0, 0], [1.1, -.3, .8, .5, 0, .4, 1.1, .6, -.6], [-.4, -.5, -.4, .3, .8, -.6, .4, .8, -.3],
+	[-.6, .5, -.4, .5, .6, -.4, -.4, .3, .5], [.4, 1.1, -.2, -.6, -.5, .8, -.6, -.3, .7], [.6, -.4, .5, 1, .2, 0, .9, .7, -.4], [-.2, .2, 1.3, .8, .2, 0, .5, .1, -.2], [.4, .2, .6, -.6, -.4, .3, .4, .4, .3], [.8, .5, 1.1, -.7, -.7, 1.2, -.3, .3, .5],
+	[-.8, -.2, -.6, .2, 1, -.6, .1, .6, -.3], [.2, .6, .1, 1.2, 0, -.2, -.3, -.2, .3], [-.3, -.6, .3, .6, .5, -.3, 1.2, 1, -.6], [-1, .8, .2, -.3, -.2, .1, -.8, 0, 1], [.8, .1, -.3, .3, .4, .2, .2, -.5, -.1], [-.2, .3, .8, .1, -.4, .5, .6, .4, .5]]
+const LIT := Vector3(.617, .312, .142) ## what the picture of the skin stands for
+var _spin: MeshInstance3D ## the propeller
+var _parts := {}
+var _sex := -1
+
+static func soft(c: Color) -> Color: # to go with the courses
+	var g := c.get_luminance()
+	return Color(c.lerp(Color(g, g, g), .20).lerp(Color(.62, .60, .52), .07) * .96, 1)
+
+func _load() -> void:
+	if _body: _body.free()
+	_sex = 1 if woman else 0
+	if not _kept[_sex]: _kept[_sex] = load("res://assets/heroes/%s.glb" % ("woman" if woman else "man"))
+	_body = _kept[_sex].instantiate()
+	add_child(_body)
+	skel = _body.find_children("*", "Skeleton3D", true, false)[0]
+	_at.clear(); _r0.clear(); _order.clear(); _id.clear(); _parent.clear(); _parts.clear()
+	for i in skel.get_bone_count():
+		var n := skel.get_bone_name(i); var t := skel.get_bone_global_rest(i)
+		_id[n] = i; _at[n] = t.origin; _r0[n] = t.basis; _order.append(n)
+		_parent[n] = skel.get_bone_name(skel.get_bone_parent(i)) if skel.get_bone_parent(i) >= 0 else ""
+	for m: MeshInstance3D in _body.find_children("*", "MeshInstance3D", true, false):
+		m.extra_cull_margin = .6
+		_parts[String(m.name)] = m
+	_spin = _parts["hat_propeller_spin"] # it turns by itself, so it is not bent with the rest
+	_parts.erase("hat_propeller_spin")
+	_spin.skin = null; _spin.skeleton = NodePath(); _spin.owner = null; _spin.reparent(self, false)
+
+func wear(l: Look) -> void:
+	look = l
+	tall = l.tall(); fat = l.fat(); woman = l.woman()
+	if _sex != (1 if woman else 0):
+		if _spin:
+			for m: MeshInstance3D in _parts.values() + [_spin]: # or the engine asks after materials that have just gone
+				for i in m.mesh.get_surface_count(): m.set_surface_override_material(i, null)
+			_spin.free()
+		_load()
+	var top := l.mesh("top"); var legs := l.mesh("legs") if top != "dress" else "dress"
+	var costume: String = COSTUMES[l.v.costume]; var hood := costume in ["banana", "frog"]
+	var on: Array[String] = ["skin_head", "eyes", "brows", "skin_wrist", "shoes_" + l.mesh("shoes")]
+	if costume: on.append("costume_" + costume)
+	else:
+		on.append("top_" + top)
+		if legs != "dress": on.append("legs_" + legs)
+		if top in ["polo", "sleeveless", "fitted"] and legs != "dress": on.append("belt")
+		if not l.long(): on.append("skin_arm")
+		if top in ["sleeveless", "dress"]: on.append("skin_cap")
+		if legs in ["shorts", "skort", "dress"]: on.append_array(["skin_thigh", "skin_shin"])
+		on.append("socks_long" if legs in ["plus", "skort", "dress"] else "socks_short")
+	for i in 2: on.append(("glove_" if l.gloved(i) else "skin_hand_") + SIDE[i])
+	var hat: String = "" if hood else HAT_PARTS[l.v.hat]
+	if hat: on.append("hat_" + hat)
+	if l.mesh("hair") and not hood: on.append("hair_" + l.mesh("hair"))
+	if BEARDS[l.v.beard]: on.append("beard_" + BEARDS[l.v.beard])
+	if l.v.glasses: on.append("glasses_" + ("clear" if l.v.glasses == 1 else "sun"))
+	for n: String in _parts: _parts[n].visible = n in on
+	_spin.visible = hat == "propeller"
+	var where: Dictionary = HeroMarks.WOMAN if woman else HeroMarks.MAN
+	for n in on:
+		if n not in _parts: push_warning("no part " + n); continue
+		for i in _parts[n].mesh.get_surface_count(): _parts[n].set_surface_override_material(i, _stuff(n, _parts[n].mesh.surface_get_material(i), l, where))
+	for i in _spin.mesh.get_surface_count(): _spin.set_surface_override_material(i, _stuff("spin", _spin.mesh.surface_get_material(i), l, where))
+	for n: String in ["skin_head", "eyes", "brows", "beard_beard", "beard_moustache", "beard_goatee"]: _shape_face(_parts[n])
+	if l.mesh("hair"):
+		var h: MeshInstance3D = _parts["hair_" + l.mesh("hair")]
+		h.set_blend_shape_value(h.find_blend_shape_by_name("hat"), 1.0 if hat and hat != "visor" else 0.0)
+		h.set_blend_shape_value(h.find_blend_shape_by_name("visor"), 1.0 if hat == "visor" else 0.0)
+	_sole = _parts["shoes_" + l.mesh("shoes")].get_aabb().position.y
+	if _last: _lay()
+
+## How far along the arm a top reaches.
+func _edge(part: String) -> float:
+	var b: AABB = _parts[part].mesh.get_aabb()
+	return b.end.x
+
+func _shape_face(m: MeshInstance3D) -> void:
+	var face: Array = FACES[look.v.face]
+	for i in SHAPES.size():
+		var k := m.find_blend_shape_by_name(SHAPES[i])
+		if k >= 0: m.set_blend_shape_value(k, face[i] + (fat * (.35 if fat < 0 else .6) if SHAPES[i] in ["jaw", "cheek"] else 0.0))
+
+## What a part is made of, from the name of its material.
+func _stuff(part: String, m: BaseMaterial3D, l: Look, where: Dictionary) -> Material:
+	var n := m.resource_name.get_slice(".", 0)
+	var o := ShaderMaterial.new()
+	if n in ["skin", "eyes"]:
+		o.shader = load("res://shaders/hero_skin.gdshader")
+		o.set_shader_parameter("tex", m.albedo_texture)
+		if n == "eyes":
+			o.set_shader_parameter("eye", true); o.set_shader_parameter("iris", l.shade("eyes"))
+		else:
+			var tone := l.shade("skin").srgb_to_linear()
+			o.set_shader_parameter("tint", Vector3(pow(tone.r / LIT.x, .8), pow(tone.g / LIT.y, .8), pow(tone.b / LIT.z, .8)))
+			if part == "skin_head": o.set_shader_parameter("stubble", .8 if l.v.beard == 1 else 0.0); o.set_shader_parameter("beard", l.shade("hair_c"))
+		return o
+	if n == "lens":
+		var glass := StandardMaterial3D.new()
+		glass.transparency = BaseMaterial3D.TRANSPARENCY_ALPHA; glass.albedo_color = Color(.80, .90, .95, .22); glass.roughness = .05
+		return glass
+	o.shader = load("res://shaders/hero.gdshader")
+	var c: Color
+	match n:
+		"main": c = l.shade("top_c")
+		"rib": c = l.shade("top_c").darkened(.22)
+		"second", "trim", "button": c = l.shade("top_2") if not part.begins_with("legs") and not part.begins_with("sock") else l.shade("legs_2")
+		"tie": c = l.shade("top_c")
+		"legs": c = l.shade("legs_c")
+		"legs2": c = l.shade("legs_c").darkened(.28) if part != "top_dress" else l.shade("top_c").darkened(.35)
+		"stripe": c = l.shade("legs_2")
+		"glove": c = l.shade("glove_c")
+		"glove2": c = l.shade("glove_c").darkened(.25)
+		"shoe": c = l.shade("shoes_c")
+		"shoe2": c = l.shade("shoes_2")
+		"hat": c = l.shade("hat_c")
+		"hat2": c = l.shade("hat_2")
+		"hair": c = l.shade("hair_c")
+		_: c = FIXED.get(n, Color.MAGENTA)
+	if part == "top_vest" and n == "trim": c = l.shade("top_c").darkened(.22)
+	o.set_shader_parameter("main", soft(c)); o.set_shader_parameter("second", soft(l.shade("top_2")))
+	if part.begins_with("legs_") and l.mesh("top") in ["tee", "long", "jumper", "vest", "hoodie"]: o.set_shader_parameter("tuck", .014); o.set_shader_parameter("hem", where.hem - .062)
+	if part == "costume_banana" and n == "cream": o.set_shader_parameter("tuck", .026); o.set_shader_parameter("hem", .82); o.set_shader_parameter("inside", .155 if woman else .205)
+	if n == "hair": o.set_shader_parameter("rough", .62); o.set_shader_parameter("rim", .2)
+	elif n in ["gold", "metal"]: o.set_shader_parameter("rough", .38); o.set_shader_parameter("metal", .65)
+	elif n in ["shade", "frame", "ball"]: o.set_shader_parameter("rough", .25 if n != "ball" else .45)
+	if n == "main":
+		o.set_shader_parameter("pattern", l.v.top_p)
+		o.set_shader_parameter("chest", where.chest_y); o.set_shader_parameter("shoulder", where.shoulder); o.set_shader_parameter("sleeve", .235 if not woman else .175)
+	var marks: Array = _marks(part, n, l, where)
+	if marks: Brand._lay(o, marks, l.v[{"top": "top_b", "cos": "top_b", "hat": "hat_b", "glo": "glove_b", "sho": "shoes_b"}[part.left(3)]], c)
+	return o
+
+## The marks of a brand on a part: [is it the name, middle, the way it faces, which way is up, half its size].
+func _marks(part: String, n: String, l: Look, where: Dictionary) -> Array:
+	var mark := func(name_: bool, at: String, big: float) -> Array:
+		var q: Array = where[at]
+		return [name_, _v(q[0]), _v(q[1]), _v(q[2]), big]
+	if part.begins_with("top_") and n in ["main", "trim", "second"]:
+		return [[], [mark.call(false, "chest", .032), mark.call(true, "back", .095)], [mark.call(false, "chest", .030), mark.call(false, "back", .026)], [mark.call(true, "front", .125), mark.call(false, "big_back", .100)]][l.v.top_b]
+	if n == "ball": return [[], [mark.call(true, "ball", .135)], [mark.call(true, "ball", .135)], [mark.call(true, "ball", .135)]][l.v.top_b]
+	if part.begins_with("hat_") and n in ["hat", "hat2"]:
+		var spot: String = {"hat_cap": "cap", "hat_visor": "low", "hat_bucket": "bucket", "hat_beanie": "beanie", "hat_flat": "flat"}.get(part, "")
+		if not spot or not l.v.hat_b or (n == "hat2") != (spot in ["beanie", "bucket"]) and spot != "bucket": return []
+		var big: float = {"cap": .036, "flat": .026, "bucket": .026}.get(spot, .017)
+		return [mark.call(l.v.hat_b == 3, spot, big * (1.7 if l.v.hat_b == 3 else 1.0))]
+	if part.begins_with("glove_") and n == "glove" and l.v.glove_b: return [mark.call(false, part, .019)]
+	if part.begins_with("shoes_") and n in ["shoe", "shoe2"] and l.v.shoes_b:
+		var spot: String = {"shoes_golf": "heel_", "shoes_trainer": "shoe_", "shoes_boot": "boot_"}[part]
+		return [mark.call(l.v.shoes_b != 2, spot + "l", .036 if l.v.shoes_b != 2 else .021), mark.call(l.v.shoes_b != 2, spot + "r", .036 if l.v.shoes_b != 2 else .021)]
+	return []
+
+static func _v(a: Array) -> Vector3: return Vector3(a[0], a[1], a[2])
+
+func _process(_dt: float) -> void:
+	if _spin and _spin.visible: _turn_blades()
+
+func _turn_blades() -> void:
+	var q: Array = (HeroMarks.WOMAN if woman else HeroMarks.MAN).spin
+	var to := skel.global_transform * skel.get_bone_global_pose(_id["Head"]) * skel.get_bone_global_rest(_id["Head"]).affine_inverse()
+	var c := _v(q[0]); var r := Basis(_v(q[1]).normalized(), fmod(Time.get_ticks_msec() * .006, TAU))
+	_spin.global_transform = to * Transform3D(r, c - r * c)
+
+func shape(l: Look) -> void:
+	tall = l.tall(); fat = l.fat(); woman = l.woman()
+	if _parts: for n: String in ["skin_head", "eyes", "brows", "beard_beard", "beard_moustache", "beard_goatee"]: _shape_face(_parts[n])
+	if _last: _lay()
+
+## How much wider a heavy golfer is at each bone: to the side, in front and behind, and the arms and legs all round.
+const GIRTH := {"pelvis": [.17, .24], "spine_01": [.27, .44], "spine_02": [.25, .38], "spine_03": [.13, .17], "neck_01": [.10, .10], "upperarm": [.22, .22], "upperarm_tw": [.22, .22], "lowerarm": [.15, .15], "lowerarm_tw": [.12, .12], "thigh": [.24, .24], "calf": [.15, .15]}
+func _wide(n: String) -> Vector3:
+	var q: Array = GIRTH.get(n if n in GIRTH else n.trim_suffix("_l").trim_suffix("_r"), [0.0, 0.0])
+	var f := fat if fat > 0 else fat * .55
+	return Vector3(1, 1 + q[0] * f, 1 + q[1] * f) if n.contains("arm") else Vector3(1 + q[0] * f, 1, 1 + q[1] * f)
+func holding(l: bool, r: bool, how := "grip") -> void:
+	super(l, r, how)
+	if _grips == [l, r]: return
+	_grips = [l, r]
+	if _last: _lay()
+
+static func _triad(a: Vector3, b: Vector3) -> Basis:
+	a = a.normalized(); b = (b - a * a.dot(b)).normalized()
+	return Basis(a, b, a.cross(b))
+
+## The turn that takes one pair of directions to another.
+static func _turn(a0: Vector3, b0: Vector3, a: Vector3, b: Vector3) -> Basis:
+	return _triad(a, b) * _triad(a0, b0).transposed()
+
+static func _mix(a: Basis, b: Basis, t: float) -> Basis:
+	return Basis(a.get_rotation_quaternion().slerp(b.get_rotation_quaternion(), t))
+
+## How far a turn goes round an axis.
+static func _round_axis(b: Basis, axis: Vector3) -> float:
+	var q := b.get_rotation_quaternion()
+	return wrapf(2 * atan2(Vector3(q.x, q.y, q.z).dot(axis), q.w), -PI, PI)
+
+func _bend(n: String, r: Variant = null) -> void:
+	var p: String = _parent[n]
+	_rot[n] = _rot[p] if r == null else r
+	_pos[n] = _pos[p] + _rot[p] * ((_at[n] - _at[p]) * _k)
+
+func _two(a: String, b: String, end: String, target: Vector3, pole: Vector3, out: Vector3) -> void:
+	var from: Vector3 = _pos[a]
+	var l1: float = _at[a].distance_to(_at[b]) * _k
+	var l2: float = _at[b].distance_to(_at[end]) * _k
+	var d := target - from
+	var l := clampf(d.length(), absf(l1 - l2) + .001, (l1 + l2) * .998)
+	d = d.normalized()
+	var c := clampf((l1 * l1 + l * l - l2 * l2) / (2 * l1 * l), -1, 1)
+	var p := (pole - d * pole.dot(d)).normalized()
+	var j := from + d * c * l1 + p * sqrt(1 - c * c) * l1
+	var e := from + d * l
+	var hinge0: Vector3 = (_at[end] - _at[a]).normalized().cross(out)
+	var hinge := d.cross(p)
+	_rot[a] = _turn(_at[b] - _at[a], hinge0, j - from, hinge)
+	_rot[b] = _turn(_at[end] - _at[b], hinge0, e - j, hinge)
+	_pos[b] = j; _pos[end] = e
+
+## Where the middle of the grip is, from the wrist, in the left hand (e = 1) or the right (-1) of the model.
+func _palm(sd: String, e: float) -> Vector3:
+	return ((_at["middle_01_" + sd] + _at["ring_01_" + sd]) / 2 - _at["hand_" + sd] + Vector3(e * .008, -.030, 0)) * _k
+
+## How the hand of the model lies where the game wants a hand: its wrist, and its turn.
+func _hand(i: int, h: Transform3D, from := Vector3.INF) -> Transform3D:
+	var e := 1.0 if i == 0 else -1.0
+	var m := Vector3(-e, 1, 1) # the game's hands are given as right ones
+	var arm := (h.basis * (UP_ARM * m)).normalized()
+	if _grips[i]:
+		var t := deg_to_rad(SLANT)
+		var at := h.origin
+		if from != Vector3.INF:
+			at += h.basis.y * e * APART * _k
+			var y := h.basis.y # a hand may lie round the grip where the arm comes from, but not turn all the way
+			var usual := (arm - y * y.dot(arm)).normalized()
+			var best := from - at; best = (best - y * y.dot(best)).normalized()
+			arm = (y * y.dot(arm) + usual * sqrt(1 - pow(y.dot(arm), 2))).rotated(y, clampf(usual.signed_angle_to(best, y), -ROLL, ROLL))
+		var r := _turn(Vector3(e * sin(t), 0, cos(t)), Vector3(-e, 0, 0), -h.basis.y, arm)
+		return Transform3D(r, at - r * _palm(SIDE[i], e))
+	return Transform3D(_turn(Vector3(-e, 0, 0), Vector3.UP, arm, h.basis * (BACK * m)), h * (WRIST * m * look.hand()))
+
+func _reach(i: int) -> float:
+	return (_at["upperarm_" + SIDE[i]].distance_to(_at["lowerarm_" + SIDE[i]]) + _at["lowerarm_" + SIDE[i]].distance_to(_at["hand_" + SIDE[i]])) * _k
+
+## Stands so that the arms hang straight to the club: both of them over the ball, the one nearer the target while it goes back, the other one while it goes through.
+func _arms(hip: Vector3, lean: Vector3, x: Vector3, front: Vector3, toes: Vector3, gaze: Vector3, rise: float, holds: Array[Transform3D], way: float) -> void:
+	var on := (holds[0].origin + holds[1].origin) / 2
+	var gone := (on - hip).dot(Vector3.UP.cross(toes)) * way / tall # how far the hands are towards the target
+	var want := [1 - smoothstep(.34, .60, gone), smoothstep(-.26, -.02, gone)]
+	if way < 0: want.reverse()
+	var much := [.45, .22, .16, .07, .05] # how freely it turns, tilts, bows, and moves its hips back and up
+	var sum := [0.0, 0.0, 0.0, 0.0, 0.0]
+	for go in 10:
+		_trunk(hip, lean, x, front, toes, gaze, rise, holds, HOLD)
+		if go == 9: break
+		if go > 4: # whatever else, the hands stay on the club
+			var near := Vector3.ZERO
+			for i in 2:
+				var d: Vector3 = _hand(i, holds[i], _pos["upperarm_" + SIDE[i]]).origin - _pos["upperarm_" + SIDE[i]]
+				near += d.normalized() * maxf(0, d.length() - _reach(i) * .994)
+			hip = _down(hip + near)
+			continue
+		var from: Array[Vector3] = []; var to: Array[Vector3] = []; var miss: Array[float] = []
+		for i in 2:
+			from.append(_pos["upperarm_" + SIDE[i]]); to.append(_hand(i, holds[i], from[i]).origin)
+			var d := _reach(i) * .99 - from[i].distance_to(to[i])
+			miss.append(d * want[i] if d > 0 else d)
+		var flat := Vector3(toes.x, 0, toes.z).normalized()
+		var axes: Array[Vector3] = [lean, front, x]
+		var j := [[0.0, 0.0, 0.0, 0.0, 0.0], [0.0, 0.0, 0.0, 0.0, 0.0]]
+		for i in 2:
+			var u: Vector3 = (from[i] - to[i]).normalized() * float(want[i] if miss[i] > 0 else 1.0)
+			for k in 3: j[i][k] = u.dot(axes[k].cross(from[i] - hip)) * much[k]
+			j[i][3] = -u.dot(flat) * much[3]; j[i][4] = u.y * much[4]
+		var aa := 2e-4; var bb := 2e-4; var ab := 0.0
+		for k in 5: aa += j[0][k] * j[0][k]; bb += j[1][k] * j[1][k]; ab += j[0][k] * j[1][k]
+		var det := aa * bb - ab * ab
+		var p := (bb * miss[0] - ab * miss[1]) / det; var q := (aa * miss[1] - ab * miss[0]) / det
+		var step := [0.0, 0.0, 0.0, 0.0, 0.0]
+		for k in 5:
+			var was: float = sum[k]
+			sum[k] = clampf(was + j[0][k] * p + j[1][k] * q, -1, 1); step[k] = (sum[k] - was) * much[k]
+		var r := Basis(lean, step[0]) * Basis(front, step[1]) * Basis(x, step[2])
+		lean = (r * lean).normalized(); x = r * x; x = (x - lean * x.dot(lean)).normalized(); front = lean.cross(x)
+		hip += -flat * step[3] + Vector3.UP * step[4]
+func put(hip: Vector3, lean: Vector3, x: Vector3, gaze: Vector3, feet: Array[Vector3], toes: Vector3, holds: Array[Transform3D], knees: Vector3, elbows: Array[Vector3], mode := HOLD) -> void:
+	_last = [hip, lean, x, gaze, feet, toes, holds.duplicate(), knees, elbows, mode]
+	var got := _lay()
+	for i in 2: holds[i].origin = got[i]
+
+## Lays every bone, and returns where the hands hold.
+func _lay() -> Array[Vector3]:
+	var hip: Vector3 = _last[0]; var lean: Vector3 = _last[1].normalized(); var x: Vector3 = _last[2]; var gaze: Vector3 = _last[3].normalized(); var feet: Array[Vector3] = _last[4].duplicate(); var toes: Vector3 = _last[5].normalized()
+	var holds: Array[Transform3D] = _last[6].duplicate(); var mode: int = _last[9]
+	_k = tall
+	var up := Vector3.UP
+	x = (x - lean * x.dot(lean)).normalized()
+	var front := lean.cross(x) # the way the chest looks
+	if mode != SEAT:
+		var on := (feet[0] + feet[1]) / 2 - Vector3(0, .075, 0)
+		var was := hip
+		hip = on + (hip - on) * tall
+		for i in 2:
+			var lifted: float = feet[i].y - .075 - (ground.call(feet[i].x, feet[i].z) if ground else on.y)
+			feet[i] = on + (feet[i] - on) * tall
+			if ground: feet[i].y = ground.call(feet[i].x, feet[i].z) + .075 + lifted * tall
+			_plant[i] = {lifted = maxf(lifted, 0) * tall}
+		if mode == FREE:
+			for i in 2: holds[i].origin = hip + (holds[i].origin - was) * tall + x * (-1 if i == 0 else 1) * ((.045 if woman else .065) * tall)
+	# through the ball the hips turn on, and the heel behind comes up
+	var way := -1.0 if look.lefty() else 1.0
+	var flat := Vector3(front.x, 0, front.z).normalized()
+	var turned := toes.signed_angle_to(flat, up) * way if mode == HOLD else 0.0
+	var rise := smoothstep(.30, 1.15, turned)
+	for i in 2: _stand(i, feet[i], toes, rise if (1.0 if i == 0 else -1.0) * way < 0 else 0.0, way, mode)
+	if mode == HOLD: _arms(hip, lean, x, front, toes, gaze, rise, holds, way)
+	else:
+		for go in 4:
+			_trunk(hip, lean, x, front, toes, gaze, rise, holds, mode)
+			if mode == FREE:
+				var low := _down(hip)
+				if low == hip: break
+				hip = low; _trunk(hip, lean, x, front, toes, gaze, rise, holds, mode); break
+			var want := Vector3.ZERO # too far to reach? then bend to it
+			for i in 2:
+				var d: Vector3 = _hand(i, holds[i]).origin - _pos["upperarm_" + SIDE[i]]
+				want += d.normalized() * maxf(0, d.length() - _reach(i) * .99) * .6
+			if want.length() < .002: break
+			hip += Vector3(want.x, 0, want.z) * .5
+			lean = (lean * .5 * tall + want * .5).normalized()
+			x = (x - lean * x.dot(lean)).normalized(); front = lean.cross(x)
+	hip = _pos["pelvis"]
+	for i in 2:
+		var sd := SIDE[i]
+		var e := 1.0 if i == 0 else -1.0
+		var h := _hand(i, holds[i])
+		if mode == HOLD: # the forearm and the hand in one line, as far as the club lets them
+			h = _hand(i, holds[i], _pos["upperarm_" + sd])
+			for go in 2:
+				_two("upperarm_" + sd, "lowerarm_" + sd, "hand_" + sd, h.origin, _last[8][i], Vector3.FORWARD)
+				h = _hand(i, holds[i], _pos["lowerarm_" + sd])
+		_two("upperarm_" + sd, "lowerarm_" + sd, "hand_" + sd, h.origin, _last[8][i], Vector3.FORWARD)
+		_rot["hand_" + sd] = h.basis
+		missed[i] = h.origin.distance_to(_pos["hand_" + sd])
+		var u: Vector3 = (_pos["lowerarm_" + sd] - _pos["upperarm_" + sd]).normalized()
+		var cl: Basis = _rot["clavicle_" + sd]
+		var free := Basis(Quaternion((cl * Vector3(e, 0, 0)).normalized(), u)) * cl
+		_rot["upperarm_tw_" + sd] = free; _pos["upperarm_tw_" + sd] = _pos["upperarm_" + sd]
+		var f: Vector3 = (_pos["hand_" + sd] - _pos["lowerarm_" + sd]).normalized()
+		_rot["lowerarm_tw_" + sd] = Basis(f, clampf(_round_axis(h.basis * _rot["lowerarm_" + sd].transposed(), f), -1.9, 1.9)) * _rot["lowerarm_" + sd]; _pos["lowerarm_tw_" + sd] = _pos["lowerarm_" + sd]
+		_fingers(i, h, "grip" if _grips[i] else "rest")
+		# the legs
+		var st := _plant[i]
+		_bend("thigh_" + sd)
+		_two("thigh_" + sd, "calf_" + sd, "foot_" + sd, st.ankle, (_last[7] as Vector3).lerp(st.foot * Vector3.BACK, .35 + .4 * st.lift) if mode != SEAT else _last[7], Vector3.BACK)
+		_rot["foot_" + sd] = st.foot
+		_bend("ball_" + sd, st.toes); _bend("ball_leaf_" + sd)
+	_body.position = hip
+	for n in _order: skel.set_bone_global_pose(_id[n], Transform3D(_rot[n] * Basis.from_scale(_wide(n) * _k) * _r0[n], _pos[n] - hip))
+	for i in 2: hands[i].transform = Transform3D(holds[i].basis, holds[i].origin)
+	head.transform = Transform3D(_rot["Head"] * Basis(up, PI), _pos["Head"] + _rot["Head"] * Vector3(0, .10, .02) * _k)
+	return [holds[0].origin, holds[1].origin]
+
+func _fingers(i: int, h: Transform3D, how: String) -> void:
+	var sd := SIDE[i]
+	var e := 1.0 if i == 0 else -1.0
+	for k in 4:
+		for q in 3: _bend("%s_0%d_%s" % [FINGERS[k], q + 1, sd], _rot[_parent["%s_0%d_%s" % [FINGERS[k], q + 1, sd]]] * Basis(Vector3.UP, e * deg_to_rad(SPLAY) if q == 0 and how == "grip" else 0.0) * Basis(Vector3.BACK, -e * deg_to_rad(CURL[how][k][q])))
+		_bend(FINGERS[k] + "_04_leaf_" + sd)
+	for q in 3:
+		var n := "thumb_0%d_%s" % [q + 1, sd]; var next := "thumb_0%d%s_%s" % [q + 2, "_leaf" if q == 2 else "", sd]
+		_bend(n, h.basis * Basis(Quaternion((_at[next] - _at[n]).normalized(), (THUMB[how][q] * Vector3(e, 1, 1)).normalized())))
+	_bend("thumb_04_leaf_" + sd)
+
+## Where a foot stands: flat on the ground, however that slopes, or up on its toes behind the swing.
+func _stand(i: int, at: Vector3, toes: Vector3, lift: float, way: float, mode: int) -> void:
+	var sd := SIDE[i]
+	var up := Vector3.UP
+	var yaw := _turn(Vector3.BACK, up, toes, up) * Basis(up, (1.0 if i == 0 else -1.0) * .20)
+	var under := at - up * .075 # the point of the ground below the ankle
+	var lean := Basis.IDENTITY
+	var off: float = _plant[i].get("lifted", 0.0)
+	if ground and mode != SEAT and off < .06:
+		var f := yaw.z; var s := yaw.x
+		var toe: float = ground.call(under.x + f.x * .16 * _k, under.z + f.z * .16 * _k); var heel: float = ground.call(under.x - f.x * .07 * _k, under.z - f.z * .07 * _k)
+		var one: float = ground.call(under.x + s.x * .05, under.z + s.z * .05); var other: float = ground.call(under.x - s.x * .05, under.z - s.z * .05)
+		var n := (f * .23 * _k + up * clampf(toe - heel, -.1, .1)).cross(s * .10 + up * clampf(one - other, -.04, .04)).normalized()
+		lean = Basis.IDENTITY.slerp(Basis(Quaternion(up, n)), 1 - off / .06)
+		under.y += (heel + (toe - heel) * .07 / .23 - (under.y - off)) * (1 - off / .06)
+	var flat := lean * yaw
+	var swivel := lean * Basis(up, way * lift * .75) * lean.inverse()
+	var foot := swivel * flat * Basis(Vector3.RIGHT, lift * .85)
+	var ankle: Vector3 = under + flat * Vector3(0, _at["foot_" + sd].y - _sole, 0) * _k
+	var ball: Vector3 = (_at["ball_" + sd] - _at["foot_" + sd]) * _k
+	ball.y = -(_at["foot_" + sd].y - _sole) * _k
+	if lift > 0: ankle += flat * ball - foot * ball # it turns on the ball of the foot
+	_plant[i] = {ankle = ankle, foot = foot, toes = swivel * flat * Basis(Vector3.RIGHT, lift * .1), lift = lift}
+
+## Lets the hips down as far as the legs need to reach the ground.
+func _down(hip: Vector3) -> Vector3:
+	for go in 3:
+		for i in 2:
+			var sd := SIDE[i]
+			var from: Vector3 = hip + _rot["pelvis"] * ((_at["thigh_" + sd] - _at["pelvis"]) * _k)
+			var d: Vector3 = _plant[i].ankle - from
+			var most: float = (_at["thigh_" + sd].distance_to(_at["calf_" + sd]) + _at["calf_" + sd].distance_to(_at["foot_" + sd])) * _k * .995
+			if d.length() > most:
+				var flat := Vector2(d.x, d.z).length() # straight down if that is enough
+				hip.y -= -d.y - sqrt(maxf(most * most - flat * flat, .01))
+	return hip
+
+func _trunk(hip: Vector3, lean: Vector3, x: Vector3, front: Vector3, toes: Vector3, gaze: Vector3, rise: float, holds: Array[Transform3D], mode: int) -> void:
+	var up := Vector3.UP
+	var chest := _turn(Vector3.BACK, up, front, lean)
+	var low := _turn(Vector3.BACK, up, toes, up) if mode != SEAT else chest
+	var pelvis := _mix(low, chest, lerpf(.50, .85, rise))
+	_rot["root"] = Basis.IDENTITY; _pos["root"] = hip
+	_rot["pelvis"] = pelvis; _pos["pelvis"] = hip
+	for q: Array in [["spine_01", .3], ["spine_02", .65], ["spine_03", 1.0]]: _bend(q[0], _mix(pelvis, chest, q[1]))
+	var side := up.cross(gaze) # the golfer's left
+	if side.length_squared() < .05: side = -x
+	var hd := _turn(Vector3.BACK, Vector3.RIGHT, gaze, side)
+	var q := (chest.transposed() * hd).get_rotation_quaternion() # a neck only goes so far
+	var far := q.get_angle() if q.get_angle() <= PI else TAU - q.get_angle()
+	if far > 1.25: hd = _mix(chest, hd, 1.25 / far)
+	_bend("neck_01", _mix(chest, hd, .45)); _bend("Head", hd)
+	for i in 2:
+		var sd := "l" if i == 0 else "r"
+		var e := 1.0 if i == 0 else -1.0
+		_bend("clavicle_" + sd, chest); _bend("upperarm_" + sd)
+		var d: Vector3 = chest.transposed() * (holds[i].origin - _pos["upperarm_" + sd]).normalized() # the shoulder goes some of the way
+		var ahead := .32 * maxf(0, d.z) + .30 * maxf(0, -d.x * e)
+		_bend("clavicle_" + sd, chest * Basis(up, -e * ahead) * Basis(Vector3.BACK, e * .30 * maxf(0, d.y)))
+		_bend("upperarm_" + sd)

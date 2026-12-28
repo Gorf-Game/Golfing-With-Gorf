@@ -7,7 +7,7 @@ var shaft: MeshInstance3D
 var grip: MeshInstance3D
 var ghosts: Array[MeshInstance3D] = []
 const NECK := .045 ## how far above the ground the shaft of the putter ends, in the neck of the head
-var _hand := 1.0 ## how large the hands are
+var _wrists: Array[Transform3D] = [Transform3D(), Transform3D()] ## how each hand lies on its grip, with the wrist at the origin
 var _tall := 1.0
 var _lefty := false
 var _steel: Material
@@ -55,21 +55,22 @@ func wear(l: Look) -> void:
 		for c in n.get_children():
 			n.remove_child(c)
 			c.queue_free()
-	_hand = l.hand()
 	_tall = l.tall()
 	_lefty = l.lefty()
 	for i in 3: ghosts[i].scale = Vector3(_tall * [(.88 if l.woman() else 1.0) + l.fat() * .2, l.thick(), 1.0][i], _tall, _tall * [1 + l.fat() * .35, l.thick(), 1.0][i])
 	for i in 2:
-		Figure.make_arm(arms[i], l)
-		if l.gloved(i): Figure.make_cuff(arms[i], l)
-		Figure.make_hand(hands[i], "grip", l, i == 0)
+		HeroArm.arm(arms[i], l, i == 0)
+		_wrists[i] = HeroArm.hand(hands[i], "grip", l, i == 0)
 	for n: Node3D in arms + hands:
 		for m: VisualInstance3D in n.find_children("*", "VisualInstance3D", true, false): m.layers = 2
 
+func _exit_tree() -> void: HeroArm.free_models()
+
 ## Runs an arm from the wrist of a hand towards the shoulder.
-func _reach(i: int, shoulder: Vector3, back: Vector3) -> void:
-	var w := hands[i].position + hands[i].basis * (Figure.WRIST * Vector3(-1 if i == 0 else 1, 1, 1) * _hand)
-	arms[i].transform = Transform3D(Figure._along(w - shoulder, back), w)
+func _reach(i: int, shoulder: Vector3) -> void:
+	var on := hands[i].transform * _wrists[i]
+	arms[i].transform = HeroArm.along(shoulder, on)
+	HeroArm.bend(hands[i], hands[i].transform.affine_inverse() * arms[i].transform)
 
 static func along(d: Vector3) -> Basis:
 	return Basis(Quaternion(Vector3.UP, d.normalized())) if d.normalized().dot(Vector3.UP) > -.99999 else Basis(Vector3.RIGHT, PI)
@@ -103,7 +104,7 @@ func sit(b: Buggy, steering: bool) -> void:
 		arms[i].visible = steering
 		var w := b.wheel.global_transform.orthonormalized()
 		hands[i].global_transform = w * Transform3D(Basis(Vector3.LEFT, Vector3.DOWN, Vector3.BACK), Vector3(e * .165, .02, .012))
-		_reach(i, b.transform * Vector3(-.27 + e * .27, 1.0, .62), Vector3.DOWN)
+		_reach(i, b.transform * Vector3(-.27 + e * .27, 1.0, .62))
 
 const SPREAD := .5 ## how far each hand is turned outwards round the grip, as the arms come from both sides
 
@@ -172,8 +173,8 @@ func pose(club: int, sw: Swing, org: Vector3, eye: Vector3, F: Vector3, R: Vecto
 		var s := sl
 		sl = m * sr
 		sr = m * s
-	_reach(0, sl, Vector3.DOWN)
-	_reach(1, sr, Vector3.DOWN)
+	_reach(0, sl)
+	_reach(1, sr)
 
 ## The mirror that stands along the line of a shot.
 static func mirror(at: Vector3, r: Vector3) -> Transform3D:

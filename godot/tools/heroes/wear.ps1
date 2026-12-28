@@ -1,0 +1,4 @@
+param($stage='all',$parts=@('head','wear','hair','costume','view'),$limit=170)
+$r="$env:USERPROFILE\Documents\Golf test golfers"; $t=''; foreach($p in $parts){$t+=[IO.File]::ReadAllText("$r\work\heroes_$p.py")+"`n"}; [IO.File]::WriteAllText("$r\work\heroes.py",$t)
+$js=foreach($w in 'man','woman'){ Start-Job -ArgumentList $r,$w,$stage { param($r,$w,$stage) & "$r\blender\blender-5.2.5-windows-x64\blender.exe" -b -P "$r\work\heroes.py" -- "$r\characters\Universal Base Characters[Standard]" "$r\work" $w $stage 2>&1 | % {"$_"} | Select-String '^BUILT|^SHEET|^LINING|^NOTE|^WROTE|Error|Traceback|line \d+' | % {"$w $_"} } }
+$js | Wait-Job -Timeout $limit | Out-Null; $js | Receive-Job; $js | Remove-Job -Force

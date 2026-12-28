@@ -2,18 +2,19 @@ class_name Wardrobe extends ColorRect
 ## The character screen: choices on the left, your golfer on the right. Drag to turn, scroll to come closer.
 signal done(look: Look)
 const TABS := {
-	"Body": ["height", .95, 2.35], "Face": ["face", 1.635, .56], "Hair": ["hair", 1.61, .62], "Hats": ["hat", 1.65, .60], "Top": ["top", 1.22, 1.45], "Legs": ["legs", .62, 1.75], "Gloves": ["glove", .98, 1.05], "Shoes": ["shoes", .16, .85]}
+	"Body": ["height", .95, 2.35], "Face": ["face", 1.70, .56], "Hair": ["hair", 1.67, .66], "Hats": ["hat", 1.76, .80], "Top": ["top", 1.22, 1.45], "Legs": ["legs", .62, 1.75], "Gloves": ["glove", .98, 1.05], "Shoes": ["shoes", .16, .85], "Costumes": ["costume", 1.08, 2.75]}
 const ROWS := {
 	"Body": [["sex", "Golfer"], ["height", "Height"], ["weight", "Weight"], ["lefty", "Swing"]],
 	"Face": [["face", "Person"], ["skin", "Skin"], ["eyes", "Eyes"], ["beard", "Beard"], ["glasses", "Glasses"]],
 	"Hair": [["hair", "Style"], ["hair_c", "Colour"]],
-	"Hats": [["hat", "Style"], ["hat_c", "Colour"], ["hat_2", "Peak"], ["hat_b", "Brand"]],
+	"Hats": [["hat", "Style"], ["hat_c", "Colour"], ["hat_2", "Second colour"], ["hat_b", "Brand"]],
 	"Top": [["top", "Style"], ["top_c", "Colour"], ["top_p", "Pattern"], ["top_2", "Second colour"], ["top_b", "Brand"]],
-	"Legs": [["legs", "Style"], ["legs_c", "Colour"]],
+	"Legs": [["legs", "Style"], ["legs_c", "Colour"], ["legs_2", "Stripe"]],
 	"Gloves": [["glove", "Wear"], ["glove_c", "Colour"], ["glove_b", "Brand"]],
-	"Shoes": [["shoes", "Style"], ["shoes_c", "Colour"], ["shoes_2", "Second colour"], ["shoes_b", "Brand"]]}
+	"Shoes": [["shoes", "Style"], ["shoes_c", "Colour"], ["shoes_2", "Second colour"], ["shoes_b", "Brand"]],
+	"Costumes": [["costume", "Dress up"]]}
 var look := Look.new()
-var figure := Figure.new()
+var figure: Figure = Hero.new()
 var tab := "Face"
 var turn := .45
 var near := 1.0
@@ -62,9 +63,13 @@ func _ready() -> void:
 	head.text = "Your golfer"
 	v.add_child(head)
 	var t := HFlowContainer.new()
+	t.add_theme_constant_override("h_separation", 3)
 	v.add_child(t)
 	for n: String in TABS:
 		var b := _choice(n, func() -> void: open_tab(n))
+		for s: String in ["normal", "hover", "pressed", "focus"]:
+			var x: StyleBoxFlat = b.get_theme_stylebox(s)
+			x.content_margin_left = 8; x.content_margin_right = 8
 		t.add_child(b)
 		_tabs[n] = b
 	_rows = VBoxContainer.new()
@@ -179,12 +184,16 @@ func open_tab(n: String) -> void:
 		c.queue_free()
 	for r: Array in ROWS[n]:
 		var k: String = r[0]
+		if look.v.costume and (n in ["Top", "Legs"] and k in ["top", "legs"] or n in ["Hair", "Hats"] and k in ["hair", "hat"] and look.v.costume > 1):
+			var why := _hud._label(16, 500, Hud.PALE)
+			why.text = "Covered by your costume"
+			_rows.add_child(why)
 		if k == "legs" and look.mesh("top") == "dress":
 			var say := _hud._label(16, 500, Hud.PALE)
 			say.text = "The golf dress has its own shorts"
 			_rows.add_child(say)
 			break
-		if k == "hat_2" and not look.v.hat in [1, 2, 3] or k in ["hat_c", "hat_b"] and not look.v.hat or k in ["glove_c", "glove_b"] and not look.v.glove: continue # nothing to colour
+		if k == "hat_2" and not look.v.hat in [1, 2, 3, 4, 5] or k in ["hat_c", "hat_b"] and (not look.v.hat or look.v.hat > 6) or k == "legs_2" and look.v.legs in [1, 3] or k in ["glove_c", "glove_b"] and not look.v.glove: continue # nothing to colour
 		var l := _hud._label(16, 600, Hud.PALE)
 		l.text = r[1]
 		_rows.add_child(l)
@@ -192,7 +201,7 @@ func open_tab(n: String) -> void:
 			_body_row(k, l, r[1], spot == [k])
 			continue
 		var f := HFlowContainer.new()
-		f.add_theme_constant_override("h_separation", 6)
+		f.add_theme_constant_override("h_separation", 5)
 		f.add_theme_constant_override("v_separation", 6)
 		_rows.add_child(f)
 		var some: Array = look.faces() if k == "face" else range(look.many(k))
@@ -233,13 +242,13 @@ func _body_row(k: String, l: Label, title: String, focus: bool) -> void:
 
 func _swatch(c: Color, on: bool, then: Callable) -> Button:
 	var b := Button.new()
-	b.custom_minimum_size = Vector2(38, 38)
+	b.custom_minimum_size = Vector2(28, 28)
 	for s: String in ["normal", "hover", "pressed", "focus"]:
 		var x := StyleBoxFlat.new()
 		x.bg_color = c
 		x.draw_center = s != "focus"
-		x.set_corner_radius_all(19)
-		x.set_border_width_all(4 if on else 2 if s != "normal" else 0)
+		x.set_corner_radius_all(14)
+		x.set_border_width_all(3 if on else 2 if s != "normal" else 0)
 		x.border_color = Color("e8c069") if on else Hud.PALE
 		b.add_theme_stylebox_override(s, x)
 	b.pressed.connect(then)

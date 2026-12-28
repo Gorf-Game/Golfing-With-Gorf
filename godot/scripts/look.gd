@@ -12,23 +12,26 @@ const ALL := {
 	face = [["1", "2", "3", "4", "5", "6", "7", "8", "9", "10", "11", "12", "13", "14", "15", "16", "17", "18"], 0], skin = [SKIN, 1], eyes = [EYES, 3],
 	hair = [["None", "Buzz cut", "Short", "Side parting", "Curly", "Long", "Ponytail", "Bun", "Bob", "Waves", "Low ponytail", "Plait", "Low bun"], 3], hair_c = [HAIR, 2],
 	beard = [["None", "Stubble", "Moustache", "Goatee", "Beard"], 0], glasses = [["None", "Glasses", "Sunglasses"], 0],
-	hat = [["None", "Cap", "Cap backwards", "Visor", "Bucket hat", "Beanie", "Flat cap"], 1], hat_c = [CLOTH, 0], hat_2 = [CLOTH, 4],
-	top = [["Polo shirt", "T-shirt", "Long sleeves", "Jumper", "Knitted vest", "Hoodie", "Sleeveless polo", "Fitted polo", "Golf dress"], 0], top_c = [CLOTH, 5], top_2 = [CLOTH, 0], top_p = [["Plain", "Hoops", "Chest band", "Diamonds"], 0],
+	hat = [["None", "Cap", "Cap backwards", "Visor", "Bucket hat", "Beanie", "Flat cap", "Frog hat", "Viking helmet", "Propeller cap", "Traffic cone"], 1], hat_c = [CLOTH, 0], hat_2 = [CLOTH, 4],
+	top = [["Polo shirt", "T-shirt", "Long sleeves", "Jumper", "Knitted vest", "Hoodie", "Sleeveless polo", "Fitted polo", "Golf dress"], 0], top_c = [CLOTH, 5], top_2 = [CLOTH, 0], top_p = [["Plain", "Hoops", "Chest band", "Diamonds", "Slash", "Two-tone"], 0],
 	legs = [["Trousers", "Slim trousers", "Shorts", "Plus fours", "Skort"], 0], legs_c = [CLOTH, 15],
 	glove = [["None", "One hand", "Both hands"], 1], glove_c = [CLOTH, 0],
 	shoes = [["Golf shoes", "Trainers", "High tops"], 0], shoes_c = [CLOTH, 0], shoes_2 = [CLOTH, 4],
 	hat_b = [Brand.NAMES, 1], top_b = [Brand.NAMES, 1], glove_b = [Brand.NAMES, 1], shoes_b = [Brand.NAMES, 1],
 	height = [TALL, 23], weight = [BUILD, 10],
 	sex = [["Male", "Female"], 0],
+	costume = [["None", "Golf ball", "Banana", "Frog"], 0], legs_2 = [CLOTH, 0],
 	lefty = [["Right-handed", "Left-handed"], 0]} ## the only choice that changes how you play
-const KEYS := ["face", "skin", "eyes", "hair", "hair_c", "beard", "glasses", "hat", "hat_c", "hat_2", "top", "top_c", "top_2", "top_p", "legs", "legs_c", "glove", "glove_c", "shoes", "shoes_c", "shoes_2", "hat_b", "top_b", "glove_b", "shoes_b", "height", "weight", "lefty", "sex"]
+const KEYS := ["face", "skin", "eyes", "hair", "hair_c", "beard", "glasses", "hat", "hat_c", "hat_2", "top", "top_c", "top_2", "top_p", "legs", "legs_c", "glove", "glove_c", "shoes", "shoes_c", "shoes_2", "hat_b", "top_b", "glove_b", "shoes_b", "height", "weight", "lefty", "sex", "costume", "legs_2"]
 const FIRST := 21 ## how many there were in the first version: a look from it has no brands
-const BUILT := {top = ["polo", "tee", "long", "jumper", "vest", "hoodie", "sleeveless", "fitted", "dress"], legs = ["trousers", "slim", "shorts", "plus", "skort"], hat = ["", "cap", "cap", "visor", "bucket", "beanie", "flat"],
+const BUILT := {top = ["polo", "tee", "long", "jumper", "vest", "hoodie", "sleeveless", "fitted", "dress"], legs = ["trousers", "slim", "shorts", "plus", "skort"], hat = ["", "cap", "cap", "visor", "bucket", "beanie", "flat", "beanie", "beanie", "cap", "bucket"],
 	hair = ["", "buzz", "short", "parting", "curly", "long", "ponytail", "bun", "bob", "waves", "low", "plait", "knot"], beard = ["", "", "moustache", "goatee", "beard"], shoes = ["golf", "trainer", "boot"]}
 const WOMEN := [3, 6, 8, 10, 12, 13, 14, 15, 16, 17] ## which faces are
 ## What builds before the first with women do not know, and what they see instead: [how many they know, what stands in for each one after those]. The real choice follows at the end of the list.
 const LATER := {face = [12, [3, 6, 8, 10, 6, 10]], hair = [8, [5, 5, 6, 6, 7]], top = [6, [0, 0, 0]], legs = [4, [2]]}
 const LATER_AT := 29 ## where in the list they are; a new entry of KEYS goes after them
+## The same for what came with the bold, simple golfers: it goes after everything else.
+const NEWEST := {hat = [7, [5, 5, 1, 4]], top_p = [4, [2, 2]]}
 var v := {}
 
 func _init() -> void:
@@ -97,19 +100,21 @@ func faces() -> Array:
 
 func pack() -> Array:
 	var o := KEYS.map(func(k: String) -> int:
-		var over: int = v[k] - LATER[k][0] if k in LATER else -1
-		return v[k] if over < 0 else LATER[k][1][over])
-	return o.slice(0, LATER_AT) + LATER.keys().map(func(k: String) -> int: return v[k]) + o.slice(LATER_AT)
-
+		var q: Array = LATER.get(k, NEWEST.get(k, []))
+		var over: int = v[k] - q[0] if q else -1
+		return v[k] if over < 0 else q[1][over])
+	return o.slice(0, LATER_AT) + LATER.keys().map(func(k: String) -> int: return v[k]) + o.slice(LATER_AT) + NEWEST.keys().map(func(k: String) -> int: return v[k])
 ## From a file or from another player's computer, so nothing in it is trusted. Without one, each place in the group has its own.
 static func from(list: Variant, place := 0) -> Look:
 	var o := Look.new()
 	if list is Array and list.size() >= FIRST:
 		for k: String in KEYS.slice(list.size()): if k.ends_with("_b"): o.v[k] = 0
-		var keys := KEYS.slice(0, LATER_AT) + LATER.keys() + KEYS.slice(LATER_AT)
+		var keys := KEYS.slice(0, LATER_AT) + LATER.keys() + KEYS.slice(LATER_AT) + NEWEST.keys()
+		if list.size() <= LATER_AT + LATER.size(): o.v.legs_2 = -1
 		for i in mini(keys.size(), list.size()):
 			var n: Variant = list[i]
 			if (n is float or n is int) and is_finite(n): o.v[keys[i]] = clampi(int(clampf(n, 0, 99)), 0, o.many(keys[i]) - 1)
+		if o.v.legs_2 < 0: o.v.legs_2 = o.v.top_c # saved before there was one: it goes with the top
 	else:
 		o.v.merge([{}, {top_c = 5, skin = 5, hair = 1, hair_c = 0, legs_c = 2, hat = 3}, {top_c = 12, skin = 0, hair = 6, hair_c = 5, hat_c = 12, legs_c = 0}, {top_c = 0, top_2 = 7, skin = 3, hair_c = 1, legs_c = 7, hat = 4}][clampi(place, 0, 3)], true)
 	return o
@@ -121,4 +126,6 @@ func shuffle() -> void:
 	if woman(): v.beard = 0; v.height = maxi(0, v.height - 6)
 	elif randf() < .9: # anybody can wear anything, but by chance it is rare
 		v.top = mini(v.top, 5); v.legs = mini(v.legs, 3); v.hair = v.hair % 8
+	if randf() < .85: v.costume = 0
+	if v.hat > 6 and randf() < .5: v.hat = randi() % 7
 	if v.hair_c > 9 and randf() < .7: v.hair_c = randi() % 10

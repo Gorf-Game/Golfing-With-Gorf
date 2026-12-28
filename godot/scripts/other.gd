@@ -22,7 +22,7 @@ var _t := 0.0
 var _walk := 0.0
 var _speed := 0.0
 var _was := Vector2.INF
-var body := Figure.new()
+var body: Figure = Hero.new()
 var _wears: Variant = 0 ## the look they last sent, as it came
 var _shaft: MeshInstance3D
 var _grip: MeshInstance3D
@@ -31,6 +31,7 @@ var _mark: Sprite3D
 var _tag: Label3D
 var _dir := Vector3.DOWN
 var _right := Vector3.RIGHT
+var _gaze := Vector3.ZERO ## where they look over the ball, for a right-hander
 static var _dot: Texture2D
 
 func _init(place: int, called: String) -> void:
@@ -45,6 +46,7 @@ func _part(m: Mesh, mat: Material) -> MeshInstance3D:
 	return o
 
 func _ready() -> void:
+	if body is Hero: body.ground = Course.tread
 	add_child(body)
 	dress(null)
 	var steel := World.plain(Color("c9cccb"), .24, 1.0)
@@ -162,6 +164,7 @@ func _pose(dt: float) -> void:
 	var tilt: float = v[PITCH]
 	var up := Vector3.UP
 	var ground := func(x: float, z: float) -> float: return Course.tread(x, z)
+	if body is Hero: body.ground = Course.tread
 	var g0: float = ground.call(px, pz)
 	var moved := 0.0 if _was == Vector2.INF else Vector2(px, pz).distance_to(_was)
 	_was = Vector2(px, pz)
@@ -200,6 +203,7 @@ func _pose(dt: float) -> void:
 		var hand: float = v[HAND]
 		var F := Vector3(sin(am), 0, -cos(am))
 		var R := Vector3(cos(am), 0, sin(am))
+		if body is Hero: body.ground = Course.ground # a ball can lie lower than the water of a lake
 		var o := Vector3(v[OX], Course.ground(v[OX], v[OZ]), v[OZ])
 		if lefty: m = Golfer.mirror(o, R) # posed as a right-hander, then turned into the mirror image
 		var rc := 1.0 if Ball.CLUBS[club].h == "wood" else .62 if putt else .82
@@ -228,7 +232,14 @@ func _pose(dt: float) -> void:
 		held = hn
 		var turn := Golfer.on_club(_dir, r0, back, a, putt)
 		hands = [Transform3D(Basis(_dir, -Golfer.SPREAD) * turn, hn - _dir * .035), Transform3D(Basis(_dir, Golfer.SPREAD) * turn, hn + _dir * .045)]
-		gaze = F if a < -1.2 else (o - s).normalized()
+		# the head stays down through the strike, then comes up and goes with the ball
+		var flown := m * Vector3(v[BX], v[BY], v[BZ])
+		var eye := s + up * .22
+		var after := F if news.hand or v[BY] < -30 or flown.distance_to(o) < .5 else (flown - eye).normalized()
+		if after.dot(F) < -.2: after = F
+		var watch := (o - eye).normalized().slerp(after, smoothstep(.5, 1.5, -a))
+		_gaze = watch if _gaze == Vector3.ZERO or _gaze.dot(watch) < -.9 else _gaze.slerp(watch, 1 - exp(-dt * 6)).normalized()
+		gaze = _gaze
 	else:
 		f = Vector3(sin(yaw), 0, -cos(yaw))
 		x = Vector3(cos(yaw), 0, sin(yaw))
@@ -261,6 +272,7 @@ func _pose(dt: float) -> void:
 		var loose := -1.0 if c == 1 else 1.0
 		hands = [Figure.hang(up - f * (.25 + run * .8), x * loose + f * .25, loose, hang[1 - c]), Figure.grip(-_dir, up, held)]
 		if lefty: hands.reverse()
+	if how != 1: _gaze = Vector3.ZERO
 	if how == 1 and lefty:
 		hip = m * hip
 		lean = m.basis * lean

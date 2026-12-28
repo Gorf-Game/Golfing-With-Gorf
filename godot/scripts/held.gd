@@ -1,6 +1,5 @@
 class_name Held extends Node3D
 ## The things you take out and hold: the scorecard, and the rangefinder that comes up to your eye.
-const THUMB := .0101 ## how far a thumb reaches over the card, from the middle of its hand
 var card := Card.new()
 var card_up := false
 var scope_up := false
@@ -85,7 +84,7 @@ func _tube(r: float, l: float, at: Vector3, mat: Material) -> void:
 func wear(l: Look) -> void:
 	for h in _hands: h.queue_free()
 	_hands.clear()
-	var x := Card.FULL / 2 * Card.DOT + THUMB * l.hand() + .002 # beside what is written, however big the hand is
+	var x := Card.FULL / 2 * Card.DOT
 	_hand(_paper, "pinch", l, true, Vector3(-x, -.062, .0085), Vector3(.118, -.142, .110))
 	_hand(_paper, "pinch", l, false, Vector3(x, -.062, .0085), Vector3(.118, -.142, .110))
 	_hand(_finder, "hold", l, false, Vector3(-.012, -.010, .004), Vector3(.112, -.140, .030))
@@ -96,15 +95,21 @@ func _hand(to: Node3D, pose: String, l: Look, left: bool, at: Vector3, stub: Vec
 	if pose == "pinch": h.rotation.y = .11 if left else -.11 # with the curl of the card
 	to.add_child(h)
 	_hands.append(h)
-	Figure.make_hand(h, pose, l, left)
+	var wrist := HeroArm.hand(h, pose, l, left)
+	if pose == "pinch": # beside what is written, however big the hand is
+		var over := 0.0; var e := -1.0 if left else 1.0
+		for c: Node in h.get_children():
+			if not c is MeshInstance3D: continue
+			for s in c.mesh.get_surface_count():
+				for p: Vector3 in c.mesh.surface_get_arrays(s)[Mesh.ARRAY_VERTEX]:
+					p = h.transform * p
+					if p.z > .006 and p.y > -.10: over = maxf(over, (Card.FULL / 2 * Card.DOT + .003) - p.x * e)
+		h.position.x += e * over
 	var arm := Node3D.new()
-	var wrist := Vector3(.0849, -.0814, .0572) if pose == "pinch" else Vector3(.0849, -.0716, -.0164) # printed by tools/hands.py
-	wrist *= l.hand()
-	var flip := Vector3(-1 if left else 1, 1, 1)
-	arm.transform = Transform3D(Figure._along((wrist - stub) * flip, Vector3.DOWN), wrist * flip)
+	arm.transform = HeroArm.along(stub * Vector3(-1 if left else 1, 1, 1), wrist)
+	HeroArm.bend(h, arm.transform)
 	h.add_child(arm)
-	Figure.make_arm(arm, l)
-	if l.gloved(0 if left else 1): Figure.make_cuff(arm, l)
+	HeroArm.arm(arm, l, left)
 	for m: GeometryInstance3D in h.find_children("*", "GeometryInstance3D", true, false):
 		m.layers = 2
 		m.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
