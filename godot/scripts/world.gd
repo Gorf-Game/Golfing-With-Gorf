@@ -666,7 +666,9 @@ func _plants() -> void:
 				if look.get("jungle", 0.0):
 					if kind == "gorse": o.visibility_range_end = 300
 					if kind == "oak": # further off a tree is one round top, like those of the jungle behind it
-						o.visibility_range_end = ROUND_TOP
+						var stand := range(mm.instance_count).map(func(n: int) -> Transform3D: return mm.get_instance_transform(n))
+						var room := Far.spread(stand)
+						o.visibility_range_end = ROUND_TOP + room
 						if part == "leaf":
 							var top := MultiMesh.new()
 							top.transform_format = MultiMesh.TRANSFORM_3D
@@ -677,7 +679,8 @@ func _plants() -> void:
 							var bright: MultiMeshInstance3D = o.duplicate()
 							bright.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
 							bright.visibility_range_begin = ROUND_SHADE
-							bright.visibility_range_end = ROUND_TOP
+							bright.visibility_range_end = ROUND_TOP + room
+							bright.set_instance_shader_parameter("gone", ROUND_TOP)
 							add_child(bright)
 							var shade := MultiMeshInstance3D.new()
 							shade.multimesh = top
@@ -691,8 +694,7 @@ func _plants() -> void:
 								far.multimesh = top
 								far.material_override = canopy[plain_]
 								far.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
-								far.visibility_range_begin = [ROUND_TOP, 480.0][plain_]
-								far.visibility_range_end = [480.0, 0.0][plain_]
+								Far.only(far, stand, [ROUND_TOP, 480.0][plain_], [480.0, 0.0][plain_])
 								add_child(far)
 				add_child(o)
 

@@ -178,12 +178,27 @@ func _strew(world: World, all: Array[Array]) -> void:
 		for t: Transform3D in all[v]: _sort(tiles, t)
 		_many(tiles, _rock(v), mat)
 
-const TILE := 400.0
+const TILE := 200.0
 ## Things of one kind are drawn a square at a time, so that those out of sight cost nothing.
 func _sort(into: Dictionary, t: Transform3D) -> void:
 	var key := Vector2i(floori(t.origin.x / TILE), floori(t.origin.z / TILE))
 	if not into.has(key): into[key] = []
 	into[key].append(t)
+
+## Draws each tree of o only from near to far metres away, 0 for no limit. The engine goes by the middle of the whole square, which
+## can be hundreds of metres from a tree at the edge of it, so it gets room to spare and the shader looks at every tree by itself.
+## The shader has to have `seen` (STANDIN in course.gdshaderinc).
+static func only(o: MultiMeshInstance3D, stand: Array, near: float, far: float) -> void:
+	var room := spread(stand)
+	o.visibility_range_begin = maxf(0, near - room)
+	o.visibility_range_end = far + room if far else 0.0
+	o.set_instance_shader_parameter("seen", Vector2(near, far if far else 1e6))
+
+## How far from the middle of them all the furthest of these trees can be.
+static func spread(stand: Array) -> float:
+	var box := AABB(stand[0].origin, Vector3.ZERO)
+	for t: Transform3D in stand: box = box.expand(t.origin)
+	return box.size.length() / 2 + 25
 
 ## near and far: seen only from as many metres away as that, 0 for no limit.
 func _many(tiles: Dictionary, mesh: Mesh, mat: Material, near := 0.0, far := 0.0) -> void:
@@ -197,8 +212,8 @@ func _many(tiles: Dictionary, mesh: Mesh, mat: Material, near := 0.0, far := 0.0
 		o.multimesh = m
 		o.material_override = mat
 		o.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
-		o.visibility_range_begin = near
-		o.visibility_range_end = far
+		if mat in _plain: only(o, tiles[key], near, far)
+		else: o.visibility_range_end = far
 		add_child(o)
 
 ## A lump about a metre in radius, chipped flat here and there.
@@ -301,7 +316,8 @@ func _wood(world: World) -> void:
 		var y := Town._ground(x, z)
 		if world.look.autumn > 0 and y < 420 and rng.randf() < (.80 if sin(x * .021 + 2) + sin(z * .026 + x * .008) > .95 else .05): into = gold if into == one else golds # in groves, as tools/bake.gd plants them
 		if y > 560 + 60 * sin(x * .01) or y < Course.WATER + 1.2 or _by_castle(x, z): return
-		_sort(into, Transform3D(Basis(Vector3.UP, rng.randf() * TAU).scaled(Vector3(s, s * rng.randf_range(.85, 1.2), s)), Vector3(x, y - .3, z)))
+		var t := Transform3D(Basis(Vector3.UP, rng.randf() * TAU).scaled(Vector3(s, s * rng.randf_range(.85, 1.2), s)), Vector3(x, y - .3, z))
+		if not _in_the_way(x, z, 14.0 * s if is_same(into, many) or is_same(into, golds) else 0.0): _sort(into, t)
 	var clear := func(x: float, z: float) -> bool: return Course.d_path(x, z) > 7 and Course.d_lake(x, z) > 9 and Course.d_house(x, z) > 24 and Course.d_tee(x, z) > 26 and Course.d_green(x, z) > 40
 	const NEAR := 8.6
 	for j in int((Course.Z1 - Course.Z0) / NEAR):
@@ -340,6 +356,10 @@ func _wood(world: World) -> void:
 	_many(one, _spruce([[0, 0, 1.0]], 7, 6), mat, 0.0, SWAP)
 	_many(one, _spruce([[0, 0, 1.0]], 5, 3), plain, SWAP)
 	_many(many, _spruce(CLUMP, 5, 2), plain)
+
+## Whether a tree would stand where you hit over from the tee of a par 3. No grass is mown there, so nothing else says so. The planted trees keep to the same 17 m (tools/bake.gd).
+func _in_the_way(x: float, z: float, wide: float) -> bool:
+	return Course.holes.any(func(h: Dictionary) -> bool: return h.par == 3 and Course.line_at(h, x, z)[0] < 17 + wide)
 
 ## Whether open ground is near by, so that you may see single trees there.
 func _edge(x: float, z: float) -> bool:
@@ -424,10 +444,12 @@ func _jungle(world: World) -> void:
 			var y := Town._ground(x, z)
 			var low := minf(minf(Town._ground(x - 6, z), Town._ground(x + 6, z)), minf(Town._ground(x, z - 6), Town._ground(x, z + 6)))
 			if y - low > 6.5: continue # too steep to stand on
-			_sort(all[rng.randi() % 2], Transform3D(Basis(Vector3.UP, rng.randf() * TAU).scaled(Vector3(s, s * rng.randf_range(.8, 1.35), s)), Vector3(x, low - .5, z)))
+			var into: Dictionary = all[rng.randi() % 2]
+			var t := Transform3D(Basis(Vector3.UP, rng.randf() * TAU).scaled(Vector3(s, s * rng.randf_range(.8, 1.35), s)), Vector3(x, low - .5, z))
+			if not _in_the_way(x, z, 6.0 * s): _sort(into, t)
 	var mat := world.on_land("canopy", {})
 	var leafy := world.on_land("canopy_near", {leaves = world.tex("leaf_oak")})
-	const SWAP := 170.0
+	const SWAP := 240.0
 	_plain.append_array([mat, leafy])
 	for k in 2:
 		for key: Vector2i in all[k]: for t: Transform3D in all[k][key]:
@@ -534,7 +556,7 @@ func _boulder_banks(world: World) -> void:
 # ---------- the forest from close by ----------
 ## You can walk into the woods, and there the simple trees would show for what they are: no trunk, and ragged paper for branches.
 ## So round the camera real ones stand in their place, and the shaders leave the simple ones out (HERE in course.gdshaderinc).
-const REAL := 46.0 ## how near a tree is a real one
+var REAL := 120.0 if Courses.LOOKS[Course.about.season].get("jungle", 0) else 46.0 ## how near a tree is a real one. The round tops of the jungle look like boulders until they are well away, simple spruces do not
 const MOVE := 5.0 ## how far the camera goes before it is looked at again
 var _world: World
 var _plain: Array[ShaderMaterial] = [] ## what the simple ones are drawn with
@@ -562,7 +584,9 @@ func _process(_dt: float) -> void:
 	var at := Vector2(cam.global_position.x, cam.global_position.z)
 	if at.distance_to(_here) < MOVE: return
 	_here = at
-	for m in _plain: m.set_shader_parameter("here", at)
+	for m in _plain:
+		m.set_shader_parameter("here", at)
+		m.set_shader_parameter("about", REAL)
 	var now := {}
 	var key := Vector2i((at / REAL).floor())
 	for j in range(-1, 2):
