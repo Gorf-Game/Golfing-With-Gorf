@@ -80,7 +80,7 @@ static func arm(to: Node3D, l: Look, left: bool) -> void:
 	for n: String in ["skin_arm", "top_" + l.mesh("top"), "costume_" + Hero.COSTUMES[l.v.costume]]:
 		if not n in m._parts or not m._parts[n].visible or n in ["top_sleeveless", "top_dress"]: continue
 		var part: MeshInstance3D = m._parts[n]
-		_put(to, part, m, move, func(s: int, p: Vector3) -> bool: return p.x * e > (from if not n.begins_with("skin") else sleeve if sleeve < 9 and not l.long() else .02) and (not n.begins_with("costume") or part.mesh.surface_get_material(s).resource_name.get_slice(".", 0) in ["white", "cream", "green"]))
+		_put(to, part, m, move, func(s: int, p: Vector3) -> bool: return p.x * e > (from if not n.begins_with("skin") else sleeve if sleeve < 9 and not l.long() else from) and (not n.begins_with("costume") or part.mesh.surface_get_material(s).resource_name.get_slice(".", 0) in ["white", "cream", "green"]))
 
 static func _put(to: Node3D, part: MeshInstance3D, m: Hero, move: Callable, keep: Callable) -> void:
 	var out := ArrayMesh.new(); var stuff: Array[Material] = []

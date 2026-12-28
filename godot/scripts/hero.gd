@@ -1,14 +1,16 @@
 class_name Hero extends Figure
 ## A golfer in the bold, simple style. It takes the same orders as a Figure (put, holding, wear), so everything that poses golfers works with it unchanged.
 ## The models are made by tools/heroes/build.py and rig.py from the CC0 "Universal Base Characters" of Quaternius. They look along +z at rest, with their left at +x.
-const CURL := {"grip": [[58, 88, 50], [62, 88, 55], [66, 88, 55], [70, 86, 55]], "rest": [[14, 20, 12], [20, 26, 16], [25, 30, 18], [30, 32, 20]], "pinch": [[34, 34, 22], [38, 38, 24], [42, 40, 26], [46, 42, 28]], "hold": [[30, 52, 34], [32, 54, 34], [34, 54, 34], [38, 54, 34]]} ## how far each joint of each finger bends, in degrees
-const THUMB := {"grip": [Vector3(.74, -.54, .40), Vector3(.93, -.36, .08), Vector3(.93, .10, -.35)], "rest": [Vector3(.70, -.35, .62), Vector3(.76, -.40, .50), Vector3(.82, -.42, .38)], "pinch": [Vector3(.72, -.52, .46), Vector3(.86, -.46, .22), Vector3(.93, -.36, .06)], "hold": [Vector3(.60, -.72, .34), Vector3(.60, -.78, .10), Vector3(.62, -.78, 0)]} ## the way each joint of a left thumb points
+const CURL := {"grip": [[15, 73, 74], [47, 90, 71], [70, 81, 69], [76, 70, 66]], "carry": [[40, 88, 64], [62, 88, 73], [68, 82, 71], [60, 76, 73]], "rest": [[14, 20, 12], [20, 26, 16], [25, 30, 18], [30, 32, 20]], "pinch": [[34, 34, 22], [38, 38, 24], [42, 40, 26], [46, 42, 28]], "hold": [[30, 52, 34], [32, 54, 34], [34, 54, 34], [38, 54, 34]]} ## how far each joint of each finger bends, in degrees
+const THUMB := {"grip": [Vector3(.74, -.54, .40), Vector3(.93, -.36, .08), Vector3(.93, .10, -.35)], "carry": [Vector3(.84, -.45, .30), Vector3(.97, .06, 0), Vector3(.72, .69, -.05)], "rest": [Vector3(.70, -.35, .62), Vector3(.76, -.40, .50), Vector3(.82, -.42, .38)], "carry_woman": [Vector3(.72, -.66, .35), Vector3(.93, -.36, .08), Vector3(.95, .10, .10)], "pinch": [Vector3(.72, -.52, .46), Vector3(.86, -.46, .22), Vector3(.93, -.36, .06)], "hold": [Vector3(.60, -.72, .34), Vector3(.60, -.78, .10), Vector3(.62, -.78, 0)]} ## the way each joint of a left thumb points
 const SIDE: Array[String] = ["l", "r"]
 const APART := .012 ## the hands are larger than those the game was laid out for, so they hold the club a little further from each other
+const HANG := .988 ## how much of its length an arm hangs down
 const ROLL := .3
 const FINGERS := ["index", "middle", "ring", "pinky"]
-const SLANT := 36.0 ## the club lies slantwise across the fingers, by this many degrees
-const SPLAY := 24.0 ## and the fingers turn at the knuckles by this much, to go square round it
+const SLANT := {"grip": 36.0, "carry": 20.0} ## the club lies slantwise across the fingers, by this many degrees
+const PALM := {"grip": Vector3(-.008, -.029, 0), "carry": Vector3(-.010, -.029, 0)} ## where it lies in the hand, from the middle of the knuckles
+const SPLAY := {"grip": 24.0, "carry": 18.0} ## and the fingers turn at the knuckles by this much, to go square round it
 static var _kept: Array[PackedScene] = [null, null] ## the two models, so that they are read only once
 var skel: Skeleton3D
 var _at := {} ## where each joint is at rest
@@ -21,6 +23,7 @@ var _pos := {}
 var _k := 1.0 ## how large the golfer is, against the model
 var _body: Node3D
 var _grips := [true, true]
+var _how := "grip" ## with the thumb down the shaft, or "carry", closed round it
 var ground := Callable() ## how high the ground is at x, z, for whoever does not stand on a flat floor
 var _sole := 0.0 ## how thick the soles are left out of the model
 var _plant: Array[Dictionary] = [{}, {}] ## where each foot stands
@@ -74,8 +77,7 @@ func wear(l: Look) -> void:
 	tall = l.tall(); fat = l.fat(); woman = l.woman()
 	if _sex != (1 if woman else 0):
 		if _spin:
-			for m: MeshInstance3D in _parts.values() + [_spin]: # or the engine asks after materials that have just gone
-				for i in m.mesh.get_surface_count(): m.set_surface_override_material(i, null)
+			_bare()
 			_spin.free()
 		_load()
 	var top := l.mesh("top"); var legs := l.mesh("legs") if top != "dress" else "dress"
@@ -166,7 +168,7 @@ func _stuff(part: String, m: BaseMaterial3D, l: Look, where: Dictionary) -> Mate
 	elif n in ["gold", "metal"]: o.set_shader_parameter("rough", .38); o.set_shader_parameter("metal", .65)
 	elif n in ["shade", "frame", "ball"]: o.set_shader_parameter("rough", .25 if n != "ball" else .45)
 	if n == "main":
-		o.set_shader_parameter("pattern", l.v.top_p)
+		o.set_shader_parameter("pattern", l.v.top_p); o.set_shader_parameter("body", Vector3(.140, .115, 8) if woman else Vector3(.180, .130, 10))
 		o.set_shader_parameter("chest", where.chest_y); o.set_shader_parameter("shoulder", where.shoulder); o.set_shader_parameter("sleeve", .235 if not woman else .175)
 	var marks: Array = _marks(part, n, l, where)
 	if marks: Brand._lay(o, marks, l.v[{"top": "top_b", "cos": "top_b", "hat": "hat_b", "glo": "glove_b", "sho": "shoes_b"}[part.left(3)]], c)
@@ -193,6 +195,13 @@ func _marks(part: String, n: String, l: Look, where: Dictionary) -> Array:
 
 static func _v(a: Array) -> Vector3: return Vector3(a[0], a[1], a[2])
 
+func _notification(what: int) -> void:
+	if what == NOTIFICATION_PREDELETE and _body: _bare() # or the engine asks after materials that have just gone
+
+func _bare() -> void:
+	for m: MeshInstance3D in _parts.values() + [_spin]:
+		if is_instance_valid(m): for i in m.mesh.get_surface_count(): m.set_surface_override_material(i, null)
+
 func _process(_dt: float) -> void:
 	if _spin and _spin.visible: _turn_blades()
 
@@ -215,8 +224,8 @@ func _wide(n: String) -> Vector3:
 	return Vector3(1, 1 + q[0] * f, 1 + q[1] * f) if n.contains("arm") else Vector3(1 + q[0] * f, 1, 1 + q[1] * f)
 func holding(l: bool, r: bool, how := "grip") -> void:
 	super(l, r, how)
-	if _grips == [l, r]: return
-	_grips = [l, r]
+	if _grips == [l, r] and _how == how: return
+	_grips = [l, r]; _how = how
 	if _last: _lay()
 
 static func _triad(a: Vector3, b: Vector3) -> Basis:
@@ -259,7 +268,7 @@ func _two(a: String, b: String, end: String, target: Vector3, pole: Vector3, out
 
 ## Where the middle of the grip is, from the wrist, in the left hand (e = 1) or the right (-1) of the model.
 func _palm(sd: String, e: float) -> Vector3:
-	return ((_at["middle_01_" + sd] + _at["ring_01_" + sd]) / 2 - _at["hand_" + sd] + Vector3(e * .008, -.030, 0)) * _k
+	return ((_at["middle_01_" + sd] + _at["ring_01_" + sd]) / 2 - _at["hand_" + sd] + PALM[_how] * Vector3(e, 1, 1)) * _k
 
 ## How the hand of the model lies where the game wants a hand: its wrist, and its turn.
 func _hand(i: int, h: Transform3D, from := Vector3.INF) -> Transform3D:
@@ -267,7 +276,7 @@ func _hand(i: int, h: Transform3D, from := Vector3.INF) -> Transform3D:
 	var m := Vector3(-e, 1, 1) # the game's hands are given as right ones
 	var arm := (h.basis * (UP_ARM * m)).normalized()
 	if _grips[i]:
-		var t := deg_to_rad(SLANT)
+		var t := deg_to_rad(SLANT[_how])
 		var at := h.origin
 		if from != Vector3.INF:
 			at += h.basis.y * e * APART * _k
@@ -374,12 +383,18 @@ func _lay() -> Array[Vector3]:
 		var sd := SIDE[i]
 		var e := 1.0 if i == 0 else -1.0
 		var h := _hand(i, holds[i])
+		var pole: Vector3 = _last[8][i]
+		if mode == FREE: # an arm that hangs is nearly straight, and what bend it has goes back, not out
+			var d: Vector3 = h.origin - _pos["upperarm_" + sd]; var part := d.length() / _reach(i)
+			var loose := smoothstep(.80, .90, part)
+			holds[i].origin += (d - front * (.085 * loose * _k)).normalized() * lerpf(part, HANG, loose) * _reach(i) - d; h = _hand(i, holds[i])
+			pole -= x * pole.dot(x) * .7
 		if mode == HOLD: # the forearm and the hand in one line, as far as the club lets them
 			h = _hand(i, holds[i], _pos["upperarm_" + sd])
 			for go in 2:
 				_two("upperarm_" + sd, "lowerarm_" + sd, "hand_" + sd, h.origin, _last[8][i], Vector3.FORWARD)
 				h = _hand(i, holds[i], _pos["lowerarm_" + sd])
-		_two("upperarm_" + sd, "lowerarm_" + sd, "hand_" + sd, h.origin, _last[8][i], Vector3.FORWARD)
+		_two("upperarm_" + sd, "lowerarm_" + sd, "hand_" + sd, h.origin, pole, Vector3.FORWARD)
 		_rot["hand_" + sd] = h.basis
 		missed[i] = h.origin.distance_to(_pos["hand_" + sd])
 		var u: Vector3 = (_pos["lowerarm_" + sd] - _pos["upperarm_" + sd]).normalized()
@@ -388,7 +403,7 @@ func _lay() -> Array[Vector3]:
 		_rot["upperarm_tw_" + sd] = free; _pos["upperarm_tw_" + sd] = _pos["upperarm_" + sd]
 		var f: Vector3 = (_pos["hand_" + sd] - _pos["lowerarm_" + sd]).normalized()
 		_rot["lowerarm_tw_" + sd] = Basis(f, clampf(_round_axis(h.basis * _rot["lowerarm_" + sd].transposed(), f), -1.9, 1.9)) * _rot["lowerarm_" + sd]; _pos["lowerarm_tw_" + sd] = _pos["lowerarm_" + sd]
-		_fingers(i, h, "grip" if _grips[i] else "rest")
+		_fingers(i, h, _how if _grips[i] else "rest")
 		# the legs
 		var st := _plant[i]
 		_bend("thigh_" + sd)
@@ -405,11 +420,11 @@ func _fingers(i: int, h: Transform3D, how: String) -> void:
 	var sd := SIDE[i]
 	var e := 1.0 if i == 0 else -1.0
 	for k in 4:
-		for q in 3: _bend("%s_0%d_%s" % [FINGERS[k], q + 1, sd], _rot[_parent["%s_0%d_%s" % [FINGERS[k], q + 1, sd]]] * Basis(Vector3.UP, e * deg_to_rad(SPLAY) if q == 0 and how == "grip" else 0.0) * Basis(Vector3.BACK, -e * deg_to_rad(CURL[how][k][q])))
+		for q in 3: _bend("%s_0%d_%s" % [FINGERS[k], q + 1, sd], _rot[_parent["%s_0%d_%s" % [FINGERS[k], q + 1, sd]]] * Basis(Vector3.UP, e * deg_to_rad(SPLAY[how]) if q == 0 and how in SPLAY else 0.0) * Basis(Vector3.BACK, -e * deg_to_rad(CURL[how][k][q])))
 		_bend(FINGERS[k] + "_04_leaf_" + sd)
 	for q in 3:
 		var n := "thumb_0%d_%s" % [q + 1, sd]; var next := "thumb_0%d%s_%s" % [q + 2, "_leaf" if q == 2 else "", sd]
-		_bend(n, h.basis * Basis(Quaternion((_at[next] - _at[n]).normalized(), (THUMB[how][q] * Vector3(e, 1, 1)).normalized())))
+		_bend(n, h.basis * Basis(Quaternion((_at[next] - _at[n]).normalized(), (THUMB["carry_woman" if woman and how == "carry" else how][q] * Vector3(e, 1, 1)).normalized())))
 	_bend("thumb_04_leaf_" + sd)
 
 ## Where a foot stands: flat on the ground, however that slopes, or up on its toes behind the swing.

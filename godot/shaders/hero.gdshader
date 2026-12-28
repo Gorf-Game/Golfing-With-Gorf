@@ -7,6 +7,7 @@ uniform int pattern = 0; // hoops, a chest band, diamonds, a slash, two-tone
 uniform float chest = 1.31; // heights at rest
 uniform float shoulder = 1.45;
 uniform float sleeve = 0.21; // where the arms begin
+uniform vec3 body = vec3(0.18, 0.13, 10.0); // half its width and depth, and how many diamonds go round it (an even number)
 uniform float rough = 0.92;
 uniform float metal = 0.0;
 uniform float rim = 0.0;
@@ -36,8 +37,9 @@ void fragment() {
 	if (pattern == 1) { float h = mix(at.y, side + 0.02, step(sleeve, side)); float e = min(fwidth(at.y) + fwidth(at.x), 0.01) + 0.0004; c = mix(c, second, smoothstep(-e, e, 0.0205 - abs(mod(h, 0.085) - 0.0425))); }
 	if (pattern == 2) c = mix(c, second, max(band(at.y - chest + 0.015, 0.040), band(at.y - chest + 0.078, 0.007)) * (1.0 - arm));
 	if (pattern == 3) {
-		vec2 u = vec2(at.x / 0.095, (at.y - chest) / 0.150), f = abs(fract(u) - 0.5), g = abs(fract(u + 0.5) - 0.5);
-		float e = fwidth(u.x) + fwidth(u.y) + 0.001;
+		float round_ = atan(at.x / body.x, at.z / body.y) / TAU;
+		vec2 u = vec2(round_ * body.z, (at.y - chest) / 0.150), f = abs(fract(u) - 0.5), g = abs(fract(u + 0.5) - 0.5);
+		float e = min(fwidth(round_), fwidth(fract(round_))) * body.z + fwidth(u.y) + 0.001; // the ends meet at the back
 		c = mix(c, second, smoothstep(-e, e, 0.46 - (f.x + f.y)) * (1.0 - arm) * mix(0.35, 1.0, step(0.5, fract((floor(u.x) + floor(u.y)) * 0.5))));
 	}
 	if (pattern == 4) { float h = at.y + at.x * 0.45 - chest; c = mix(c, second, max(band(h - 0.022, 0.036), band(h - 0.080, 0.008)) * (1.0 - arm)); }

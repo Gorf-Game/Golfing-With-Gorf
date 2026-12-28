@@ -266,7 +266,7 @@ func _pose(dt: float) -> void:
 			hang.append(s + x * e * .27 + up * (-.50 + run * .2 + absf(sw) * .12) + f * (.07 + sw + run * .1))
 		hang[c] += up * (-.05 * (1 - run)) - f * .03
 		held = hang[c]
-		var slope := lerpf(.83, 1.5, run) # about 50 degrees in front of the arm, wherever that swings
+		var slope := lerpf(.96, 1.95, run) # about 50 degrees in front of the arm, wherever that swings
 		_dir = f * sin(slope) - up * cos(slope)
 		_right = x
 		var loose := -1.0 if c == 1 else 1.0
@@ -292,7 +292,7 @@ func _pose(dt: float) -> void:
 	body.holding(how == 1 or how == 3 and news.q == "" or on and lefty, how == 1 or how == 3 and news.q == "" or on and not lefty, "grip" if how == 1 or how == 3 else "carry")
 	if on and how != 1: # the club goes where the hand is
 		held = hands[c].origin
-		tip = held + _dir * minf(.92, (held.y - g0 - clampf(v[LIFT], 0, 6) - .03) / -_dir.y)
+		tip = held + _dir * minf(.92, (held.y - g0 - clampf(v[LIFT], 0, 6) - .03) / maxf(-_dir.y, .01))
 	_shaft.visible = on
 	_grip.visible = on
 	for i in _clubs.size(): _clubs[i].visible = on and i == club

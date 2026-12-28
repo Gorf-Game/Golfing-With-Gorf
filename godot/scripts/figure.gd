@@ -440,7 +440,7 @@ func ease(t: float, gaze := Vector3.FORWARD) -> Transform3D:
 	var up := Vector3.UP
 	var c := 0 if look.lefty() else 1
 	var e := 1.0 if c == 1 else -1.0
-	var club := Vector3(.10 * e, -1, -1.1).normalized() # a wrist that is straight holds a club about 50 degrees from the arm
+	var club := Vector3(.10 * e, -.78, -1.1).normalized() # a wrist that is nearly straight holds a club about 50 degrees from the arm
 	var held := hip + Vector3(.285 * e, -.080, -.045)
 	var holds: Array[Transform3D] = [hang(Vector3(.10 * e, 1, .10), Vector3(-e, 0, -.25), -e, hip + Vector3(-.262 * e, -.075, -.035)), grip(-club, Vector3.FORWARD, held)]
 	holding(c == 0, c == 1, "carry")
