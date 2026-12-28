@@ -15,18 +15,18 @@ const BRUSH := .35 ## a ball that was putted brushes over longer grass, which ho
 
 ## b: short name. y: full-swing carry in yards (change this to retune a club), l: launch in degrees, s: backspin in rpm. Ball speed v is worked out from the carry.
 static var CLUBS: Array[Dictionary] = [
-	{n = "Driver", b = "Dr", y = 206.0, l = 12.5, s = 2700.0, h = "wood", putt = false},
-	{n = "3 wood", b = "3W", y = 197.0, l = 13.2, s = 3400.0, h = "wood", putt = false},
-	{n = "5 wood", b = "5W", y = 187.0, l = 14.0, s = 4000.0, h = "wood", putt = false},
-	{n = "4 iron", b = "4i", y = 176.0, l = 14.5, s = 4500.0, h = "iron", putt = false},
-	{n = "5 iron", b = "5i", y = 166.0, l = 15.5, s = 5000.0, h = "iron", putt = false},
-	{n = "6 iron", b = "6i", y = 157.0, l = 17.0, s = 5700.0, h = "iron", putt = false},
-	{n = "7 iron", b = "7i", y = 148.0, l = 18.5, s = 6500.0, h = "iron", putt = false},
-	{n = "8 iron", b = "8i", y = 138.0, l = 21.0, s = 7300.0, h = "iron", putt = false},
-	{n = "9 iron", b = "9i", y = 128.0, l = 23.5, s = 8000.0, h = "iron", putt = false},
-	{n = "Pitching wedge", b = "PW", y = 114.0, l = 27.0, s = 8400.0, h = "iron", putt = false},
-	{n = "Gap wedge", b = "GW", y = 100.0, l = 31.0, s = 8800.0, h = "iron", putt = false},
-	{n = "Sand wedge", b = "SW", y = 84.0, l = 36.0, s = 9200.0, h = "iron", putt = false},
+	{n = "Driver", b = "Dr", y = 236.0, l = 12.5, s = 2700.0, h = "wood", putt = false},
+	{n = "3 wood", b = "3W", y = 218.0, l = 13.2, s = 3400.0, h = "wood", putt = false},
+	{n = "5 wood", b = "5W", y = 206.0, l = 14.0, s = 4000.0, h = "wood", putt = false},
+	{n = "4 iron", b = "4i", y = 195.0, l = 14.5, s = 4500.0, h = "iron", putt = false},
+	{n = "5 iron", b = "5i", y = 185.0, l = 15.5, s = 5000.0, h = "iron", putt = false},
+	{n = "6 iron", b = "6i", y = 175.0, l = 17.0, s = 5700.0, h = "iron", putt = false},
+	{n = "7 iron", b = "7i", y = 165.0, l = 18.5, s = 6500.0, h = "iron", putt = false},
+	{n = "8 iron", b = "8i", y = 153.0, l = 21.0, s = 7300.0, h = "iron", putt = false},
+	{n = "9 iron", b = "9i", y = 140.0, l = 23.5, s = 8000.0, h = "iron", putt = false},
+	{n = "Pitching wedge", b = "PW", y = 124.0, l = 27.0, s = 8400.0, h = "iron", putt = false},
+	{n = "Gap wedge", b = "GW", y = 106.0, l = 31.0, s = 8800.0, h = "iron", putt = false},
+	{n = "Sand wedge", b = "SW", y = 86.0, l = 36.0, s = 9200.0, h = "iron", putt = false},
 	{n = "Lob wedge", b = "LW", y = 66.0, l = 42.0, s = 9500.0, h = "iron", putt = false},
 	{n = "Putter", b = "Pt", l = 0.0, s = 0.0, h = "putter", putt = true, v = 5.6}]
 const PUTTER := 13
@@ -76,7 +76,7 @@ const SHOTS := {
 	flop = {n = "Flop", y = .55, l = 1.0, more = 17.0, s = 1.0},
 	punch = {n = "Punch", y = .8, l = .5, more = 0.0, s = .6},
 	bump = {n = "Bump and run", y = .3, l = .6, more = 0.0, s = .35},
-	deck = {n = "Off the deck", y = .935, l = .8, more = 0.0, s = .85},
+	deck = {n = "Off the deck", y = .91, l = .8, more = 0.0, s = .85},
 	texas = {n = "Texas wedge"}}
 ## What is left of the driver without a tee, on top of what the lie takes from any club: its deep face has no room under a ball that sits down.
 const DECK := {"rough": .74, "deep": .7, "sand": .7, "desert": .8, "path": .9}

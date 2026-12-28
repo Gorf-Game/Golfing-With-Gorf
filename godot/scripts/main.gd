@@ -976,8 +976,8 @@ func walk(then: Callable) -> void:
 func setup() -> void:
 	dirs()
 	var to := Course.pin
-	if ball.to_pin() > 215 and here().par > 3: # down the middle, a drive ahead
-		var q := Course.along(here(), minf(Course.line_at(here(), ball.x, ball.z)[1] + 190, here().length))
+	if ball.to_pin() > Ball.CLUBS[0].d * 1.14 and here().par > 3: # down the middle, a drive ahead
+		var q := Course.along(here(), minf(Course.line_at(here(), ball.x, ball.z)[1] + Ball.CLUBS[0].d, here().length))
 		to = Vector2(q[0], q[1])
 	look_from = Vector3.INF
 	_end_chase()
