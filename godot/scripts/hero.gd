@@ -5,12 +5,15 @@ const CURL := {"grip": [[35, 82, 70], [66, 84, 75], [81, 70, 75], [82, 63, 67]],
 const THUMB := {"grip": [Vector3(.94, -.13, -.30), Vector3(.93, -.12, .35), Vector3(.50, 0, .87)], "grip_woman": [Vector3(.84, -.37, -.41), Vector3(.95, -.30, .09), Vector3(.60, -.05, .80)], "carry": [Vector3(.84, -.45, .30), Vector3(.97, .06, 0), Vector3(.72, .69, -.05)], "rest": [Vector3(.70, -.35, .62), Vector3(.76, -.40, .50), Vector3(.82, -.42, .38)], "carry_woman": [Vector3(.72, -.66, .35), Vector3(.93, -.36, .08), Vector3(.95, .10, .10)], "pinch": [Vector3(.72, -.52, .46), Vector3(.86, -.46, .22), Vector3(.93, -.36, .06)], "hold": [Vector3(.60, -.72, .34), Vector3(.60, -.78, .10), Vector3(.62, -.78, 0)]} ## the way each joint of a left thumb points
 const SIDE: Array[String] = ["l", "r"]
 const HANG := .988 ## how much of its length an arm hangs down
-const ROLL := .3
+const ROLL := Vector2(.25, .75) ## how far a hand may turn round the grip: usually, and to save a wrist that would bend too much
 const FINGERS := ["index", "middle", "ring", "pinky"]
 const FAN := [7.0, 2.5, -2.5, -7.0] ## closed fingers lie against each other
 const SLANT := {"grip": 30.0, "carry": 20.0} ## the club lies slantwise across the fingers, by this many degrees
 const PALM := {"grip": Vector3(-.016, -.030, 0), "carry": Vector3(-.010, -.029, 0)} ## where it lies in the hand, from the middle of the knuckles
 const SPLAY := {"grip": 22.0, "carry": 18.0} ## and the fingers turn at the knuckles by this much, to go square round it
+## How each sex holds a club to swing it, at three slants, as tests/palm.gd fits it to the skin: where the club lies, how far the fingers turn and bend, and the way the thumb points.
+static var SWING := [[{slant = 20.0, palm = Vector3(-0.0260, -0.0360, 0), splay = 12.0, curl = [[52.0, 80.0, 36.0], [73.0, 80.0, 40.0], [85.0, 67.0, 51.0], [73.0, 62.0, 44.0]], thumb = [Vector3(0.963, -0.139, 0.229), Vector3(0.612, -0.182, 0.769), Vector3(0.328, 0.078, 0.942)], over = [Vector3(0.942, -0.285, 0.175), Vector3(0.692, -0.465, 0.552), Vector3(0.684, 0.058, 0.727)]}, {slant = 36.0, palm = Vector3(-0.0260, -0.0400, 0), splay = 28.0, curl = [[52.0, 77.0, 41.0], [70.0, 77.0, 53.0], [86.0, 59.0, 50.0], [79.0, 56.0, 31.0]], thumb = [Vector3(0.998, -0.041, 0.049), Vector3(0.940, 0.012, 0.340), Vector3(0.516, -0.229, 0.825)], over = [Vector3(0.964, -0.209, 0.165), Vector3(0.894, -0.236, 0.380), Vector3(0.789, -0.506, 0.349)]}, {slant = 52.0, palm = Vector3(-0.0260, -0.0420, 0), splay = 28.0, curl = [[36.0, 66.0, 45.0], [57.0, 77.0, 53.0], [82.0, 60.0, 41.0], [85.0, 54.0, 22.0]], thumb = [Vector3(0.987, -0.140, -0.075), Vector3(0.999, 0.017, 0.052), Vector3(0.763, -0.095, 0.639)], over = [Vector3(0.970, -0.233, -0.074), Vector3(0.937, -0.304, 0.172), Vector3(0.885, -0.413, 0.214)]}], [{slant = 20.0, palm = Vector3(-0.0260, -0.0265, 0), splay = 12.0, curl = [[57.0, 82.0, 41.0], [88.0, 79.0, 37.0], [90.0, 69.0, 48.0], [83.0, 69.0, 47.0]], thumb = [Vector3(0.933, -0.272, 0.238), Vector3(0.792, -0.100, 0.602), Vector3(0.272, -0.050, 0.961)], over = [Vector3(0.880, -0.385, 0.277), Vector3(0.876, -0.366, 0.315), Vector3(0.629, -0.439, 0.641)]}, {slant = 36.0, palm = Vector3(-0.0260, -0.0265, 0), splay = 28.0, curl = [[57.0, 90.0, 48.0], [77.0, 84.0, 48.0], [90.0, 70.0, 45.0], [88.0, 67.0, 35.0]], thumb = [Vector3(0.984, -0.169, -0.049), Vector3(0.914, -0.125, 0.386), Vector3(0.502, -0.130, 0.855)], over = [Vector3(0.995, -0.090, -0.050), Vector3(0.857, -0.366, 0.362), Vector3(0.534, -0.764, 0.361)]}, {slant = 52.0, palm = Vector3(-0.0260, -0.0275, 0), splay = 28.0, curl = [[-5.0, 81.0, 41.0], [54.0, 89.0, 46.0], [89.0, 67.0, 42.0], [91.0, 64.0, 21.0]], thumb = [Vector3(0.946, -0.296, -0.133), Vector3(0.988, -0.045, 0.149), Vector3(0.714, -0.000, 0.700)], over = [Vector3(0.832, -0.523, -0.186), Vector3(0.988, -0.045, 0.149), Vector3(0.715, -0.663, 0.221)]}]]
+var _slant := [38.0, 38.0] ## how slantwise the club lies in each hand now: it gives a little, so that the wrist need not
 static var _kept: Array[PackedScene] = [null, null] ## the two models, so that they are read only once
 var skel: Skeleton3D
 var _at := {} ## where each joint is at rest
@@ -268,7 +271,19 @@ func _two(a: String, b: String, end: String, target: Vector3, pole: Vector3, out
 
 ## Where the middle of the grip is, from the wrist, in the left hand (e = 1) or the right (-1) of the model.
 func _palm(sd: String, e: float) -> Vector3:
-	return ((_at["middle_01_" + sd] + _at["ring_01_" + sd]) / 2 - _at["hand_" + sd] + PALM[_how] * Vector3(e, 1, 1)) * _k
+	return ((_at["middle_01_" + sd] + _at["ring_01_" + sd]) / 2 - _at["hand_" + sd] + (_hold(0 if e > 0 else 1).palm if _how == "grip" else PALM[_how]) * Vector3(e, 1, 1)) * _k
+
+## How a hand holds the club at the slant it has now.
+func _hold(i: int) -> Dictionary:
+	var all: Array = SWING[1 if woman else 0]; var k := 0
+	while k < all.size() - 2 and _slant[i] > all[k + 1].slant: k += 1
+	var a: Dictionary = all[k]; var b: Dictionary = all[mini(k + 1, all.size() - 1)]
+	var t := clampf((_slant[i] - a.slant) / maxf(b.slant - a.slant, .01), 0, 1)
+	var th := "over" if (i == 1) == look.lefty() and a.has("over") else "thumb" # the thumb of the upper hand goes under the palm of the other
+	var o := {palm = a.palm.lerp(b.palm, t), splay = lerpf(a.splay, b.splay, t), curl = [], thumb = []}
+	for f in 4: o.curl.append(range(3).map(func(q: int) -> float: return lerpf(a.curl[f][q], b.curl[f][q], t)))
+	for q in 3: o.thumb.append((a[th][q] as Vector3).slerp(b[th][q], t))
+	return o
 
 ## How the hand of the model lies where the game wants a hand: its wrist, and its turn.
 func _hand(i: int, h: Transform3D, from := Vector3.INF) -> Transform3D:
@@ -276,14 +291,21 @@ func _hand(i: int, h: Transform3D, from := Vector3.INF) -> Transform3D:
 	var m := Vector3(-e, 1, 1) # the game's hands are given as right ones
 	var arm := (h.basis * (UP_ARM * m)).normalized()
 	if _grips[i]:
-		var t := deg_to_rad(SLANT[_how])
+		if _how == "grip" and from != Vector3.INF: # it gives towards where the arm comes from
+			var off := rad_to_deg((h.origin - from).angle_to(-h.basis.y)); var over := 52.0 - off
+			_slant[i] = clampf(38 + signf(over) * maxf(0, absf(over) - 12), 20, 52)
+		var t := deg_to_rad(_slant[i] if _how == "grip" else SLANT[_how])
 		var at := h.origin
 		if from != Vector3.INF:
-			if woman: at -= h.basis.y * e * .006 * _k # smaller hands, closer together
+			at += h.basis.y * (1 if (i == 1) == look.lefty() else -1) * (.005 if woman else .009) * _k # room for the fingers of both hands
 			var y := h.basis.y # a hand may lie round the grip where the arm comes from, but not turn all the way
 			var usual := (arm - y * y.dot(arm)).normalized()
 			var best := from - at; best = (best - y * y.dot(best)).normalized()
-			arm = (y * y.dot(arm) + usual * sqrt(1 - pow(y.dot(arm), 2))).rotated(y, clampf(usual.signed_angle_to(best, y), -ROLL, ROLL))
+			var by := usual.signed_angle_to(best, y); var flat := arm; var line := (from - at).normalized()
+			var hand := func(to: float) -> Vector3: # the way the hand lies then
+				return _turn(Vector3(e * sin(t), 0, cos(t)), Vector3(-e, 0, 0), -y, flat.rotated(y, to)) * Vector3(-e, 0, 0)
+			var some := clampf(by, -ROLL.x, ROLL.x)
+			arm = arm.rotated(y, lerpf(some, clampf(by, -ROLL.y, ROLL.y), smoothstep(.45, .75, (hand.call(some) as Vector3).angle_to(line))))
 		var r := _turn(Vector3(e * sin(t), 0, cos(t)), Vector3(-e, 0, 0), -h.basis.y, arm)
 		return Transform3D(r, at - r * _palm(SIDE[i], e))
 	return Transform3D(_turn(Vector3(-e, 0, 0), Vector3.UP, arm, h.basis * (BACK * m)), h * (WRIST * m * look.hand()))
@@ -419,12 +441,13 @@ func _lay() -> Array[Vector3]:
 func _fingers(i: int, h: Transform3D, how: String) -> void:
 	var sd := SIDE[i]
 	var e := 1.0 if i == 0 else -1.0
+	var hold := _hold(i) if how == "grip" else {splay = SPLAY.get(how, 0.0), curl = CURL[how], thumb = THUMB[how + "_woman" if woman and how + "_woman" in THUMB else how]}
 	for k in 4:
-		for q in 3: _bend("%s_0%d_%s" % [FINGERS[k], q + 1, sd], _rot[_parent["%s_0%d_%s" % [FINGERS[k], q + 1, sd]]] * Basis(Vector3.UP, e * deg_to_rad(SPLAY[how] + FAN[k]) if q == 0 and how in SPLAY else 0.0) * Basis(Vector3.BACK, -e * deg_to_rad(CURL[how][k][q])))
+		for q in 3: _bend("%s_0%d_%s" % [FINGERS[k], q + 1, sd], _rot[_parent["%s_0%d_%s" % [FINGERS[k], q + 1, sd]]] * Basis(Vector3.UP, e * deg_to_rad(hold.splay + FAN[k]) if q == 0 and how in SPLAY else 0.0) * Basis(Vector3.BACK, -e * deg_to_rad(hold.curl[k][q])))
 		_bend(FINGERS[k] + "_04_leaf_" + sd)
 	for q in 3:
 		var n := "thumb_0%d_%s" % [q + 1, sd]; var next := "thumb_0%d%s_%s" % [q + 2, "_leaf" if q == 2 else "", sd]
-		_bend(n, h.basis * Basis(Quaternion((_at[next] - _at[n]).normalized(), (THUMB[how + "_woman" if woman and how + "_woman" in THUMB else how][q] * Vector3(e, 1, 1)).normalized())))
+		_bend(n, h.basis * Basis(Quaternion((_at[next] - _at[n]).normalized(), (hold.thumb[q] * Vector3(e, 1, 1)).normalized())))
 	_bend("thumb_04_leaf_" + sd)
 
 ## Where a foot stands: flat on the ground, however that slopes, or up on its toes behind the swing.

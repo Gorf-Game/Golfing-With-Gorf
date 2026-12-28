@@ -211,7 +211,7 @@ func _pose(dt: float) -> void:
 		f_flat = R
 		hip = o - R * (rc + .13) + up * .90 + F * (clampf(-a, -1, 2) * .03 - .055) # behind the ball
 		lean = (s - hip).normalized()
-		var tr := clampf(hand, -3, 3.4) * (.18 if putt else .42)
+		var tr := clampf(hand, -3, 3.4) * (.85 if putt else .42)
 		f = R * cos(tr) - F * sin(tr)
 		x = (f.cross(up) - up * .20).normalized() # the hand further down the club has its shoulder lower
 		for k: float in [1, -1]:
@@ -225,7 +225,7 @@ func _pose(dt: float) -> void:
 		r0 = r0.normalized()
 		var back: Vector3 = (-F + r0 * r0.dot(F)).normalized()
 		var at := func(t: float) -> Vector3: return r0 * cos(t) + back * sin(t)
-		var hn: Vector3 = s + at.call(clampf(lerpf(a, hand, .35) * (.95 if putt else .62), -2.3, 2.2)) * (.60 if putt else .64) - back.cross(r0).normalized() * (.07 if putt else .11) # the arms hang, so the hands are below the line from the shoulders to the ball
+		var hn: Vector3 = s + at.call(clampf(lerpf(a, hand, .35) * (.95 if putt else .62), -2.3, 2.2)) * (.60 if putt else .64) - back.cross(r0).normalized() * (.09 if putt else .14) # the arms hang, so the hands are below the line from the shoulders to the ball
 		tip = s + at.call(a) * length
 		_dir = (tip - hn).normalized()
 		_right = R

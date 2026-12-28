@@ -64,14 +64,17 @@ func _ready() -> void:
 		one(MAN.merged({lefty = 1}, true), 1, 1.0, 0.0); one(WOMAN.merged({lefty = 1}, true), 1, -1.0, 2.2); look(5.6, 1.35, 1.0, 34); await snap("lefty")
 	if wanted("putt"):
 		one(MAN, 1, 1.0, 0.0, Ball.PUTTER); one(WOMAN, 1, -1.0, 0.0, 0); look(5.6, 1.35, 1.0, 34); await snap("putt")
+	if a.size() > 4 and wanted("stroke"): # a putt: back, at the ball, through, and well through
+		for i in 4: one(MAN, 1, (i - 1.5) * 1.5, [.5, 0.0, -.35, -.6][i], Ball.PUTTER)
+		look(6.4, 1.35, .95, 32); await snap("stroke")
 	if a.size() > 4 and wanted("bend"): # how straight each arm is, 180 for straight, and how far each hand is from where it should be
 		for q: Array in [["man", MAN, 6], ["woman", WOMAN, 6], ["man putting", MAN, Ball.PUTTER], ["man driving", MAN, 0]]:
 			var o := one(q[1], 1, 0.0, 0.0, q[2])
-			for arm: float in ([0.0, .3, -.3] if q[2] == Ball.PUTTER else [0.0, .4, .8, 1.5, 2.2, 3.0, -.3, -.6, -.9, -1.7, -2.6]):
+			for arm: float in ([0.0, .3, .6, -.15, -.3, -.45, -.6, -.8] if q[2] == Ball.PUTTER else [0.0, .4, .8, 1.5, 2.2, 3.0, -.3, -.6, -.9, -1.7, -2.6]):
 				o.v[Other.A] = arm; o.v[Other.HAND] = arm; o._pose(1.0 / 60); var b := o.body as Hero; var say := "%s %+.1f " % [q[0], arm]
 				for sd: String in ["l", "r"]:
 					var j: Vector3 = b._pos["lowerarm_" + sd]
-					say += " %s elbow %3d wrist %3d short %2d mm" % [sd, rad_to_deg((b._pos["upperarm_" + sd] - j).angle_to(b._pos["hand_" + sd] - j)), rad_to_deg((b._pos["hand_" + sd] - j).angle_to(b._rot["hand_" + sd] * Vector3(1 if sd == "l" else -1, 0, 0))), b.missed[0 if sd == "l" else 1] * 1000]
+					say += " %s elbow %3d wrist %3d arm to club %3d short %2d mm" % [sd, rad_to_deg((b._pos["upperarm_" + sd] - j).angle_to(b._pos["hand_" + sd] - j)), rad_to_deg((b._pos["hand_" + sd] - j).angle_to(b._rot["hand_" + sd] * Vector3(1 if sd == "l" else -1, 0, 0))), rad_to_deg((b._pos["hand_" + sd] - j).angle_to(-b.hands[0].basis.y)), b.missed[0 if sd == "l" else 1] * 1000]
 				for i in 2: # the lowest points of the shoes, against the ground under them
 					var sd := Hero.SIDE[i]; var best := INF; var worst := -INF
 					var foot: Transform3D = Transform3D(b._rot["foot_" + sd].scaled(Vector3.ONE * b._k), b._pos["foot_" + sd])
@@ -79,6 +82,15 @@ func _ready() -> void:
 						var under: Vector3 = foot * (Vector3(z.x, b._sole, z.y) + Vector3(b._at["foot_" + sd].x, 0, 0) - b._at["foot_" + sd] + Vector3(0, 0, b._at["foot_" + sd].z)); var gap: float = under.y - Course.ground(under.x, under.z); best = minf(best, gap); worst = maxf(worst, gap)
 					say += " | %s sole %3d to %3d" % [sd, best * 1000, worst * 1000]
 				print("SNAP ", say, " | lean %.2f %.2f" % [Course.slope(at.x, at.y).x, Course.slope(at.x, at.y).y])
+			var most := [0.0, 0.0, 0.0, 0.0]; var was: Array = []; var b := o.body as Hero # the most each hand turns on the club in a fiftieth of the swing, and the most its wrist bends
+			for k in (81 if q[2] == Ball.PUTTER else 281):
+				var arm := (.8 if q[2] == Ball.PUTTER else 3.0) - k * .02; o.v[Other.A] = arm; o.v[Other.HAND] = arm; o._pose(1.0 / 60); var now: Array = []
+				for i in 2:
+					var sd := Hero.SIDE[i]; now.append(b.hands[i].basis.orthonormalized().transposed() * b._rot["hand_" + sd])
+					if was: most[i] = maxf(most[i], rad_to_deg((was[i].transposed() * now[i]).get_rotation_quaternion().get_angle()))
+					most[i + 2] = maxf(most[i + 2], rad_to_deg((b._pos["hand_" + sd] - b._pos["lowerarm_" + sd]).angle_to(b._rot["hand_" + sd] * Vector3(1 if i == 0 else -1, 0, 0))))
+				was = now
+			print("SNAP WHOLE %s hands turn by at most %.1f %.1f a step, wrists bend at most %d %d" % ([q[0]] + most))
 			things.clear(); o.queue_free()
 	const SETS := {"tops": ["top", [0, 2, 3, 4, 5, 6, 8], {}], "bottoms": ["legs", [0, 1, 2, 3, 4], {top = 1}], "silly": ["hat", [7, 8, 9, 10], {}], "costumes": ["costume", [1, 2, 3], {}], "heavy": ["top", [0, 3, 5], {weight = 20}], "heads": ["hair", [5, 8, 9, 10, 11], {hat = 1}]}
 	for set_: String in SETS:

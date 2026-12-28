@@ -106,11 +106,11 @@ func sit(b: Buggy, steering: bool) -> void:
 		hands[i].global_transform = w * Transform3D(Basis(Vector3.LEFT, Vector3.DOWN, Vector3.BACK), Vector3(e * .165, .02, .012))
 		_reach(i, b.transform * Vector3(-.27 + e * .27, 1.0, .62))
 
-const SPREAD := Vector2(.06, .30) ## how far each hand is turned outwards round the grip, as the arms come from both sides
+const SPREAD := Vector2(.0, .20) ## how far each hand is turned outwards round the grip, as the arms come from both sides
 const OWN := Vector2(.75, .85) ## the same for your own, so that you see your hands past your forearms
 const BUTT := .075 ## how much of the grip is above the middle of the hands
 const HIGH := .028 ## how far up the grip the upper hand is, and how far down it the lower one, close enough to cover the thumb of the other
-const LOW := .030
+const LOW := .034
 
 ## How a hand sits on the club: the club points along dir, and swings in the plane of r0 and back. The forearms turn as the club goes round.
 static func on_club(dir: Vector3, r0: Vector3, back: Vector3, a: float, putt: bool) -> Basis:
@@ -154,7 +154,7 @@ func pose(club: int, sw: Swing, org: Vector3, eye: Vector3, F: Vector3, R: Vecto
 	grip.transform = Transform3D(turned, hp + dir * (.135 - BUTT))
 	var turn := on_club(dir, r0, back, sw.a, putt)
 	hands[0].transform = Transform3D(Basis(dir, -OWN.x) * turn, hp - dir * (HIGH + .004))
-	hands[1].transform = Transform3D(Basis(dir, OWN.y) * turn, hp + dir * (LOW + .008))
+	hands[1].transform = Transform3D(Basis(dir, OWN.y) * turn, hp + dir * (LOW + .004))
 	var tr := clampf(hg, -2.2, 2.6) * .2
 	var drop := Vector3(0, .03, 0)
 	var sl := c + F * .17 * cos(tr) + R * (-.12 + .17 * sin(tr)) - drop
