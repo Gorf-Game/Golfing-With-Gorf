@@ -1,5 +1,5 @@
 class_name Tune extends PanelContainer
-## Tuning in your swing: five full swings and five short ones tell the game how fast you usually swing, which is 100%.
+## Tuning in your swing: five full swings and five short ones tell the game how fast you usually swing, which is 100%. What comes out is your swing sensitivity.
 ## They are practice swings beside your ball, with the club in your hands, and nothing about the round changes: see "tuning in" in main.gd. This is what it wants from you and how far you are.
 
 const FULL := Vector2(.65, 1) ## how far back a full swing goes here, as a share of the furthest. In between it could be either
@@ -42,13 +42,17 @@ func _turn_to(to: int, way: float) -> void:
 	var ways := ["right", "left"] if way > 0 else ["left", "right"]
 	_how.text = ["Take five full practice swings at the speed that feels normal to you. Hold the left button, sweep %s until the bar is in the green, then swipe %s." % ways,
 		"Now five short ones, as for a chip. Take the club back only as far as the green, and swing through gently.",
-		"That is your 100% from now on. Swing a few more times to try it. You can tune it again in Options, after a new mouse or another sensitivity."][step]
+		""][step]
 	_key.text = "Esc: done" if step == 2 else "Esc: skip"
 	_view.queue_redraw()
 
 func follow(sw: Swing, swinging: bool) -> void:
 	_back = (sw.top if sw.w < -1 or sw.done else sw.a) / sw.max_back() if swinging else 0.0
 	_view.queue_redraw()
+
+## All ten are in, and this is the swing sensitivity they come to.
+func outcome(sens: float) -> void:
+	_how.text = "Your swing sensitivity is now %s. Swing a few more times to try it. If you mostly read under 100%%, put it up by 1 or 2 in Options, Controls. If you read over, put it down. Tune in again after a new mouse." % Hud.percent(sens)
 
 ## The club has come through. Returns true once that was the last of its kind.
 func hit(sw: Swing) -> bool:

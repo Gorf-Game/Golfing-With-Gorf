@@ -42,6 +42,27 @@ func _ready() -> void:
 	check(is_equal_approx(g.sens.swing, .55) and is_equal_approx(g.sens.camera, .01) and g.hud._sens.swing[0][0].value == 55, "the swing slider sets the swing alone, on both screens")
 	await get_tree().create_timer(.4).timeout; g._load()
 	check(is_equal_approx(g.sens.swing, .55) and is_equal_approx(g.sens.camera, .01), "and it is still so after loading again")
+	# once your swing is tuned in, the number is what makes it 100%
+	var two := [2.0, 2.0, 2.0, 2.0, 2.0]
+	stored({swing_sensitivity = .8, swing_long = two, swing_short = two, swing_tuned_at = .8})
+	check(is_equal_approx(g.sens.swing, .8) and g.sw.usual == [two, two] and g.hud._sens.swing[0][1].text == "40%", "tuned in before this update: the swing is as it was, and the number is " + g.hud._sens.swing[0][1].text)
+	g._save(); g._load(); g._options(); check(is_equal_approx(g.sens.swing, .8) and g.hud._sens.swing[1][0].value == 40, "looking at it and saving changes nothing")
+	var plus: Button = g.hud._sens.swing[0][0].get_parent().get_child(3); var minus: Button = plus.get_parent().get_child(1)
+	plus.pressed.emit(); check(g.hud._sens.swing[1][1].text == "41%" and is_equal_approx(g.sens.swing, .82) and g.sw.usual == [two, two], "one up is %s, and the mouse goes that much further" % g.hud._sens.swing[1][1].text)
+	minus.pressed.emit(); minus.pressed.emit(); check(g.hud._sens.swing[0][1].text == "39%" and is_equal_approx(g.sens.swing, .78), "and one down " + g.hud._sens.swing[0][1].text)
+	var speeds := []
+	for n: float in [36, 40, 44]:
+		g.hud._sens.swing[0][0].value = n; g.sw.club = Ball.CLUBS[0]; g.sw.reset(); g.sw.held = true
+		for i in 60: g.sw.move(g.sw.max_back() / 60 / Swing.FULL, 0); for k in 4: g.sw.step(1.0 / 240)
+		for i in 120: g.sw.step(1.0 / 240)
+		for i in 900:
+			if g.sw.done: break
+			g.sw.move(-5000.0 / 240 * g.sens.swing, 0); g.sw.step(1.0 / 240)
+		speeds.append(g.sw.rate)
+	check(absf(speeds[1] - 1) < .02 and speeds[0] < speeds[1] - .03 and speeds[2] > speeds[1] + .03, "the same swipe is %d%% at 36, %d%% at 40 and %d%% at 44" % speeds.map(func(v: float) -> int: return roundi(v * 100)))
+	stored({swing_sensitivity = 1.0, swing_long = [8.0, 8.0, 8.0, 8.0, 8.0]}); plus.pressed.emit()
+	check(g.hud._sens.swing[0][1].text == "13%" and is_equal_approx(g.sens.swing, 1.04), "a very fast mouse goes in halves: 12.5 to " + g.hud._sens.swing[0][1].text)
+	stored({}); g.sw.forget()
 	g.scores.clear(); g.hole = 0; g.new_hole(); g._menu("go")
 	g.phase = "roam"; pair("looking around", func() -> float: return g.yaw, false)
 	g.phase = "drive"; pair("looking from the buggy", func() -> float: return g.yaw, false)

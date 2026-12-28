@@ -64,7 +64,7 @@ func _ready() -> void:
 		for k in 200:
 			if g.sw.done: break
 			g.move(-130 if i < 6 else -180, 0); g.tick(1.0 / 60)
-		if i in [0, 4]: check(g.hud.small.text == ["Learning your full swing: 1 of 5", "", "", "", "That is your usual full swing, so it counts as 100% now"][i], g.hud.small.text)
+		if i in [0, 4]: check(g.hud.small.text == ["Learning your full swing: 1 of 5", "", "", "", "That is your usual full swing, so it counts as 100% now. Swing sensitivity: " + Hud.percent(g.swing_sens())][i], g.hud.small.text)
 		if i == 5: check(absf(g.sw.rate - 1) < .03 and "perfect speed" in g.note.to_lower(), g.note)
 		if i == 6: check(g.sw.rate > 1.15 and "too hard" in g.note, g.note)
 	await get_tree().process_frame

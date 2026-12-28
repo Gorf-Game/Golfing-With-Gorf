@@ -68,7 +68,6 @@ var yaw := 0.0
 var tilt := 0.0
 var vel := Vector2.ZERO
 var bob := 0.0
-var tuned_at := 1.0 ## the swing sensitivity your 100% was learnt at
 var introduced := false ## you have been asked to tune in your swing
 var hopping := false ## Space is down
 var airborne := false
@@ -150,7 +149,9 @@ func _ready() -> void:
 	hud.grouped = func() -> bool: return party.net != null
 	hud.dropped.connect(take_drop)
 	hud.moved.connect(party.move)
-	hud.sensed.connect(func(what: String, to: float) -> void: sens[what] = to)
+	hud.sensed.connect(func(what: String, to: float) -> void:
+		if what == "swing": _set_swing_sens(to)
+		else: sens[what] = to)
 	hud.join_game.connect(func(code: String, host: bool) -> void:
 		_save()
 		party.start(hud.nick.text, code, host))
@@ -350,13 +351,12 @@ func _load() -> void:
 	c.load("user://settings.cfg")
 	Keys.from(c)
 	sens.camera = clampf(float(c.get_value("game", "sensitivity", 1.0)), .01, 4)
-	sens.swing = clampf(float(c.get_value("game", "swing_sensitivity", sens.camera)), .01, 4) # there was one for both before: the swing starts at that
+	sens.swing = clampf(float(c.get_value("game", "swing_sensitivity", sens.camera)), .01, 40) # there was one for both before: the swing starts at that
 	sw.pace = clampi(int(c.get_value("game", "pace", 1)), 0, 2)
 	sw.learns = true
 	for i in 2:
 		var known: Variant = c.get_value("game", "swing_" + ["short", "long"][i], [])
 		sw.usual[i] = known.filter(func(v: Variant) -> bool: return v is float and is_finite(v) and v > 0).slice(0, Swing.LEARN) if known is Array else []
-	tuned_at = clampf(float(c.get_value("game", "swing_tuned_at", sens.swing)), .01, 4)
 	introduced = bool(c.get_value("game", "introduced", false))
 	quality = clampi(int(c.get_value("game", "quality", 1)), 0, 2)
 	fine = clampi(int(c.get_value("game", "fine", 2)), 0, 2)
@@ -403,16 +403,17 @@ func _save() -> void:
 		for k: String in rounds[i]: c.set_value(_part(i), k, rounds[i][k])
 		c.set_value(_part(i), "layout", Courses.ALL[i].get("layout", 1))
 	c.set_value("game", "course", home)
-	c.set_value("game", "sensitivity", sens.camera); c.set_value("game", "swing_sensitivity", sens.swing); c.set_value("game", "pace", sw.pace); c.set_value("game", "swing_short", _known()[0]); c.set_value("game", "swing_long", _known()[1]); c.set_value("game", "swing_tuned_at", tuned_at); c.set_value("game", "introduced", introduced); c.set_value("game", "quality", quality); c.set_value("game", "fine", fine); c.set_value("game", "chase", chasing); c.set_value("game", "jumps", jumps); c.set_value("game", "match", matched); c.set_value("game", "format", format); c.set_value("game", "fps", counting); c.set_value("game", "look", outfit.pack())
+	c.set_value("game", "sensitivity", sens.camera); c.set_value("game", "swing_sensitivity", _own_sens()); c.set_value("game", "pace", sw.pace); c.set_value("game", "swing_short", _known()[0]); c.set_value("game", "swing_long", _known()[1]); c.set_value("game", "introduced", introduced); c.set_value("game", "quality", quality); c.set_value("game", "fine", fine); c.set_value("game", "chase", chasing); c.set_value("game", "jumps", jumps); c.set_value("game", "match", matched); c.set_value("game", "format", format); c.set_value("game", "fps", counting); c.set_value("game", "look", outfit.pack())
 	c.set_value("game", "muted", Sfx.muted); c.set_value("game", "name", hud.nick.text)
 	for k: String in Sfx.KINDS: c.set_value("sound", k, Sfx.level[k])
 	Keys.to(c)
 	c.save("user://settings.cfg")
 
 func _options() -> void:
-	for k: String in sens: hud.show_sens(k, sens[k])
-	var moved := absf(sens.swing / tuned_at - 1) > .05
-	hud.options.show_swing("Not known yet" if _known()[1].size() < Swing.LEARN else "Sensitivity has changed since" if moved else "Tuned in", moved or _known()[1].size() < Swing.LEARN)
+	hud.show_sens("camera", sens.camera)
+	hud.show_sens("swing", swing_sens())
+	var tuned := _known()[1].size() >= Swing.LEARN
+	hud.options.show_swing("Sets your swing sensitivity" if tuned else "Not known yet", not tuned)
 	hud.show_options({pace = sw.pace, jumps = int(jumps), scoring = int(matched), format = format, chase = int(chasing), quality = quality, fine = fine, fps = int(counting), full = int(_is_full()), sound = int(not Sfx.muted)})
 	if hud.meter.visible != counting: hud.meter.watch(counting)
 	hud.show_sound()
@@ -775,6 +776,36 @@ var tuning := false ## your practice swings show the game how fast you swing
 var _to_tune := false ## it starts once you stand over your ball
 var _before := {} ## what was in your hands, and what the game knew of your swing
 
+## What you see as your swing sensitivity: once your usual full swing is known, the number that makes it 100%. At 100% itself that is a swing of 2000 pixels a second.
+## A little more or less and the same swing reads faster or slower.
+func swing_sens() -> float:
+	return _own_sens() / _geared()
+
+func _set_swing_sens(to: float) -> void:
+	var s := clampf(to * _geared(), .01, 40)
+	if _half_tuned(): _before.sens = s
+	else: sens.swing = s
+
+func _half_tuned() -> bool:
+	return tuning and sw.usual[1].size() < Swing.LEARN
+
+## Your own setting: while you tune in, sens.swing is still being tried out.
+func _own_sens() -> float:
+	return _before.sens if _half_tuned() else sens.swing
+
+## Turns the mouse up or down until your full swing so far is the same for the game as anyone else's: a mouse that counts four times as much gets a quarter, and takes the club back as far as any other.
+func _fit_sens() -> void:
+	var was: float = sens.swing
+	sens.swing = clampf(was / (Swing.usually(sw.usual[1]) * Swing.PACE[sw.pace][1] / 2000), .01, 40)
+	sw.rescale(sens.swing / was)
+	if not _half_tuned(): # the short swings known before stay true
+		for i in _before.usual[0].size(): _before.usual[0][i] *= sens.swing / _before.sens
+
+## How much further than that the mouse goes: 1 after tuning in, but whoever did so before Build 71, or was learnt while playing, keeps the feel they had.
+func _geared() -> float:
+	var long := _known()[1]
+	return Swing.usually(long) * Swing.PACE[sw.pace][1] / 2000 if long.size() >= Swing.LEARN else 1.0
+
 ## Asked for in Options.
 func _ask_tune() -> void:
 	hud.options.close()
@@ -790,7 +821,7 @@ func _ask_tune() -> void:
 func _start_tuning() -> void:
 	_to_tune = false
 	rehearse(false)
-	_before = {club = club, shot = shot, pick = pick, pitch = pitch, usual = sw.usual.duplicate(true)}
+	_before = {club = club, shot = shot, pick = pick, pitch = pitch, usual = sw.usual.duplicate(true), sens = sens.swing}
 	pick = Vector2.ZERO; shot = "normal"
 	sw.forget()
 	hud.tune.start(sw.way)
@@ -810,6 +841,7 @@ func _known() -> Array[Array]:
 	return all
 
 func _stop_tuning() -> void:
+	sens.swing = _own_sens()
 	sw.usual = _known()
 	tuning = false
 	introduced = true
@@ -831,8 +863,11 @@ func _tuned() -> void:
 	hud.feedback.result(sw, sw.strike(Ball.new(), aim, 0, 0, "fairway", 0, randf_range(-1, 1)))
 	sw.drag = 1
 	_try_at = time
-	if hud.tune.hit(sw):
-		if hud.tune.step == 1: tuned_at = sens.swing
+	var full := sw.usual[1].size()
+	var turned := hud.tune.hit(sw)
+	if sw.usual[1].size() > full: _fit_sens()
+	if turned:
+		if hud.tune.step == 2: hud.tune.outcome(swing_sens())
 		_options()
 		_save()
 
@@ -1266,9 +1301,9 @@ func _impact() -> void:
 func _learn() -> void:
 	var n := sw.learn()
 	if not n: return
-	if n == Swing.LEARN and sw._kind(): tuned_at = sens.swing; _options()
+	if n == Swing.LEARN and sw._kind(): _options()
 	var kind := "full swing" if sw._kind() else "short swing"
-	hud.say("", "Learning your %s: %d of %d" % [kind, n, Swing.LEARN] if n < Swing.LEARN else "That is your usual %s, so it counts as 100%% now" % kind, 3)
+	hud.say("", "Learning your %s: %d of %d" % [kind, n, Swing.LEARN] if n < Swing.LEARN else "That is your usual %s, so it counts as 100%% now%s" % [kind, ". Swing sensitivity: " + Hud.percent(swing_sens()) if sw._kind() else ""], 3)
 	_save.call_deferred()
 
 func _tear(c: Dictionary, lie: String, x: float, z: float, dir: float, power: float) -> void:

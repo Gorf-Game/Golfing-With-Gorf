@@ -62,17 +62,18 @@ func _ready() -> void:
 	for i in 5:
 		await swing(.25, 40, "short" if i == 1 else ""); t(4)
 	check(u.step == 2 and g.sw.usual[0].size() == 5 and g.club == Ball.IRON_7, "and so are five short ones")
+	check("sensitivity is now " + Hud.percent(g.swing_sens()) in u._how.text, u._how.text); await snap("outcome")
 	await swing(1, 105, "try"); check("perfect" in u.said and g.hud.feedback.visible, u.said); t(4)
 	await swing(1, 150); check("harder" in u.said, u.said); t(4)
 	await swing(1, 60); check("gentler" in u.said, u.said); t(4)
 	escape(); check(not g.tuning and not g.paused and not u.visible and g.introduced and state() == was and hands() == held and g.phase == "aim", "Esc ends it, and you stand on the tee with the club you had"); t(.5); await snap("after")
-	g._load(); check(g.introduced and g.sw.usual[1].size() == 5 and g.sw.usual[0].size() == 5 and is_equal_approx(g.tuned_at, g.sens.swing), "it is remembered")
+	g._load(); check(g.introduced and g.sw.usual[1].size() == 5 and g.sw.usual[0].size() == 5 and g.hud._sens.swing[0][1].text == Hud.percent(g.swing_sens()), "it is remembered")
+	check(is_equal_approx(g.swing_sens(), g.sens.swing) and is_equal_approx(Swing.usually(g.sw.usual[1]), 1), "the mouse itself is set to %s" % Hud.percent(g.sens.swing))
 	var full: Array = g.sw.usual[1].duplicate()
 	await swing(1, 105); check(Swing.perfect(g.sw.rate) and g.strokes == 1 and g.ball.moving, "the same swing is then perfect, and counts (%d%%)" % roundi(g.sw.rate * 100))
 	# from Options, halfway through a round
 	g.pause(true); g.hud.open_options("Game"); var o: Options = g.hud.options
-	check(o._known[0].text == "Tuned in", o._known[0].text)
-	g.sens.swing = .5; g._options(); check("changed" in o._known[1].text, "another sensitivity: " + o._known[1].text)
+	check("Sets" in o._known[0].text, o._known[0].text)
 	o.learn[1].pressed.emit(); check(not o.visible and not g.paused and g._to_tune, "asked for while the ball is in the air")
 	var n := 0
 	while not g.tuning and n < 9000:
@@ -80,12 +81,19 @@ func _ready() -> void:
 		if g.relief: g.take_drop(1)
 		if g.phase == "roam" and n % 60 == 0: key(KEY_F); click(true); click(false)
 	check(g.tuning and g.strokes >= 1, "it waits until you stand over your ball"); was = state(); held = [g._before.club, g._before.shot, g._before.pick, g._before.pitch]
-	for i in 2: await swing(1, 100); t(4)
-	g.pause(true); g._save(); var c := ConfigFile.new(); c.load("user://settings.cfg"); check(c.get_value("game", "swing_long") == full, "what is saved halfway is still the old one")
+	var own: float = g.sens.swing
+	for i in 2: await swing(1, 160); t(4)
+	check(g.sens.swing < own * .8, "a faster mouse is turned down while you tune in")
+	g.pause(true); g._save(); var c := ConfigFile.new(); c.load("user://settings.cfg"); check(c.get_value("game", "swing_long") == full and is_equal_approx(c.get_value("game", "swing_sensitivity"), own) and is_equal_approx(g.swing_sens(), own), "what is saved halfway is still the old one")
 	g.pause(false); check(g.tuning, "the menu does not end it")
-	escape(); t(.1); check(g.sw.usual[1] == full and state() == was and hands() == held, "Esc after two: nothing has changed")
+	escape(); t(.1); check(g.sw.usual[1] == full and is_equal_approx(g.sens.swing, own) and state() == was and hands() == held, "Esc after two: nothing has changed")
 	g._ask_tune(); t(.1); for i in 5: await swing(1, 100); t(4)
-	escape(); check(g.sw.usual[1] != full and g.sw.usual[0].size() == 5 and o._known[0].text == "Tuned in", "five new ones replace the old, and the short ones are kept")
+	escape(); check(g.sw.usual[1] != full and g.sw.usual[0].size() == 5 and "Sets" in o._known[0].text, "five new ones replace the old, and the short ones are kept")
+	var found := []
+	for dpi: float in [1, 4]:
+		g._ask_tune(); t(.1); for i in 5: await swing(1, [100, 110, 90, 105, 95][i] * dpi); t(4)
+		escape(); found.append(g.sens.swing); click(true); t(1.2); mouse(60 * dpi); found.append(g.sw.raw); click(false); t(1.5)
+	check(absf(found[2] / found[0] - .25) < .01 and absf(found[3] / found[1] - 1) < .03, "four times the dpi: %s instead of %s, and the same push takes the club equally far back" % [Hud.percent(found[2]), Hud.percent(found[0])])
 	g._ask_tune(); t(.1); check(g.tuning, "again"); g.restart(); t(.2); check(not g.tuning and not u.visible and g.sw.usual[1].size() == 5, "starting the hole again ends it")
 	var l := Look.new(); l.v.lefty = 1; g.dress(l); g._ask_tune(); t(1.5); check(g.tuning and "sweep left" in u._how.text, "left-handed: the other way round"); await swing(1, 100); check(u.count == 1, "and it counts"); t(4); escape(); g.dress(Look.new())
 	g.sw.forget(); g.introduced = false; g._introduce(); t(.1); escape(); g._introduce(); t(.1); check(not g.tuning, "skipped once, it does not come back by itself")

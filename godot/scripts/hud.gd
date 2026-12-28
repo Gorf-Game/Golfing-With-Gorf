@@ -512,14 +512,22 @@ var _sens := {camera = [], swing = []} ## every slider for the mouse, with its p
 func sens_rows(to: Container, wide: int) -> void:
 	for k: String in SENS: _sens_row(k, to, wide)
 	var said := _label(15, 500, PALE); said.modulate.a = .8; to.add_child(said)
-	said.text = "Camera: looking around on foot and in the buggy, the rangefinder, aiming, and choosing spin or a shot type.\nSwing: only the club, for full shots and putts, while you hold the button."
+	said.text = "Camera: looking around on foot and in the buggy, the rangefinder, aiming, and choosing spin or a shot type.\nSwing: only the club, for full shots and putts. Tuning in your swing sets it. If your swings then read a little slow, put it up by 1 or 2."
 
 func _sens_row(k: String, to: Container, wide: int) -> void:
 	var r := HBoxContainer.new(); r.add_theme_constant_override("separation", 16); to.add_child(r)
 	var l := _label(18, 600, PALE); l.text = SENS[k]; l.custom_minimum_size.x = 170; r.add_child(l)
 	var s := _slider(400, 1); s.min_value = 1; s.exp_edit = true # as many steps at the slow end as at the fast one
-	s.custom_minimum_size.x = wide; r.add_child(s)
-	var n := _label(18, 600, PALE); n.custom_minimum_size.x = 56; n.horizontal_alignment = HORIZONTAL_ALIGNMENT_RIGHT; r.add_child(n)
+	s.custom_minimum_size.x = wide - 90
+	var n := _label(18, 600, PALE); n.custom_minimum_size.x = 60; n.horizontal_alignment = HORIZONTAL_ALIGNMENT_RIGHT
+	var less := _button("-"); less.pressed.connect(func() -> void: s.value -= s.step)
+	var more := _button("+"); more.pressed.connect(func() -> void: s.value += s.step)
+	for b: Button in [less, more]:
+		b.custom_minimum_size.x = 34
+		for look: String in ["normal", "hover", "pressed", "focus"]:
+			var x: StyleBoxFlat = b.get_theme_stylebox(look); x.content_margin_top = 0; x.content_margin_bottom = 0
+	s.size_flags_vertical = Control.SIZE_SHRINK_CENTER
+	for c: Control in [less, s, more, n]: r.add_child(c)
 	s.focus_entered.connect(func() -> void: l.modulate = Color("e8c069"))
 	s.focus_exited.connect(func() -> void: l.modulate = Color.WHITE)
 	var saver := Timer.new(); saver.one_shot = true; saver.wait_time = .2; r.add_child(saver)
@@ -532,8 +540,16 @@ func _sens_row(k: String, to: Container, wide: int) -> void:
 
 func show_sens(k: String, to: float) -> void:
 	for q: Array in _sens[k]:
-		q[0].set_value_no_signal(roundf(to * 100))
-		q[1].text = "%d%%" % roundi(to * 100)
+		q[0].step = _sens_step(to)
+		q[0].set_value_no_signal(snappedf(to * 100, _sens_step(to)))
+		q[1].text = percent(to)
+
+## A step of 1 is a lot for a very fast mouse, which has a low number.
+static func _sens_step(to: float) -> float:
+	return .5 if to < .2 else 1.0
+
+static func percent(to: float) -> String:
+	return String.num(snappedf(to * 100, _sens_step(to)), 1).trim_suffix(".0") + "%"
 
 ## What is set now: see Options.PICKS.
 func show_options(all: Dictionary) -> void:

@@ -131,12 +131,24 @@ func tempo(hands: float) -> float:
 	if not learns: return 1.0
 	return maxf(lerpf(_middle(usual[0], hands), _middle(usual[1], hands), _long()), .05)
 
+## The same swings, had the mouse gone this much further.
+func rescale(k: float) -> void:
+	for list in usual:
+		for i in list.size(): list[i] *= k
+
 func forget() -> void:
 	usual = [[], []]
+
+## The usual speed that some known swings come to.
+static func usually(known: Array) -> float:
+	return maxf(_median(known.duplicate()), .05)
 
 static func _middle(known: Array, hands: float) -> float:
 	var all := known.duplicate()
 	if all.size() < LEARN: all.append(hands)
+	return _median(all)
+
+static func _median(all: Array) -> float:
 	all.sort()
 	var n := all.size()
 	return (all[(n - 1) / 2] + all[n / 2]) / 2
