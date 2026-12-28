@@ -18,13 +18,22 @@ uniform float arid = 0.0; // 1 where the ground beyond the watered grass is dese
 uniform vec3 stone_c = vec3(1.0); // what the rocks are tinted with
 uniform float first = 13.0; // how far the shorter rough reaches
 uniform sampler2D woods : filter_linear, repeat_disable; // how much of the ground is under trees
-uniform vec2 drift = vec2(3.0, 1.5); // how the clouds move, metres a second
+uniform vec2 drift = vec2(3.0, 1.5); // which way the wind blows, and how hard
+global uniform vec2 clouded; // how far the shade of the clouds has come, see World.follow
 
 float hs(vec2 p) { return fract(sin(dot(p, vec2(12.98, 78.23))) * 43758.5); }
+// Chance for a corner of the squares of ns, in whole numbers. The sine of hs will not do there: neighbouring squares ask for the same corner in two ways,
+// graphics cards round those differently, and the squares then meet in a hard, straight line.
+float corner(uint n) {
+	n = (n ^ (n >> 15u)) * 0x2C1B3C6Du;
+	n = (n ^ (n >> 13u)) * 0x297A2D39u;
+	return float(n >> 8u) / 16777216.0;
+}
 float ns(vec2 p) {
 	vec2 i = floor(p), f = fract(p);
 	f = f * f * (3.0 - 2.0 * f);
-	return mix(mix(hs(i), hs(i + vec2(1, 0)), f.x), mix(hs(i + vec2(0, 1)), hs(i + vec2(1, 1)), f.x), f.y);
+	uvec2 a = uvec2(ivec2(i)) * uvec2(0x9E3779B1u, 0x85EBCA77u), b = a + uvec2(0x9E3779B1u, 0x85EBCA77u);
+	return mix(mix(corner(a.x ^ a.y), corner(b.x ^ a.y), f.x), mix(corner(a.x ^ b.y), corner(b.x ^ b.y), f.x), f.y);
 }
 // Mowing stripes: light and dark by turns, with a soft join.
 float stripe(float x) { x = fract(x); return smoothstep(0.46, 0.54, x) * (1.0 - smoothstep(0.96, 1.0, x)) + 0.5 * (1.0 - smoothstep(0.0, 0.04, x)); }
@@ -64,11 +73,11 @@ vec3 paler(vec3 c, float long_, vec2 q) {
 float rime(vec2 q) { return smoothstep(0.10, 0.75, ns(q * 0.045 + 3.0) * 0.6 + ns(q * 0.21) * 0.3 + ns(q * 1.1) * 0.22); }
 // The first cut: how much of the fairway is left this far outside its edge.
 float first_cut(float d) { return 1.0 - smoothstep(-0.20, 0.95, d); }
-// The shade of passing clouds.
+// The shade of passing clouds, with wide, soft edges.
 float cloud(vec2 q) {
-	vec2 p = (q - drift * TIME) / 190.0;
+	vec2 p = (q - clouded) / 190.0;
 	float n = ns(p) * 0.62 + ns(p * 2.3 + 5.0) * 0.28 + ns(p * 5.1) * 0.10;
-	return mix(1.0, 0.60, smoothstep(0.50, 0.70, n));
+	return mix(1.0, 0.60, smoothstep(0.44, 0.76, n));
 }
 float divot(vec2 q, float wob, out float sandy) {
 	float o = 0.0;

@@ -158,10 +158,13 @@ func _under_trees() -> ImageTexture:
 	return ImageTexture.create_from_image(img)
 
 static var _clock := false
+static var _shade := Vector2.ZERO ## how far the shade of the clouds has moved
+static var _seen := 0.0
 func _light() -> void:
 	if not _clock:
 		_clock = true
 		RenderingServer.global_shader_parameter_add("passed", RenderingServer.GLOBAL_VAR_TYPE_FLOAT, 0.0)
+		RenderingServer.global_shader_parameter_add("clouded", RenderingServer.GLOBAL_VAR_TYPE_VEC2, Vector2.ZERO)
 	var dir := sun_dir
 	sun = DirectionalLight3D.new()
 	sun.basis = Basis.looking_at(-dir)
@@ -1083,7 +1086,12 @@ func set_wind(w: Vector2) -> void:
 
 ## Called every frame: keeps the grass round the camera, a little ahead of where you look.
 func follow(cam: Camera3D, ball: Vector3, contour: float) -> void:
-	RenderingServer.global_shader_parameter_set("passed", Time.get_ticks_msec() / 1000.0)
+	var now := Time.get_ticks_msec() / 1000.0
+	RenderingServer.global_shader_parameter_set("passed", now)
+	# added up bit by bit, so that the shade changes course with a new wind instead of jumping to another place
+	_shade += _breeze * 1.6 * minf(now - _seen, .25)
+	_seen = now
+	RenderingServer.global_shader_parameter_set("clouded", _shade)
 	var d := -cam.global_basis.z
 	for g in grass:
 		g.mat.set_shader_parameter("mid", Vector2(cam.position.x + d.x * g.size * .3, cam.position.z + d.z * g.size * .3))
