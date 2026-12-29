@@ -18,8 +18,9 @@ func _ready() -> void:
 		while g.ball.moving and n < 3600: g.tick(1.0 / 60); n += 1
 		var d := Vector2(g.ball.x - s.end[0], g.ball.z - s.end[1]).length()
 		off.append(d)
-		worst = maxf(worst, absf(g.sw.rate - minf(s.rate if g.sw.club.putt else Swing.eased(s.rate), Swing.MOST)))
-		if absf(g.sw.rate - minf(s.rate if g.sw.club.putt else Swing.eased(s.rate), Swing.MOST)) > .01: print("  %s from (%d, %d): %.1f m apart, speed %.2f vs %.2f, off line %.3f vs %.3f" % [Ball.CLUBS[OLD[int(s.c)]].n, s.x, s.z, d, g.sw.rate, s.rate, g.sw.off, s.off])
+		var want := minf(s.rate, Swing.HARD) if g.sw.club.putt else minf(Swing.eased(s.rate), Swing.MOST) # a putt still stops at 120%
+		worst = maxf(worst, absf(g.sw.rate - want))
+		if absf(g.sw.rate - want) > .01: print("  %s from (%d, %d): %.1f m apart, speed %.2f vs %.2f, off line %.3f vs %.3f" % [Ball.CLUBS[OLD[int(s.c)]].n, s.x, s.z, d, g.sw.rate, s.rate, g.sw.off, s.off])
 	off.sort()
 	print("skipped from rough and sand: ", skipped)
 	print("swings: %d, worst difference in speed %.4f, problems: %d" % [off.size(), worst, int(worst > .01)])
