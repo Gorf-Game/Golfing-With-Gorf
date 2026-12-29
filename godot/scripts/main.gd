@@ -27,6 +27,8 @@ var held: Held
 var paused := false
 var party: Party
 var rounds: Array[Dictionary] = [] ## for each course, your own round there: scores, mid (see _part_way) and the totals of finished rounds
+var fair := false ## this round can go on the leaderboards: you have played it from the first hole, and no hole twice
+var online := Online.new()
 var home := 0 ## the course you chose, which a game with others may take you away from
 var relief: Array[Dictionary] = [] ## the places you may play from after water or out of bounds: say, more, x, z, cost (on top of the stroke already added), walk
 var _moving := false ## changing to another course
@@ -125,6 +127,9 @@ func _ready() -> void:
 		for m: VisualInstance3D in n.find_children("*", "VisualInstance3D", true, false): m.layers = 2
 	hud.meter.watched = [get_viewport(), world.mirror]
 	hud.nick.text = _name
+	add_child(online)
+	hud.board.online = online
+	online.changed.connect(func() -> void: if phase == "done": _round_page())
 	hud.course.connect(change_course)
 	hud.play_course.connect(_play_course)
 	hud.show_course()
@@ -205,6 +210,7 @@ func _begin() -> void:
 	hole = party.g.h
 	for i in hole: scores.append(0) # holes you were not here for stay blank
 	party.sides.begin()
+	fair = hole == 0
 	restart()
 	_introduce()
 	later(func() -> void: buggy.park(ball.x, ball.z, aim, party.slot), .8)
@@ -239,6 +245,7 @@ func _take_up() -> void:
 		ball.x = m[2]
 		ball.z = m[3]
 		in_hand = false
+	fair = r.fair or scores.is_empty() and strokes == 0
 	setup()
 	phase = "menu"
 	hud.offer(hole, strokes)
@@ -247,6 +254,7 @@ func _keep() -> void:
 	rounds[Course.id].scores = scores.duplicate()
 	rounds[Course.id].mid = _part_way()
 	rounds[Course.id].totals = totals.duplicate()
+	rounds[Course.id].fair = fair
 
 ## Another course, chosen on the title screen. Each has a round of its own.
 func change_course(i: int) -> void:
@@ -372,7 +380,7 @@ func _load() -> void:
 	for k: String in Sfx.KINDS: Sfx.set_level(k, float(c.get_value("sound", k, Sfx.FIRST[k])))
 	rounds.clear()
 	for i in Courses.ALL.size():
-		var r := {scores = [], mid = [], totals = []}
+		var r := {scores = [], mid = [], totals = [], fair = c.get_value(_part(i), "fair", false) == true}
 		for k: String in ["scores", "totals"]:
 			for n: Variant in c.get_value(_part(i), k, []): r[k].append(int(n))
 		var same: bool = int(c.get_value(_part(i), "layout", 1)) == int(Courses.ALL[i].get("layout", 1))
@@ -449,13 +457,14 @@ func _menu(what: String) -> void:
 			if phase == "menu":
 				scores.clear()
 				hole = 0
+				fair = true
 				new_hole()
 				_menu("go")
 			else: new_round()
 		"resume": pause(false)
 		"restart":
 			pause(false)
-			if not party.on and phase != "done": restart()
+			if not party.on and phase != "done": _over_again()
 		"pace": sw.pace = (sw.pace + 1) % 3
 		"relearn": _ask_tune()
 		"quality": quality = (quality + 1) % 3
@@ -471,6 +480,7 @@ func _menu(what: String) -> void:
 		"sound": hud.open_options("Sound")
 		"how": hud.open_options("How to play")
 		"check": _check_update()
+		"board": hud.board.open(hud.course_list.now if hud.picker.visible and hud.course_list.now >= 0 else Course.id)
 		"look": hud.wardrobe.open(outfit)
 		"keys": hud.controls.open()
 		"mute": Sfx.muted = not Sfx.muted
@@ -600,6 +610,10 @@ func _unhandled_input(e: InputEvent) -> void:
 	if e is InputEventKey and e.pressed and not e.echo and Keys.is_it(e, "full"):
 		_fullscreen()
 		return
+	if e.is_action_pressed("ui_cancel") and hud.board.visible:
+		hud.board.step_back()
+		get_viewport().set_input_as_handled()
+		return
 	if e.is_action_pressed("ui_cancel") and hud.wardrobe.visible:
 		hud.wardrobe.close()
 		return
@@ -667,7 +681,7 @@ func _unhandled_input(e: InputEvent) -> void:
 				elif phase in ["roam", "drive"] and not party.may_jump(): hud.say("", "The host turned off going straight to %s. Follow the arrow, or take the buggy." % ("your mat" if Course.mats else "the tee" if in_hand else "your ball"), 3)
 				elif phase in ["roam", "drive"] and may_play(): walk(Callable())
 			elif Keys.is_it(e, "restart"):
-				if phase in ["aim", "roam", "drive"] and not party.on: restart()
+				if phase in ["aim", "roam", "drive"] and not party.on: _over_again()
 			elif Keys.is_it(e, "card"): toggle_card()
 			elif Keys.is_it(e, "mute"):
 				_menu("mute")
@@ -975,6 +989,7 @@ func new_round() -> void:
 	_capture(true)
 	scores.clear()
 	hole = 0
+	fair = true
 	_save()
 	restart()
 
@@ -987,6 +1002,11 @@ func set_wind(w: Vector2) -> void:
 	world.set_wind(w)
 	Sfx.breeze(w.length())
 	hud.show_wind(w.length() * 2.237)
+
+## You play the hole again, which a round for the leaderboards does not allow.
+func _over_again() -> void:
+	if strokes > 0 and not Course.mats: fair = false
+	restart()
 
 func restart() -> void:
 	_no_relief()
@@ -1504,6 +1524,7 @@ func _holed() -> void:
 	if scores.size() == 18 and scores.min() > 0 and not party.sides.on(): # what a team scored is not your own best round
 		totals.append(total())
 		if totals.size() > 200: totals = totals.slice(-200)
+		if fair: online.finished(Course.id, total())
 	_save()
 	drop = .001
 	Sfx.play("cup", .8)
@@ -1560,7 +1581,16 @@ func _round_page() -> void:
 	if out: note = "Waiting for %s to finish." % " and ".join(out)
 	elif party.on and not party.host: note = "The host starts the next round."
 	if party.on: note += (" " if note else "") + "Exiting leaves the group."
+	var sent := _sent_words()
+	if sent: note += (" " if note else "") + sent
 	hud.round_end.tell(won if won else _ending[1], "%s. %s." % [_ending[0], _ending[1]] if won else _ending[0] + ".", note, "Play again" if not party.on else "Next round" if party.host else "", out.is_empty())
+
+## What became of your round on the leaderboards.
+func _sent_words() -> String:
+	if not Online.on() or party.sides.on() or scores.min() <= 0: return ""
+	if not fair: return "It does not count for the leaderboards, as you played a hole again or started before they were there."
+	if not online.known(): return "Join the leaderboards to add this round."
+	return "It is on its way to the leaderboards." if online.waiting.has(Online.board(Course.id)) else "Sent to the leaderboards."
 
 var ended := -9.0 ## when your last hole ended
 const HOLD := 1.5 ## seconds to hold the key before the hole is conceded
