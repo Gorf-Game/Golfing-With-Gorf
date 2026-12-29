@@ -1,5 +1,5 @@
 #!/usr/bin/env python3
-"""Makes every sound in the game. The clubs are recordings of real shots (tools/recordings). The rest is made here: struck things are built from the notes they ring at and how fast those die away,
+"""Makes every sound in the game. The clubs, the birds and the ball's splash are recordings (tools/recordings). The rest is made here: struck things are built from the notes they ring at and how fast those die away,
 and wind, water, sand and grass from shaped noise. Needs numpy, scipy and ffmpeg. Usage: python3 tools/sounds.py [names]"""
 import subprocess, sys, pathlib
 import numpy as np
@@ -81,18 +81,6 @@ def paper(v): x = t(.22); return add((high(noise(len(x)), 2500) * low(np.abs(noi
 def click(v): return add((puff(.006, 1500, 8000, .003), .6), (ring(.03, [[2400, .012, 1], [900, .015, .6]]), .6))
 def chime(v): # somebody has holed out: a small wooden bar
     return add((ring(.5, [[784, .35, 1], [3135, .08, .2]]), .8), (ring(.6, [[1047, .45, 1], [4188, .08, .15]]), .8, .13))
-def bird(v): # five different birds, a little way off
-    notes = []; at = 0
-    if v == 0: song = [(4200, 3100, .10, .13)] * 2 + [(3600, 5200, .07, .09)] * 4 # a chaffinch-like run
-    elif v == 1: song = [(5200, 5000, .16, .24), (4100, 4000, .24, .3)] * 2 # two notes, like a great tit
-    elif v == 2: song = [(R.uniform(2300, 3900), R.uniform(2300, 3900), R.uniform(.07, .2), R.uniform(.09, .3)) for _ in range(8)] # a blackbird, wandering
-    elif v == 3: song = [(6400, 5200, .035, .05)] * 14 # a wren's trill
-    else: song = [(610, 560, .22, .30), (640, 520, .42, .48), (590, 550, .22, .4)] # a wood pigeon
-    for a, b, s, step_ in song:
-        x = t(s); f = np.geomspace(a, b, len(x)) * (1 + .012 * np.sin(2 * np.pi * (28 if v != 4 else 5) * x)); y = np.sin(2 * np.pi * np.cumsum(f) / SR) + .12 * np.sin(4 * np.pi * np.cumsum(f) / SR)
-        notes.append((y * np.sin(np.pi * x / s) ** .7, R.uniform(.7, 1), at)); at += step_
-    return low(outdoors(add(*notes), .5), 7000 if v != 4 else 1500)
-
 def flutter(v): # wings beating as a bird goes up: soft puffs, close together, that thin out as it leaves
     parts = []; at = 0; step_ = .052 + v * .012
     for i in range(11):
@@ -120,7 +108,7 @@ def motor(v): # an electric buggy: a soft gear whine over a low hum, with nothin
 def tyres(v): n = int(7 * SR); return loop(band(noise(n), 90, 700, 1) * (.8 + .4 * slow(n, .11)) + grains(n / SR, 2600, 700, 5000)[:n] * 1.6, .5)
 
 ALL = dict(thin=(thin, 2), sand=(sand, 3), rough=(rough, 3), land=(land, 4), plug=(plug, 2), cup=(cup, 2), pole=(pole, 1), leaves=(leaves, 2), trunk=(trunk, 2),
-    splash=(splash, 2), step=(step, 4), stepsand=(stepsand, 2), bump=(bump, 2), paper=(paper, 1), click=(click, 1), chime=(chime, 1), bird=(bird, 5), flutter=(flutter, 2), wind=(wind, 1), trees=(trees, 1), brook=(brook, 1), motor=(motor, 1), tyres=(tyres, 1))
+    splash=(splash, 2), step=(step, 4), stepsand=(stepsand, 2), bump=(bump, 2), paper=(paper, 1), click=(click, 1), chime=(chime, 1), flutter=(flutter, 2), wind=(wind, 1), trees=(trees, 1), brook=(brook, 1), motor=(motor, 1), tyres=(tyres, 1))
 RECORDED = dict(driver="golf-1", wood="golf-3", iron="golf-9")
 
 def save(name, x, q=5): subprocess.run(["ffmpeg", "-y", "-loglevel", "error", "-f", "f32le", "-ar", str(SR), "-ac", "1", "-i", "-", "-c:a", "libvorbis", "-q:a", str(q), str(OUT / f"{name}.ogg")], input=np.asarray(x).astype("<f4").tobytes(), check=True)
@@ -135,6 +123,21 @@ def putter(): # the hit alone: what comes before and after it is only the noise 
     x = np.frombuffer(subprocess.run(["ffmpeg", "-v", "error", "-i", str(pathlib.Path(__file__).parent / "recordings/golf-putt.wav"), "-ac", "1", "-ar", str(SR), "-f", "f32le", "-"], capture_output=True, check=True).stdout, np.float32).astype(float)
     x = high(x, 130, 2); hit = np.nonzero(np.abs(x) > .3 * np.abs(x).max())[0][0] - int(.003 * SR); y = x[hit:hit + int(.11 * SR)].copy(); n = np.arange(len(y)) / SR
     y *= np.minimum(1, n / .002) * np.exp(-np.maximum(0, n - .012) / .022); y[-400:] *= np.linspace(1, 0, 400); save("hitputt_0", np.tanh(y / np.abs(y).max() * 1.8) / np.tanh(1.8) * .89); print("putter", round(len(y) / SR, 2), "s")
+
+def heard(file): return np.frombuffer(subprocess.run(["ffmpeg", "-v", "error", "-i", str(pathlib.Path(__file__).parent / "recordings" / (file + ".ogg")), "-ac", "1", "-ar", str(SR), "-f", "f32le", "-"], capture_output=True, check=True).stdout, np.float32).astype(float)
+def even(x, to): # sets how loud the loud parts are, and rounds off what would clip
+    e = np.convolve(high(x, 300) ** 2, np.ones(2205) / 2205, "same"); return .89 * np.tanh(x / np.sqrt(np.mean(np.sort(e)[-len(e) // 10:])) * to / .89)
+def ends(x, a, b): x = x.copy(); n, m = int(a * SR), int(b * SR); x[:n] *= np.linspace(0, 1, n); x[-m:] *= np.linspace(1, 0, m) ** 2; return x
+BIRDS = [("blackbird-1", 1200), ("robin-1", 1800), ("great-tit-1", 1500), ("wood-pigeon", 250), ("blackbird-2", 1200), ("robin-2", 1800), ("great-tit-2", 2000), ("blackbird-3", 1200), ("robin-3", 1800)] # and the pitch under which there is only the noise of the place
+def birds():
+    for v, (file, lo) in enumerate(BIRDS):
+        x = high(heard(file), lo, 4); e = np.sqrt(np.convolve(x ** 2, np.ones(1323) / 1323, "same")) # the hiss between the notes is hushed
+        x *= np.convolve(np.clip((e / (np.percentile(e, 15) * 3 + 1e-9)) ** 1.5, .12, 1), np.ones(1764) / 1764, "same"); save(f"bird_{v}", even(ends(x, .06, .35), .42), 3)
+    print("bird", len(BIRDS), "songs")
+def plunge(): # the ball going into water. The small splashes of feet and ducks are made above.
+    for v in range(3):
+        x = high(heard(f"rock-{v + 1}"), 40, 2); hit = max(0, np.nonzero(np.abs(x) > .2 * np.abs(x).max())[0][0] - int(.004 * SR)); save(f"plunge_{v}", even(ends(x[hit:], .003, .3), .2), 4)
+    print("plunge 3 splashes")
 
 LONG = ("wind", "trees", "brook", "motor", "tyres")
 
@@ -153,3 +156,5 @@ if __name__ == "__main__":
     for name, file in RECORDED.items():
         if len(sys.argv) < 2 or name in sys.argv[1:]: recorded(name, file)
     if len(sys.argv) < 2 or "putter" in sys.argv[1:]: putter()
+    if len(sys.argv) < 2 or "bird" in sys.argv[1:]: birds()
+    if len(sys.argv) < 2 or "plunge" in sys.argv[1:]: plunge()

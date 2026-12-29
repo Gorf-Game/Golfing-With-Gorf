@@ -1,5 +1,5 @@
 extends Node
-## Plays the sounds in assets/sounds, which tools/sounds.py makes or, for the clubs, cuts from recordings. Most have a few versions, and no two plays are at quite the same pitch.
+## Plays the sounds in assets/sounds, which tools/sounds.py makes or, for the clubs, the birds and the ball's splash, cuts from recordings. Most have a few versions, and no two plays are at quite the same pitch.
 const LONG := ["wind", "trees", "brook", "motor", "tyres"]
 ## Each kind of sound has a volume of its own. Anything not named here counts as a shot.
 const KINDS := ["Master", "Nature", "Shots", "Buggy", "Steps"]
@@ -9,6 +9,7 @@ var level := FIRST.duplicate()
 ## The clubs bring the sound of their own swing: how many seconds of it come before the hit.
 const LEAD := {"driver": .098, "wood": .121, "iron": .079}
 const QUIET := .53 ## the sounds of grass, sand and a mishit are fuller than the recordings, so they are held back to match
+const PLUNGE := .4 ## the ball going into water is kept quiet, as George asked: about half as loud as the splash it replaced
 const LOUD := 1.8 ## how far a full strike may go over the level it was made at: a real crack is so short that it needs it to carry
 var _all := {} ## name: the versions of it
 var _last := {}
