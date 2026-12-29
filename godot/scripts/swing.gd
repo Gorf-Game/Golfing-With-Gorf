@@ -335,4 +335,4 @@ func strike(ball: Ball, aim: float, uphill: float, across: float, lie: String, m
 			var gone := roundi((1 - Ball.share(club, lie) * lost) * 100)
 			note = {"rough": "The rough took %d%%", "deep": "The long grass grabbed the club and took %d%%", "desert": "The desert floor took %d%%", "sand": "The sand took %d%%"}[lie] % gone + ("" if note.ends_with("quare face") else ". " + note)
 		note = "Swing speed %d%%. %s" % [roundi(rate * 100), note]
-	return {eff = eff, u = maxf(u, poor), thin = poor, note = note, start = rad_to_deg(dir - to.x - aim), tilt = lean, path_tilt = path_tilt, hard_tilt = hard_tilt, slope_tilt = slope_tilt, pushed = pushed, lie_tilt = grab, spin_tilt = chosen.y}
+	return {eff = eff, launch = rad_to_deg(la), u = maxf(u, poor), thin = poor, note = note, start = rad_to_deg(dir - to.x - aim), tilt = lean, path_tilt = path_tilt, hard_tilt = hard_tilt, slope_tilt = slope_tilt, pushed = pushed, lie_tilt = grab, spin_tilt = chosen.y}

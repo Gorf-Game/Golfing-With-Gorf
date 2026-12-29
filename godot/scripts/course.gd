@@ -15,6 +15,7 @@ const EDGE := 14.0 ## this close to the end of the land is out of bounds
 
 const WATER := -1.3
 const YD := 1.0936
+const FT := 3.2808
 
 ## How a ball takes to the ground. e: bounce, against firm turf. mu: grip on a skidding ball. dig: how easily it dents. hold: forward speed the grass or sand swallows at each bounce.
 ## a, c: what slows a rolling ball, metres a second each second, always and for each metre a second of speed. On a green c is only for a ball that came from the air: a putt rolls true. prop: how much of a downhill pull the grass holds.
@@ -1183,6 +1184,10 @@ func yards(i: int) -> int:
 	return roundi(PLAN_1_YARDS if holes[i].old else holes[i].length * YD)
 const PLAN_1_YARDS := 368.0
 
-## Metres in, yards out, and feet once you are close.
-static func dist_text(m: float) -> String:
-	return "%d ft" % roundi(m * 3.2808) if m < 18 else "%d yd" % roundi(m * YD)
+## Metres in, yards out, or feet for a putt: a ball on the green, however far it is.
+static func dist_text(m: float, putt := false) -> String:
+	return "%d ft" % roundi(m * FT) if putt else "%d yd" % roundi(m * YD)
+
+## How far a ball there is from the pin, in words.
+func pin_text(x: float, z: float) -> String:
+	return dist_text(pin.distance_to(Vector2(x, z)), surface(x, z) == "green")

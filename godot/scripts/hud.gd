@@ -18,6 +18,7 @@ var big: Label
 var small: Label
 var gauge: Label
 var track: ColorRect
+var _aim_at: ColorRect
 var fill: ColorRect
 var row: HBoxContainer ## the club names
 var clubs: Array[Button] = []
@@ -203,6 +204,7 @@ func _ready() -> void:
 	gauge = _label(21, 500, PALE); gauge.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER; low.add_child(gauge)
 	track = ColorRect.new(); track.color = Color(PALE, .33); track.custom_minimum_size = Vector2(320, 3); track.size_flags_horizontal = Control.SIZE_SHRINK_CENTER; low.add_child(track)
 	fill = ColorRect.new(); fill.color = PALE; fill.size = Vector2(0, 3); track.add_child(fill)
+	_aim_at = ColorRect.new(); _aim_at.color = AIM; _aim_at.visible = false; track.add_child(_aim_at)
 	var gap := Control.new(); gap.custom_minimum_size.y = 14; low.add_child(gap)
 	row = HBoxContainer.new(); row.alignment = BoxContainer.ALIGNMENT_CENTER; row.add_theme_constant_override("separation", 8); low.add_child(row)
 	for i in Ball.CLUBS.size():
@@ -253,7 +255,7 @@ func _let_through(c: Node) -> void:
 	if c is Control and not c is Button: c.mouse_filter = Control.MOUSE_FILTER_IGNORE
 	for k in c.get_children(): _let_through(k)
 
-const HOW := "Aim with the mouse and scroll to change club. Hold the left button or {jump} to step up to the ball, sweep right to take the club back, then left to swing (left-handers the other way round).\nHow far back you go and how fast you swipe set the power. Your first five swings teach the game your 100%, which you can tune again in Options. Near it is perfect; harder goes further, but not always straight.\nStay level to hit it straight: drift down and it draws, drift up and it fades.\nOff the ground, without a tee, a cleanly hit driver runs on past a 3 wood, but a small miss comes out thin or topped. The orange outline shows what a small miss costs.\nThe landing marker ignores wind and side slopes: read how the ball lies and allow for them.\nThe panel bottom right shows speed, path and shape. Press {practice} over the ball for practice swings.\nWalk with {walk}, jump with {jump}, or press {ride} by the buggy to drive, or by a friend's to ride with them. Hold {crouch} to crouch, also behind a putt to read it. Crouch at a run, or down a hill, and you slide.\nHold {spin} to add spin, and {shot} for a flop, splash, punch or bump and run. In sand, splash, or flop if it is steep.\nHold right click for the rangefinder: it shows the distance, the slope, and how far the shot plays with the slope allowed for. Press {card} for your scorecard, and {map} for the full map.\nPlay the holes in order: the arrow leads you to the next tee."
+const HOW := "Aim with the mouse and scroll to change club. Hold the left button or {jump} to step up to the ball, sweep right to take the club back, then left to swing (left-handers the other way round).\nHow far back you go and how fast you swipe set the power. Your first five swings teach the game your 100%, which you can tune again in Options. Harder goes further, but not always straight.\nStay level to hit it straight: drift down and it draws, drift up and it fades.\nOff the ground, without a tee, a cleanly hit driver runs on past a 3 wood, but a small miss comes out thin or topped. The orange outline shows what a small miss costs.\nThe landing marker ignores wind and side slopes: read how the ball lies and allow for them.\nThe panel bottom right shows speed, path, shape, launch and height. Full power needs a full backswing: the dark green on the bar. Press {practice} over the ball for practice swings.\nWalk with {walk}, jump with {jump}, or press {ride} by the buggy to drive, or by a friend's to ride with them. Hold {crouch} to crouch, also behind a putt to read it. Crouch at a run, or down a hill, and you slide.\nHold {spin} to add spin, and {shot} for a flop, splash, punch or bump and run. In sand, splash, or flop if it is steep.\nHold right click for the rangefinder: it shows the distance, the slope, and how far the shot plays with the slope allowed for. Press {card} for your scorecard, and {map} for the full map.\nPlay the holes in order: the arrow leads you to the next tee."
 const CHEAT := "\nHold click: step up and swing      Scroll, {prev}, {next}: change club\n1, 3 to 9: that club (5 again: 5 wood)      0: wedges      {putter}: putter\n{walk}, {run}: walk, run      {jump}: jump      {crouch}: crouch, slide at a run      {go}: go to your ball or the next tee\nKeep {jump} down, hold {left} or {right} and turn the same way: every hop gets faster\n{ride}: get in or out of a buggy, yours or a friend's      {call}: call yours over      {jump} in a turn: drift\nHold {spin} or the wheel and move the mouse: spin      Tap {spin}: normal spin      Hold {shot} and move the mouse: shot type      {practice}: practice swings on or off\nRight click or {range}: rangefinder      {card}: scorecard      {map}: full map\nHold {concede} on the green in match play: concede the hole\n{restart}: restart hole      {mute}: sound on or off      {fps}: frame rate"
 var _how: Label
 var _cheat: Label
@@ -819,6 +821,13 @@ func set_club(i: int) -> void:
 		clubs[k].text = Ball.CLUBS[k].n if k == i else Ball.CLUBS[k].b
 		clubs[k].modulate.a = 1.0 if k == i else .82
 		clubs[k].add_theme_font_override("font", font(700 if k == i else 500))
+
+const AIM := Color("1f7a3d")
+## The part of the bar to aim for, or nothing.
+func set_mark(part: Vector2) -> void:
+	_aim_at.visible = part.y > part.x
+	_aim_at.position = Vector2(320 * part.x, -3)
+	_aim_at.size = Vector2(320 * (part.y - part.x), 9)
 
 func set_fill(v: float) -> void:
 	fill.size = Vector2(320 * clampf(v, 0, 1), 3)
