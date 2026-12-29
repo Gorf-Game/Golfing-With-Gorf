@@ -16,10 +16,11 @@ for n, test in ZONES.items():
     ns = [nor_[tuple(round(c, 4) for c in v.co)] for v in o.data.vertices]
     o.data.materials.clear(); o.data.materials.append(SKIN_)
     while len(o.data.uv_layers) > 1: o.data.uv_layers.remove(o.data.uv_layers[-1])
+    while len(o.data.color_attributes): o.data.color_attributes.remove(o.data.color_attributes[0]) # the game reads the first one, and that has to be where the stubble grows
     if n == 'skin_head':
         for v in o.data.vertices: # the chest gives way a little, or it comes through the edge of the clothes
             d = (v.co - npt).dot(nn); v.co -= nor_[tuple(round(c, 4) for c in v.co)] * .015 * smooth(.004, -.014, d)
-        col = o.data.color_attributes.new('Col', 'FLOAT_COLOR', 'POINT')
+        col = o.data.color_attributes.new('Col', 'FLOAT_COLOR', 'POINT'); o.data.color_attributes.active_color_index = 0; o.data.color_attributes.render_color_index = 0
         for i, v in enumerate(o.data.vertices): d = kd.find(v.co)[2]; k = 1 - smooth(.004, .017, d); col.data[i].color = (k, 0, 0, 1)
     o.data.normals_split_custom_set_from_vertices(ns)
 eyes.name = 'eyes'; brows.name = 'brows'; eyes.data.materials.clear(); eyes.data.materials.append(mat('eyes', 'ffffff', .08, T + 'T_Eye_Brown.png')); brows.data.materials.clear(); brows.data.materials.append(M('hair'))
@@ -102,5 +103,5 @@ for o in objs:
 bpy.ops.object.select_all(action='DESELECT')
 for o in objs: o.select_set(True)
 arm.select_set(True)
-bpy.ops.export_scene.gltf(filepath='%s/%s.glb' % (OUT, WHO), use_selection=True, export_animations=False, export_skins=True, export_all_influences=False, export_normals=True, export_def_bones=False, export_morph=True, export_morph_normal=True, export_vertex_color='ACTIVE' if False else 'MATERIAL', export_all_vertex_colors=True)
+bpy.ops.export_scene.gltf(filepath='%s/%s.glb' % (OUT, WHO), use_selection=True, export_animations=False, export_skins=True, export_all_influences=False, export_normals=True, export_def_bones=False, export_morph=True, export_morph_normal=True, export_vertex_color='ACTIVE', export_all_vertex_colors=False)
 print('WROTE', WHO, len(objs), sum(len(o.data.vertices) for o in objs), {o.name: [m.name for m in o.data.materials] for o in objs if len(o.data.materials) > 5})

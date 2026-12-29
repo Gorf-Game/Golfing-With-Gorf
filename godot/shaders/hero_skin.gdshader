@@ -16,7 +16,10 @@ void fragment() {
 		ROUGHNESS = 0.12; SPECULAR = 0.5;
 	} else {
 		c = c * tint;
-		if (stubble > 0.0) c = mix(c, mix(c * 0.35, beard, 0.45), COLOR.r * stubble);
+		if (stubble > 0.0) { // short hair is a shadow on the skin, also when the hair is pale
+			vec3 grow = mix(c * 0.35, beard, 0.45), l = vec3(0.3, 0.55, 0.15);
+			c = mix(c, grow * min(1.0, 0.66 * dot(c, l) / max(dot(grow, l), 0.001)), COLOR.r * stubble);
+		}
 		ROUGHNESS = 0.78; SPECULAR = 0.28; RIM = 0.12; RIM_TINT = 0.5;
 	}
 	ALBEDO = c;
