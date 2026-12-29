@@ -82,7 +82,7 @@ func result(sw: Swing, r: Dictionary) -> void:
 			var push: float = q[0] * signf(curve)
 			if absf(curve) >= .12 and push > most: most = push; reason = q[1]
 		if absf(curve) < .12 and absf(r.pushed) >= 1 and absf(hit_off) <= lane: reason = "The slope sent it " + ("right" if r.pushed > 0 else "left")
-		elif absf(curve) < .12 and speed > HARD and absf(hit_off) <= lane: reason = "Swung too hard, but you got away with it"
+		elif absf(curve) < .12 and speed > HARD and absf(hit_off) <= lane: reason = "Too hard, but you got away with it"
 		elif absf(curve) < .12 and absf(hit_off) > lane: reason = "Off line, but your spin evened it out" if absf(r.spin_tilt) > absf(r.slope_tilt) else "Off line, but the slope evened it out"
 		if r.pure and absf(curve) < .12: title = "Pure"; reason = "Flat out, and right out of the middle"
 		if r.thin >= Swing.TOPPED: title = "Topped"
@@ -100,6 +100,7 @@ func _speed_colour() -> Color:
 
 func _word(text: String, mid: Vector2, px: int, bold := false, colour := PALE) -> void:
 	var f := _bold if bold else _text
+	while px > 9 and f.get_string_size(text, HORIZONTAL_ALIGNMENT_LEFT, -1, px).x > SIZE.x - 16: px -= 1 # it has to stay on the panel
 	draw_string(f, mid - Vector2(f.get_string_size(text, HORIZONTAL_ALIGNMENT_LEFT, -1, px).x / 2, 0), text, HORIZONTAL_ALIGNMENT_LEFT, -1, px, colour)
 
 func _draw() -> void:

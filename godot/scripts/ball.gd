@@ -146,11 +146,18 @@ func pos() -> Vector3:
 func to_pin() -> float:
 	return Course.hyp(x - Course.pin.x, z - Course.pin.y)
 
+const TAIL := .5 ## how much of a wind from behind the ball feels. Real golfers reckon with about half a yard for each mph behind them and a whole one against, and a full tailwind here gave twice that
+## The wind as the ball feels it: all of it from the front and the sides, less from behind.
+func _felt() -> Vector2:
+	var way := Vector2(vx, vz).normalized()
+	return wind - way * maxf(wind.dot(way), 0) * (1 - TAIL)
+
 ## Quadratic drag, plus lift from spin, through the wind.
 func fly(dt: float) -> void:
-	var ux := vx - wind.x
+	var air := _felt()
+	var ux := vx - air.x
 	var uy := vy
-	var uz := vz - wind.y
+	var uz := vz - air.y
 	var sp := sqrt(ux * ux + uy * uy + uz * uz)
 	if sp == 0: sp = 1e-6
 	var wl := sqrt(wx * wx + wy * wy + wz * wz)
