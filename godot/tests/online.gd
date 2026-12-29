@@ -35,6 +35,11 @@ func _ready() -> void:
 	g = load("res://main.tscn").instantiate(); add_child(g); g.introduced = true; g.set_process(false); g.party.set_process(false); Sfx.muted = true
 	if to: get_window().mode = Window.MODE_WINDOWED; get_window().size = Vector2i(1280, 720); g._scale(); g.quality = 0; g._options(); await snap("title")
 	var o: Online = g.online; var b: Board = g.hud.board; var tail := str(randi() % 90000 + 10000); var mine := "Tess " + tail
+	g._invite(); ok(b.visible and b._none.is_visible_in_tree() and b._done.text == "Not now", "it asks whether you want to join"); await snap("invite")
+	b._done.pressed.emit(); g._invite(); ok(not b.visible, "Not now closes it, and it does not ask again"); o.asked = false; o._load(); ok(o.asked, "nor the next time you play")
+	o.asked = false; g._invite(); g._unhandled_input(_esc()); ok(not b.visible and o.asked, "Esc is Not now as well"); var k := Online.key; Online.key = ""; o.asked = false; g._invite(); ok(not b.visible, "without the leaderboards it does not ask"); Online.key = k
+	g._invite(); b._nick.text = "Invited " + tail; b._make.pressed.emit(); await settle(); ok(o.known() and b._have.is_visible_in_tree() and b._done.text == "Done", "joining there shows your code"); await snap("invited"); b._done.pressed.emit(); ok(not b.visible, "and Done closes it")
+	ok(await o.leave() == "", "(that player is deleted)"); g._invite(); ok(not b.visible, "someone who deleted their player is not asked"); b._nick.text = ""
 	g.hud._start_b.board.pressed.emit(); await settle()
 	ok(b.visible and b._foot.text.begins_with("Join"), "the leaderboards open without a player: " + b._foot.text); var before := shown(b).size()
 	await snap("empty"); b.close()

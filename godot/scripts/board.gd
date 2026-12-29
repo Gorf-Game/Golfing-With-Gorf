@@ -31,6 +31,8 @@ var _delete: Button
 var _said: Label
 var _asked := 0 ## so that only the answer to the last question is shown
 var _sure := false
+var inviting := false ## it came up by itself, to ask whether you want to join
+var _done: Button
 var _busy := false
 
 func _init(hud: Hud) -> void:
@@ -48,7 +50,7 @@ func _init(hud: Hud) -> void:
 	_foot = hud._label(17, 600, Hud.GOLD); _foot.size_flags_horizontal = Control.SIZE_EXPAND_FILL; _foot.autowrap_mode = TextServer.AUTOWRAP_WORD_SMART; _foot.size_flags_vertical = Control.SIZE_SHRINK_CENTER; low.add_child(_foot)
 	_you = hud._button(""); _you.pressed.connect(func() -> void: _turn(true)); low.add_child(_you)
 	_back = hud._button("Back to the list"); _back.pressed.connect(func() -> void: _turn(false)); low.add_child(_back)
-	var done := hud._button("Done", Hud.MAIN); done.pressed.connect(close); low.add_child(done)
+	_done = hud._button("Done", Hud.MAIN); _done.pressed.connect(close); low.add_child(_done)
 
 func _lists(to: Container) -> Control:
 	var h := HBoxContainer.new(); h.add_theme_constant_override("separation", 24); to.add_child(h)
@@ -131,22 +133,31 @@ func _remove() -> void:
 		return why if why else "Your player is deleted. The lists can take a few minutes to catch up."
 	_do(gone, "Deleting...")
 
-func open(i: int) -> void:
+func open(i: int, you := false) -> void:
 	visible = true
 	if not online.changed.is_connected(_news): online.changed.connect(_news)
 	if _nick.text == "": _nick.text = Party.tidy(_hud.nick.text)
 	course = i if not Courses.ALL[i].has("mats") else 0
-	_turn(false)
-	_courses[_of.find(course)].grab_focus()
+	_turn(you)
+	if not you: _courses[_of.find(course)].grab_focus()
+
+## Asks once whether you want to join.
+func invite() -> void:
+	inviting = true
+	open(0, true)
 
 func close() -> void:
 	visible = false
+	if inviting:
+		inviting = false
+		online.asked = true
+		online._save()
 	_asked += 1
 	closed.emit()
 
 ## Esc: from your player back to the list, and from there out.
 func step_back() -> void:
-	if _you_page.visible: _turn(false)
+	if _you_page.visible and not inviting: _turn(false)
 	else: close()
 
 func _turn(you: bool) -> void:
@@ -166,15 +177,17 @@ func _news() -> void:
 
 func _fill() -> void:
 	var you := _you_page.visible
-	_title.text = "Your player" if you else "Leaderboards"
-	_under.text = "Your best round this month on each course counts." if you else "Best rounds of %s. Everyone starts afresh each month." % ["January", "February", "March", "April", "May", "June", "July", "August", "September", "October", "November", "December"][int(Online.month().right(2)) - 1]
+	_title.text = "Join the leaderboards?" if inviting and not online.known() else "Your player" if you else "Leaderboards"
+	_under.text = "Your best round each month on every course goes on a list with everyone else's. You can also join later." if inviting and not online.known() else "Your best round this month on each course counts." if you else "Best rounds of %s. Everyone starts afresh each month." % ["January", "February", "March", "April", "May", "June", "July", "August", "September", "October", "November", "December"][int(Online.month().right(2)) - 1]
 	_none.visible = not online.known()
 	_have.visible = online.known()
 	_who.text = online.name_
 	_you.visible = not you
 	_you.text = "Your player" if online.known() else "Join the leaderboards"
 	_hud.paint(_you, Hud.PLAIN if online.known() else Hud.MAIN)
-	_back.visible = you
+	_back.visible = you and not inviting
+	_done.text = "Not now" if inviting and not online.known() else "Done"
+	_hud.paint(_done, Hud.PLAIN if inviting and not online.known() else Hud.MAIN)
 	_delete.text = "Yes, delete it" if _sure else "Forget this player" if online.lost else "Delete my player"
 	for b: Button in [_make, _bring, _delete]: b.disabled = _busy
 	for i in _courses.size(): _hud.glow(_courses[i], _of[i] == course)

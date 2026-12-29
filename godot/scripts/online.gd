@@ -20,6 +20,7 @@ var alias := 0
 var id := ""
 var waiting := {} ## course: {s = strokes, m = the month it was played in}, not sent yet
 var lost := false ## Talo no longer knows your player and code
+var asked := false ## whether you want to join, once
 var _session := ""
 var _sending := false
 var _t := 0.0
@@ -48,12 +49,14 @@ func _load() -> void:
 	code = str(c.get_value("player", "code", ""))
 	alias = int(c.get_value("player", "alias", 0))
 	id = str(c.get_value("player", "id", ""))
+	asked = c.get_value("player", "asked", false) == true
 	var w: Variant = c.get_value("rounds", "waiting", {})
 	waiting = w if w is Dictionary else {}
 
 func _save() -> void:
 	var c := ConfigFile.new()
 	c.set_value("player", "name", name_); c.set_value("player", "code", code); c.set_value("player", "alias", alias); c.set_value("player", "id", id)
+	c.set_value("player", "asked", asked)
 	c.set_value("rounds", "waiting", waiting)
 	c.save(FILE)
 

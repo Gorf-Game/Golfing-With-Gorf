@@ -187,6 +187,11 @@ func _ready() -> void:
 	if _again: look_for_update(0) # back from a round: it only asks by itself the first time
 	else: _asked = Time.get_ticks_msec() / 1000.0
 	_again = true
+	if get_tree().current_scene == self: _invite()
+
+## Asks you once whether you want to be on the leaderboards. After that it is up to you to open them.
+func _invite() -> void:
+	if phase == "menu" and Online.on() and not online.known() and not online.asked and not party.net: hud.board.invite()
 
 # ---------- playing with others ----------
 var _started := false
