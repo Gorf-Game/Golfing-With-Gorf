@@ -27,7 +27,8 @@ var dash: Dash ## the scorecard and the map in the buggies
 var held: Held
 var paused := false
 var party: Party
-var rounds: Array[Dictionary] = [] ## for each course, your own round there: scores, mid (see _part_way) and the totals of finished rounds
+var rounds: Array[Dictionary] = [] ## for each course, your own round there: scores, mid (see _part_way), wind (see weather) and the totals of finished rounds
+var weather := 0 ## what the wind of your own round comes from: see blow. A group has its own, Party.g.w
 var fair := false ## this round can go on the leaderboards: you have played it from the first hole, and no hole twice
 var online := Online.new()
 var career: Career ## writes down what you do, for your career statistics
@@ -249,8 +250,9 @@ func _take_up() -> void:
 	scores.assign(r.scores)
 	totals.assign(r.totals)
 	hole = scores.size() if scores.size() < 18 else 0
-	new_hole()
 	var m: Array = r.mid ## a hole you left part way
+	weather = r.wind if r.wind and (hole or m) else _new_weather()
+	new_hole()
 	if m and int(m[0]) == hole and int(m[1]) > 0 and not Course.is_out(m[2], m[3]) and not Course.is_wet(m[2], m[3]):
 		strokes = int(m[1])
 		ball.x = m[2]
@@ -265,6 +267,7 @@ func _take_up() -> void:
 func _keep() -> void:
 	rounds[Course.id].scores = scores.duplicate()
 	rounds[Course.id].mid = _part_way()
+	rounds[Course.id].wind = weather
 	rounds[Course.id].totals = totals.duplicate()
 	rounds[Course.id].fair = fair
 	career.keep()
@@ -393,13 +396,15 @@ func _load() -> void:
 	for k: String in Sfx.KINDS: Sfx.set_level(k, float(c.get_value("sound", k, Sfx.FIRST[k])))
 	rounds.clear()
 	for i in Courses.ALL.size():
-		var r := {scores = [], mid = [], totals = [], fair = c.get_value(_part(i), "fair", false) == true}
+		var r := {scores = [], mid = [], totals = [], wind = 0, fair = c.get_value(_part(i), "fair", false) == true}
 		for k: String in ["scores", "totals"]:
 			for n: Variant in c.get_value(_part(i), k, []): r[k].append(int(n))
 		var same: bool = int(c.get_value(_part(i), "layout", 1)) == int(Courses.ALL[i].get("layout", 1))
 		if r.scores.size() >= 18 or not same: r.scores.clear() # a part-played round is over if the holes have been laid out anew
 		var mid: Variant = c.get_value(_part(i), "mid", [])
 		if same and mid is Array and mid.size() == 4 and mid.all(func(q: Variant) -> bool: return (q is float or q is int) and is_finite(q)): r.mid = mid
+		var wind: Variant = c.get_value(_part(i), "wind", 0)
+		if wind is int: r.wind = clampi(wind, 0, 999_999)
 		rounds.append(r)
 	home = clampi(int(c.get_value("game", "course", 0)), 0, Courses.ALL.size() - 1)
 	if Course.id != home: Course.use(home)
@@ -472,6 +477,7 @@ func _menu(what: String) -> void:
 				scores.clear()
 				hole = 0
 				fair = true
+				weather = _new_weather()
 				new_hole()
 				_menu("go")
 			else: new_round()
@@ -975,7 +981,7 @@ static func nth(i: int) -> String:
 func here() -> Dictionary:
 	return Course.holes[target if Course.mats else hole]
 
-## Gets the hole ready: no strokes, a new wind (none on the driving range), and the ball in your pocket for its tee.
+## Gets the hole ready: no strokes, the wind of the round (none on the driving range), and the ball in your pocket for its tee.
 func new_hole() -> void:
 	_aside = Vector3.INF
 	_no_relief()
@@ -1001,21 +1007,45 @@ func new_hole() -> void:
 	ball.y = Course.ground(ball.x, ball.z) + Ball.RADIUS
 	hud.map.hole = hole
 	hud.big_map.hole = hole
-	var a := randf() * TAU
-	var s := breeze(randf())
-	set_wind(Vector2.ZERO if Course.mats else party.wind(hole) if party.on else Vector2(cos(a), sin(a)) * s)
+	set_wind(Vector2.ZERO if Course.mats else blow(party.g.w if party.on else weather, hole))
 
 func new_round() -> void:
 	_capture(true)
 	scores.clear()
 	hole = 0
 	fair = true
+	weather = _new_weather()
 	_save()
 	restart()
 
-## How hard it blows on a hole, in m/s, for a number from 0 to 1: mostly 5 to 12 mph, now and then up to 20.
+## The number the wind of a round comes from: never 0, which stands for none yet.
+static func _new_weather() -> int:
+	return randi_range(1, 999_999)
+
+const VEER := deg_to_rad(8) ## how far the wind of a hole may turn from that of the round, either way
+const GUST := .08 ## and how much stronger or weaker it may be, as a share
+
+## The wind on a hole: one strength and one compass direction for the whole round, a little different on each hole. The same number gives everyone in a
+## group the same wind, and gives a round you come back to the wind it had.
+static func blow(number: int, on_hole: int) -> Vector2:
+	var r := RandomNumberGenerator.new()
+	r.seed = number * 100 + 99 # past the last hole
+	var way := r.randf() * TAU
+	var force := breeze(r.randf())
+	r.seed = number * 100 + on_hole
+	way += r.randf_range(-VEER, VEER)
+	return Vector2.from_angle(way) * clampf(force * (1 + r.randf_range(-GUST, GUST)), CALMEST / 2.237, WILDEST / 2.237)
+
+const CALMEST := 3.0 ## mph
+const WILDEST := 20.0
+## How hard it blows in a round, in m/s, for a number from 0 to 1: like an ordinary day in England. The average is England's, 9.6 mph (Met Office, 1991 to 2020:
+## 8.35 knots at 10 m). How it spreads round that is what was measured each hour in Birmingham from 1982 to 2011 (CIBSE Guide A, table 2.20b), which a Weibull curve of
+## shape 1.9 follows. Winds over 20 mph are left out, and those under 5 squeezed into 3 to 5, so that there is always some.
 static func breeze(k: float) -> float:
-	return 1.4 + 7.5 * pow(k, 1.4)
+	const SCALE := 10.83; const SHAPE := 1.9
+	var most := 1 - exp(-pow(WILDEST / SCALE, SHAPE))
+	var mph := SCALE * pow(-log(1 - k * most), 1 / SHAPE)
+	return (mph if mph > 5 else CALMEST + mph * (5 - CALMEST) / 5) / 2.237
 
 func set_wind(w: Vector2) -> void:
 	ball.wind = w
