@@ -1,5 +1,6 @@
 class_name Shade extends Other
 ## What throws your own shadow: you, just as the others would see you, in your clothes and with your club, but only the shadow of it.
+static var on := true ## not on low graphics, which draws no shadows
 var _what: Look
 
 func _init() -> void:
@@ -34,3 +35,6 @@ func swing(club: int, sw: Swing, org: Vector3, F: Vector3) -> void:
 	v[X] = org.x; v[Z] = org.z; v[LIFT] = 0.0; v[OX] = org.x; v[OZ] = org.z; v[AIM] = atan2(F.x, -F.z); v[YAW] = v[AIM]
 	v[A] = sw.a; v[HAND] = sw.hand; v[OFF] = sw.off
 	_pose(maxf(get_process_delta_time(), .004))
+
+func _pose(dt: float) -> void:
+	if on: super(dt)

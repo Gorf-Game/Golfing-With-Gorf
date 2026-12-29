@@ -1107,6 +1107,7 @@ func follow(cam: Camera3D, ball: Vector3, contour: float) -> void:
 ## Evenly soft. Softer the further they fall would take three times the work.
 func shadows(on: bool) -> void:
 	sun.shadow_enabled = on
+	Shade.on = on
 	_mirror_sun.shadow_enabled = on
 
 ## Where the net over a green goes: a point it passes through, and which way. Tells whether it lies there; it only moves when it may.
