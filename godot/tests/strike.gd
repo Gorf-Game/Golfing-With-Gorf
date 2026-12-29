@@ -34,4 +34,8 @@ func _ready() -> void:
 	Sfx.strike(Ball.CLUBS[Ball.PUTTER], .5, "green", 0); check("the putter hits", playing("hitputt").size() == 1)
 	var w := Swing.new(); w.club = Ball.CLUBS[Ball.PUTTER]; w.reset(); w.top = 1; w.a = .05; w.w = -3
 	Sfx.swing(w); check("and makes no sound before it", ["todriver", "towood", "toiron"].all(func(n: String) -> bool: return playing(n).is_empty()))
+	check("nine songs from real birds, three splashes for the ball", Sfx._all.bird.size() == 9 and Sfx._all.plunge.size() == 3)
+	for p in Sfx.get_children(): if p is AudioStreamPlayer and not p in Sfx._run.values(): p.free()
+	Sfx.play("plunge", Sfx.PLUNGE); check("the ball's splash is heard", playing("plunge").size() == 1)
+	Sfx._bird = 0; Sfx._process(.01); check("a bird sings by itself", playing("bird").size() == 1)
 	print("problems: ", bad); get_tree().quit()

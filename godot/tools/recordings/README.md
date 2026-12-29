@@ -9,3 +9,12 @@ Real golf shots, picked by George. These three are by zolopher on Freesound, in 
 And one that is not in the public domain:
 
 - `golf-putt.wav` the putter, flop shots and bump and runs: "Golf Putt.wav" by Gareth_H, https://freesound.org/people/Gareth_H/sounds/365789/, under CC BY-NC 3.0 (https://creativecommons.org/licenses/by-nc/3.0/). The game uses it with its background noise taken out. It must be credited, which the How to play screen does, and it may not be used to make money: if the game is ever sold, swap it for another.
+
+The birds and the ball's splash, also picked by George (2026-12-29), are short pieces of recordings on Freesound, all in the public domain (CC0 1.0):
+
+- `blackbird-*.ogg`: https://freesound.org/people/richwise/sounds/811988/
+- `robin-*.ogg`: https://freesound.org/people/Sacha.Julien/sounds/725331/
+- `great-tit-1.ogg`: https://freesound.org/people/D4XX/sounds/607242/
+- `great-tit-2.ogg`: https://freesound.org/people/straget/sounds/418102/
+- `wood-pigeon.ogg`: https://freesound.org/people/D4XX/sounds/607224/
+- `rock-*.ogg`, rocks thrown into water: https://freesound.org/people/Kraftaggregat/sounds/737644/

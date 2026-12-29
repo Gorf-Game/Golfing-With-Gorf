@@ -1408,7 +1408,7 @@ func splash_at(at: Vector2, going: Vector2, how: float) -> void:
 	var p := Vector3(at.x, Course.level(at.x, at.y), at.y)
 	fx.splash(p, going, how)
 	world.ring(at, .45 + how * .75)
-	Sfx.play("splash", clampf(1.2 - p.distance_to(cam.position) / 220, .15, 1) * (.45 + .55 * how), 1.2 - .25 * how)
+	Sfx.play("plunge", Sfx.PLUNGE * clampf(1.2 - p.distance_to(cam.position) / 220, .15, 1) * (.45 + .55 * how), 1.15 - .15 * how)
 
 func _out() -> void:
 	_log("Out of bounds")
