@@ -13,6 +13,7 @@ var lane := .0146 ## metres off line before a shot starts to curve
 var bend := .038 ## metres off line where a draw becomes a hook
 const HARD := 1 + Swing.CLEAN ## the fastest swing that does no harm
 var putt := false
+var full := 3.5 ## how far back this club can go. That is the end of the strip, as it is of the bar at the bottom of the screen
 var way := 1.0 ## -1 for a left-hander
 var speed := 0.0
 var at := Vector2.ZERO ## the club head: angle from the ball, and metres off line
@@ -41,6 +42,7 @@ func clear() -> void:
 ## How much this club forgives: much less for a driver off the ground.
 func _know(sw: Swing) -> void:
 	putt = sw.club.putt
+	full = sw.max_back()
 	way = sw.way
 	var give := Swing.slack(sw.club, sw.rate)
 	lane = give.x + .12 * give.y
@@ -140,7 +142,7 @@ func _strip(r: Rect2) -> void:
 	var c := r.get_center()
 	var tall := r.size.y / 2 / .075
 	var spot := func(q: Vector2) -> Vector2:
-		return c + Vector2(way * clampf(q.x / 1.5, -1, 1) * (r.size.x / 2 - 8), clampf(-q.y * tall, -r.size.y / 2 + 6, r.size.y / 2 - 6))
+		return c + Vector2(way * clampf(q.x / full, -1, 1) * (r.size.x / 2 - 8), clampf(-q.y * tall, -r.size.y / 2 + 6, r.size.y / 2 - 6))
 	draw_rect(r, Color(PALE, .07))
 	draw_rect(Rect2(r.position.x, c.y - lane * tall, r.size.x, lane * tall * 2), Color(GOOD, .22))
 	if not putt:
@@ -150,7 +152,7 @@ func _strip(r: Rect2) -> void:
 	draw_circle(c, 5, PALE, true, -1, true)
 	var p: PackedVector2Array = []
 	for q in trace:
-		if absf(q.x) <= 1.5: p.append(spot.call(q))
+		if absf(q.x) <= full: p.append(spot.call(q))
 	if p.size() > 1: draw_polyline(p, PALE, 2.5, true)
 	if struck:
 		draw_arc(spot.call(Vector2(0, hit_off)), 9, 0, TAU, 32, GOOD if absf(hit_off) <= lane else WARN, 2.5, true)
