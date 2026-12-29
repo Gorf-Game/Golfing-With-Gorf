@@ -1,17 +1,16 @@
 class_name Golfer extends Node3D
-## Your sleeves, hands and club as you see them, and an invisible body that throws your shadow.
+## Your sleeves, hands and club as you see them, and the shadow of the whole of you.
 var arms: Array[Node3D] = []
 var hands: Array[Node3D] = []
 var heads: Array[Node3D] = []
 var shaft: MeshInstance3D
 var grip: MeshInstance3D
-var ghosts: Array[MeshInstance3D] = []
+var shade := Shade.new() ## throws your shadow: what you see here throws none
 const NECK := .045 ## how far above the ground the shaft of the putter ends, in the neck of the head
 var _wrists: Array[Transform3D] = [Transform3D(), Transform3D()] ## how each hand lies on its grip, with the wrist at the origin
 var _steers: Array[Node3D] = [] ## your hands on the wheel
 var _steer: Array[Transform3D] = [Transform3D(), Transform3D()]
 var _look: Look
-var _tall := 1.0
 var _lefty := false
 var _steel: Material
 var _graphite: Material
@@ -45,12 +44,13 @@ func _ready() -> void:
 	var gm := World.plain(Color.WHITE, .92)
 	gm.albedo_texture = load("res://assets/textures/grip.png")
 	grip = _mesh(tube(.0148, .0106, .28), gm)
-	for q: Array in [[.2, .95], [.14, 1.08], [.12, .24]]:
-		var c := CapsuleMesh.new()
-		c.radius = q[0]; c.height = q[1]
-		var g := _mesh(c, null)
-		g.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_SHADOWS_ONLY
-		ghosts.append(g)
+	_unshadowed([shaft, grip] + heads)
+	add_child(shade)
+
+func _unshadowed(list: Array) -> void:
+	for n: Node3D in list:
+		if n is GeometryInstance3D: n.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
+		for o: GeometryInstance3D in n.find_children("*", "GeometryInstance3D", true, false): o.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
 
 ## Puts on the sleeves and gloves of a look. Your own arms are not in the lakes, so they are on a layer of their own.
 func wear(l: Look) -> void:
@@ -59,15 +59,15 @@ func wear(l: Look) -> void:
 		for c in n.get_children():
 			n.remove_child(c)
 			c.queue_free()
-	_tall = l.tall()
 	_lefty = l.lefty()
-	for i in 3: ghosts[i].scale = Vector3(_tall * [(.88 if l.woman() else 1.0) + l.fat() * .2, l.thick(), 1.0][i], _tall, _tall * [1 + l.fat() * .35, l.thick(), 1.0][i])
+	shade.wear(l)
 	for i in 2:
 		HeroArm.arm(arms[i], l, i == 0)
 		_steer[i] = HeroArm.hand(_steers[i], "grip", l, i == 0)
 		_wrists[i] = HeroArm.hand(hands[i], "grip", l, i == 0, Vector3(.155 * (1 if i == 0 else -1), .66, .18)) # where your shoulders are at the ball, seen from the grip
 	for n: Node3D in arms + hands + _steers:
 		for m: VisualInstance3D in n.find_children("*", "VisualInstance3D", true, false): m.layers = 2
+	_unshadowed(arms + hands + _steers)
 
 func _exit_tree() -> void: HeroArm.free_models()
 
@@ -90,19 +90,19 @@ func show_club(i: int) -> void:
 func holding(on: bool) -> void:
 	for o: Node3D in arms + hands + [shaft, grip]: o.visible = on
 	for o in _steers: o.visible = false
-	for g in ghosts: g.visible = true
+	shade.visible = true
 	if not on:
 		for h in heads: h.visible = false
 
 ## Only the shadow is visible while you walk.
 func stand(x: float, z: float, yaw: float, up := 0.0) -> void:
 	holding(false)
-	_body(Vector3(x - sin(yaw) * .12, Course.ground(x, z) + up, z + cos(yaw) * .12), Vector3.ZERO)
+	shade.stand(x - sin(yaw) * .12, z + cos(yaw) * .12, yaw, up)
 
 ## At the wheel: hands on it, arms back to your shoulders.
 func sit(b: Buggy, steering: bool) -> void:
 	holding(false)
-	for g in ghosts: g.visible = false
+	shade.visible = false
 	for i in 2:
 		var e := -1.0 if i == 0 else 1.0
 		_steers[i].visible = steering
@@ -128,11 +128,6 @@ static func on_club(dir: Vector3, r0: Vector3, back: Vector3, a: float, putt: bo
 ## How far the face has turned open (or shut, after the ball) with the club this far round.
 static func open(a: float, putt: bool) -> float:
 	return -1.8 * sin(clampf(a * 1.35, -PI / 2, PI / 2)) * (.04 if putt else 1.0)
-
-func _body(at: Vector3, lean: Vector3) -> void:
-	ghosts[0].position = at + Vector3(0, 1.12 * _tall, 0)
-	ghosts[1].position = at + Vector3(0, .5 * _tall, 0)
-	ghosts[2].position = at + Vector3(0, 1.62 * _tall, 0) + lean
 
 ## org: ground under the ball. eye: where your eyes are. F: towards the target, R: to the right of that. see: from where your eyes will be over the ball to where they are, while you step up.
 func pose(club: int, sw: Swing, org: Vector3, eye: Vector3, F: Vector3, R: Vector3, see := Transform3D.IDENTITY) -> void:
@@ -176,12 +171,11 @@ func pose(club: int, sw: Swing, org: Vector3, eye: Vector3, F: Vector3, R: Vecto
 	var roll := Golfer.open(sw.a, putt)
 	held = Basis(up, roll) * held
 	heads[club].transform = Transform3D(held.slerp(flat, clampf(1 - absf(sw.a) * 7, 0, 1)), tip)
-	var b := .46 if putt else .12
-	_body(Vector3(eye.x - R.x * b, org.y, eye.z - R.z * b), R * (.40 if putt else .12))
+	shade.swing(club, sw, org, F)
 	if _lefty:
 		var h := swapped(m, [hands[0].transform, hands[1].transform])
 		for i in 2: hands[i].transform = h[i]
-		for n: Node3D in [shaft, grip, heads[club], ghosts[0], ghosts[1], ghosts[2]]: n.transform = m * n.transform
+		for n: Node3D in [shaft, grip, heads[club]]: n.transform = m * n.transform
 		var s := sl
 		sl = m * sr
 		sr = m * s
