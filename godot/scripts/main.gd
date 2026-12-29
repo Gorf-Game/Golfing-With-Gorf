@@ -190,7 +190,7 @@ func _ready() -> void:
 	if _again: look_for_update(0) # back from a round: it only asks by itself the first time
 	else: _asked = Time.get_ticks_msec() / 1000.0
 	_again = true
-	if get_tree().current_scene == self: _invite()
+	if get_tree().current_scene == self and DisplayServer.get_name() != "headless": _invite() # a test is not asked
 
 ## Asks you once whether you want to be on the leaderboards. After that it is up to you to open them.
 func _invite() -> void:
@@ -1643,7 +1643,7 @@ func _round_page() -> void:
 
 ## What became of your round on the leaderboards.
 func _sent_words() -> String:
-	if not Online.on() or party.sides.on() or scores.min() <= 0: return ""
+	if not Online.on() or party.sides.on() or scores.size() < 18 or scores.min() <= 0: return ""
 	if not fair: return "It does not count for the leaderboards, as you played a hole again or started before they were there."
 	if not online.known(): return "Join the leaderboards to add this round."
 	return "It is on its way to the leaderboards." if online.waiting.has(Online.board(Course.id)) else "Sent to the leaderboards."
