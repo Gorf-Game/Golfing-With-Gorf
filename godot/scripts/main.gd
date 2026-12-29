@@ -942,7 +942,7 @@ static func nth(i: int) -> String:
 func here() -> Dictionary:
 	return Course.holes[target if Course.mats else hole]
 
-## Gets the hole ready: no strokes, a new wind, and the ball in your pocket for its tee.
+## Gets the hole ready: no strokes, a new wind (none on the driving range), and the ball in your pocket for its tee.
 func new_hole() -> void:
 	_aside = Vector3.INF
 	_no_relief()
@@ -969,7 +969,7 @@ func new_hole() -> void:
 	hud.big_map.hole = hole
 	var a := randf() * TAU
 	var s := breeze(randf())
-	set_wind(party.wind(hole) if party.on else Vector2(cos(a), sin(a)) * s)
+	set_wind(Vector2.ZERO if Course.mats else party.wind(hole) if party.on else Vector2(cos(a), sin(a)) * s)
 
 func new_round() -> void:
 	_capture(true)
@@ -986,7 +986,7 @@ func set_wind(w: Vector2) -> void:
 	ball.wind = w
 	world.set_wind(w)
 	Sfx.breeze(w.length())
-	hud.wind.text = "Wind %d mph" % roundi(w.length() * 2.237)
+	hud.show_wind(w.length() * 2.237)
 
 func restart() -> void:
 	_no_relief()

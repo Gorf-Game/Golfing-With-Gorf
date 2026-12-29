@@ -39,6 +39,7 @@ var goal_text := ""
 var fade: ColorRect
 var arrow: Control
 var arrow_angle := 0.0
+var _wind_box: StyleBoxFlat
 var mark := Vector2(-1, -1)
 var feedback: Feedback
 var spin: SpinPick
@@ -170,7 +171,7 @@ func _ready() -> void:
 	_give_bar = ColorRect.new(); _give_bar.color = GOLD; _give_bar.size = Vector2(0, 6); rail.add_child(_give_bar)
 	var wr := HBoxContainer.new()
 	var wb := PanelContainer.new()
-	var ws := StyleBoxFlat.new(); ws.bg_color = Color(INK, .72); ws.set_content_margin_all(4); ws.content_margin_left = 12; wb.add_theme_stylebox_override("panel", ws)
+	var ws := StyleBoxFlat.new(); _wind_box = ws; ws.bg_color = Color(INK, .72); ws.set_content_margin_all(4); ws.content_margin_left = 12; wb.add_theme_stylebox_override("panel", ws)
 	wb.set_anchors_and_offsets_preset(Control.PRESET_TOP_RIGHT); wb.grow_horizontal = Control.GROW_DIRECTION_BEGIN
 	wb.offset_right = -22; wb.offset_left = -22; wb.offset_top = 18
 	play.add_child(wb); wb.add_child(wr)
@@ -848,3 +849,9 @@ func _process(dt: float) -> void:
 	spot.position = Vector2(play.size.x - Spot.SIZE.x - 22, 62 + 190 + 10)
 	meter.position.x = 22 if menu.visible or options.visible or wardrobe.visible else (play.size.x - meter.size.x) / 2
 	_dot.queue_redraw()
+
+## The wind in the corner, with no arrow when there is none.
+func show_wind(mph: float) -> void:
+	wind.text = "Wind %d mph" % roundi(mph) if mph > 0 else "No wind"
+	arrow.visible = mph > 0
+	_wind_box.content_margin_right = 4 if mph > 0 else 12
