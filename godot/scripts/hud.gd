@@ -25,6 +25,7 @@ var clubs: Array[Button] = []
 var play: Control
 var start: Control
 var menu: Control
+var board: Board ## the leaderboards
 var career: CareerPage ## your statistics
 var round_end: RoundEnd ## the scorecard after the last hole
 var sliders := {} ## kind of sound: its slider
@@ -243,6 +244,11 @@ func _ready() -> void:
 		elif start.visible: _start_b.options.grab_focus())
 	wardrobe = Wardrobe.new(self); _full(wardrobe, self)
 	controls = Controls.new(self); _full(controls, self)
+	board = Board.new(self); _full(board, self)
+	board.closed.connect(func() -> void:
+		if round_end.visible: round_end.lists.grab_focus()
+		elif picker.visible: _pick_board.grab_focus()
+		elif start.visible: _start_b.board.grab_focus())
 	career = CareerPage.new(self); _full(career, self)
 	career.closed.connect(func() -> void:
 		if round_end.visible: round_end.career.grab_focus()
@@ -280,9 +286,10 @@ func _start() -> void:
 	var s := Control.new(); s.size_flags_vertical = Control.SIZE_EXPAND_FILL; v.add_child(s)
 	var air := Control.new(); air.custom_minimum_size.y = 6; v.add_child(air)
 	var row := HBoxContainer.new(); row.add_theme_constant_override("separation", 12); v.add_child(row)
-	for q: Array in [["go", "Tee off", MAIN], ["fresh", "New round", DARK], ["range", "Driving range", DARK], ["look", "Your golfer", DARK], ["options", "Options", DARK], ["how", "How to play", DARK], ["quit", "Quit", DARK]]:
+	for q: Array in [["go", "Tee off", MAIN], ["fresh", "New round", DARK], ["range", "Driving range", DARK], ["board", "Leaderboards", DARK], ["look", "Your golfer", DARK], ["options", "Options", DARK], ["how", "How to play", DARK], ["quit", "Quit", DARK]]:
 		var b := _button(q[1], q[2]); b.pressed.connect(func() -> void: pressed.emit("courses" if q[0] == "fresh" else q[0])); row.add_child(b); _start_b[q[0]] = b
 	_start_b.go.custom_minimum_size.x = 170
+	_start_b.board.visible = Online.on()
 	var stats := _button("Career", DARK); stats.pressed.connect(func() -> void: pressed.emit("career")); row.add_child(stats); row.move_child(stats, _start_b.look.get_index()); _start_b.career = stats
 
 	news = _label(17, 600, PALE); news.vertical_alignment = VERTICAL_ALIGNMENT_CENTER
@@ -695,6 +702,7 @@ var pick_fresh: Button ## a new round on the chosen course
 var pick_on: Button ## or the one you left there
 var _pick_text: Label
 var _left: Array = [] ## for each course the hole you left it at, from 0, or -1
+var _pick_board: Button
 func _picker(v: VBoxContainer) -> void:
 	picker = PanelContainer.new(); picker.visible = false; picker.size_flags_horizontal = Control.SIZE_SHRINK_BEGIN; picker.custom_minimum_size.x = 600; v.add_child(picker)
 	picker.add_theme_stylebox_override("panel", _lobby.get_theme_stylebox("panel"))
@@ -704,6 +712,7 @@ func _picker(v: VBoxContainer) -> void:
 	var low := HBoxContainer.new(); low.add_theme_constant_override("separation", 12); l.add_child(low)
 	pick_on = _button("", MAIN); pick_on.pressed.connect(func() -> void: play_course.emit(course_list.now, false)); low.add_child(pick_on)
 	pick_fresh = _button("", MAIN); pick_fresh.pressed.connect(func() -> void: play_course.emit(course_list.now, true)); low.add_child(pick_fresh)
+	_pick_board = _button("Leaderboard"); _pick_board.pressed.connect(func() -> void: pressed.emit("board")); low.add_child(_pick_board)
 	var back := _button("Back"); back.pressed.connect(close_courses); low.add_child(back)
 
 ## What you can do on the chosen course.
@@ -716,6 +725,7 @@ func _show_pick() -> void:
 	pick_on.text = "Carry on at hole %d" % (_left[i] + 1)
 	pick_fresh.text = "Start" if range_ else "New round"
 	paint(pick_fresh, PLAIN if on else MAIN)
+	_pick_board.visible = Online.on() and not range_
 	for b: Button in [pick_on, pick_fresh]: b.disabled = _coming >= 0
 	_pick_text.text = "Going to %s..." % Courses.ALL[i].name if _coming >= 0 else "Driving range. Hit as many balls as you like." if range_ else "Course: %s, %s.%s" % [Courses.ALL[i].name, Courses.setting(i).to_lower(), "\nYou left it at hole %d. A new round replaces that one." % (_left[i] + 1) if on else ""]
 
