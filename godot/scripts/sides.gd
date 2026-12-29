@@ -236,7 +236,7 @@ func _choice_words() -> Array:
 	for c: Dictionary in all:
 		var whose := "Your ball" if c.who == p.net.me else p.named(c.who) + "'s ball" if c.who else "Hit again from the same spot"
 		var how: String = "" if not c.who else ", " + ("on the green" if c.e[2] == "Green" else c.e[2].to_lower())
-		out.append("%d   %s, %s to the pin%s%s" % [out.size() + 1, whose, Course.dist_text(c.d), how, ". %d penalty stroke%s" % [c.cost, "" if c.cost == 1 else "s"] if c.cost else ". The closest" if not out and all.size() > 1 else ""])
+		out.append("%d   %s, %s to the pin%s%s" % [out.size() + 1, whose, Course.pin_text(c.x, c.z), how, ". %d penalty stroke%s" % [c.cost, "" if c.cost == 1 else "s"] if c.cost else ". The closest" if not out and all.size() > 1 else ""])
 	return out
 
 func _free() -> bool:
@@ -264,8 +264,8 @@ func last_words() -> String:
 	var hits: Array = ball.k.filter(func(e: Array) -> bool: return e.size() == 4)
 	if not hits or members(mine()).size() < 2: return ""
 	var e: Array = hits[-1]
-	var where: String = "%s to the pin" % Course.dist_text(Course.pin.distance_to(Vector2(ball.x, ball.z)))
-	if mode == ALTERNATE: return "%s hit it %s. %s" % [e[3], Course.dist_text(e[1]), where]
+	var where: String = "%s to the pin" % Course.pin_text(ball.x, ball.z)
+	if mode == ALTERNATE: return "%s hit it %s. %s" % [e[3], Course.dist_text(e[1], Ball.CLUBS[e[0]].putt and hits.size() > 1 and hits[-2][2] == "Green"), where]
 	return "From %s ball. %s" % ["your" if e[3] == p.name_ else e[3] + "'s", where]
 
 ## What this kind of game is, as the round starts.

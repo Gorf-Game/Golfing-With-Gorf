@@ -409,7 +409,7 @@ func wait_words() -> String:
 	if not t or t.id == net.me: return ""
 	if t.busy: return "Wait for %s, who is playing" % named(t.id)
 	if t.stage == 0: return "Wait for %s to tee off" % named(t.id)
-	return "Wait for %s, %s from the pin" % [named(t.id), Course.dist_text(t.d)]
+	return "Wait for %s, %s from the pin" % [named(t.id), Course.dist_text(t.d, t.stage == 2)]
 
 ## The names of everyone else in the group.
 func others() -> String:
