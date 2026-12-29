@@ -25,6 +25,7 @@ var clubs: Array[Button] = []
 var play: Control
 var start: Control
 var menu: Control
+var career: CareerPage ## your statistics
 var round_end: RoundEnd ## the scorecard after the last hole
 var sliders := {} ## kind of sound: its slider
 var _percent := {}
@@ -242,6 +243,10 @@ func _ready() -> void:
 		elif start.visible: _start_b.options.grab_focus())
 	wardrobe = Wardrobe.new(self); _full(wardrobe, self)
 	controls = Controls.new(self); _full(controls, self)
+	career = CareerPage.new(self); _full(career, self)
+	career.closed.connect(func() -> void:
+		if round_end.visible: round_end.career.grab_focus()
+		elif start.visible: _start_b.career.grab_focus())
 	tune = Tune.new(self); tune.set_anchors_and_offsets_preset(Control.PRESET_CENTER_TOP); tune.grow_horizontal = Control.GROW_DIRECTION_BOTH; tune.offset_top = 18; play.add_child(tune)
 	controls.closed.connect(func() -> void:
 		if options.visible: options.keys.grab_focus()
@@ -278,6 +283,7 @@ func _start() -> void:
 	for q: Array in [["go", "Tee off", MAIN], ["fresh", "New round", DARK], ["range", "Driving range", DARK], ["look", "Your golfer", DARK], ["options", "Options", DARK], ["how", "How to play", DARK], ["quit", "Quit", DARK]]:
 		var b := _button(q[1], q[2]); b.pressed.connect(func() -> void: pressed.emit("courses" if q[0] == "fresh" else q[0])); row.add_child(b); _start_b[q[0]] = b
 	_start_b.go.custom_minimum_size.x = 170
+	var stats := _button("Career", DARK); stats.pressed.connect(func() -> void: pressed.emit("career")); row.add_child(stats); row.move_child(stats, _start_b.look.get_index()); _start_b.career = stats
 
 	news = _label(17, 600, PALE); news.vertical_alignment = VERTICAL_ALIGNMENT_CENTER
 	_corner = HBoxContainer.new(); _corner.add_theme_constant_override("separation", 14); _corner.size_flags_horizontal = Control.SIZE_SHRINK_END; _corner.size_flags_vertical = Control.SIZE_SHRINK_END; start.add_child(_corner)

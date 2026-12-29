@@ -27,6 +27,7 @@ var held: Held
 var paused := false
 var party: Party
 var rounds: Array[Dictionary] = [] ## for each course, your own round there: scores, mid (see _part_way) and the totals of finished rounds
+var career: Career ## writes down what you do, for your career statistics
 var home := 0 ## the course you chose, which a game with others may take you away from
 var relief: Array[Dictionary] = [] ## the places you may play from after water or out of bounds: say, more, x, z, cost (on top of the stroke already added), walk
 var _moving := false ## changing to another course
@@ -106,6 +107,8 @@ var _path: PackedVector3Array = []
 
 func _ready() -> void:
 	_load()
+	career = Career.new(self)
+	career.take_in(rounds)
 	world = World.new(); add_child(world)
 	me = Golfer.new(); add_child(me)
 	fx = Fx.new(); add_child(fx)
@@ -205,6 +208,7 @@ func _begin() -> void:
 	hole = party.g.h
 	for i in hole: scores.append(0) # holes you were not here for stay blank
 	party.sides.begin()
+	career.join()
 	restart()
 	_introduce()
 	later(func() -> void: buggy.park(ball.x, ball.z, aim, party.slot), .8)
@@ -239,6 +243,7 @@ func _take_up() -> void:
 		ball.x = m[2]
 		ball.z = m[3]
 		in_hand = false
+	career.resume()
 	setup()
 	phase = "menu"
 	hud.offer(hole, strokes)
@@ -247,6 +252,7 @@ func _keep() -> void:
 	rounds[Course.id].scores = scores.duplicate()
 	rounds[Course.id].mid = _part_way()
 	rounds[Course.id].totals = totals.duplicate()
+	career.keep()
 
 ## Another course, chosen on the title screen. Each has a round of its own.
 func change_course(i: int) -> void:
@@ -409,6 +415,7 @@ func _save() -> void:
 	for k: String in Sfx.KINDS: c.set_value("sound", k, Sfx.level[k])
 	Keys.to(c)
 	c.save("user://settings.cfg")
+	career.store()
 
 func _options() -> void:
 	hud.show_sens("camera", sens.camera)
@@ -473,6 +480,7 @@ func _menu(what: String) -> void:
 		"check": _check_update()
 		"look": hud.wardrobe.open(outfit)
 		"keys": hud.controls.open()
+		"career": hud.career.open()
 		"mute": Sfx.muted = not Sfx.muted
 		"start_game": if not _moving: party.play()
 		"leave_game": party.leave()
@@ -602,6 +610,10 @@ func _unhandled_input(e: InputEvent) -> void:
 		return
 	if e.is_action_pressed("ui_cancel") and hud.wardrobe.visible:
 		hud.wardrobe.close()
+		return
+	if e.is_action_pressed("ui_cancel") and hud.career.visible:
+		hud.career.close()
+		get_viewport().set_input_as_handled()
 		return
 	if e.is_action_pressed("ui_cancel") and hud.controls.visible:
 		hud.controls.close()
@@ -952,6 +964,7 @@ func new_hole() -> void:
 	lined = {}
 	strokes = 0
 	shots.clear()
+	career.begin()
 	in_hand = true
 	hud.feedback.visible = false
 	world.clear_scars()
@@ -1322,6 +1335,7 @@ func _impact() -> void:
 		_same = {aim = aim, club = club, pitch = pitch, shot = shot}
 	shots.append({c = club, d = -1.0, to = "", n = c.n})
 	if party.sides.on(): shots[-1].who = party.name_
+	career.struck(c, lie, r)
 	shot = "normal"
 	_path.clear()
 	shake = 0.0 if c.putt else eff
@@ -1366,6 +1380,7 @@ func _tear(c: Dictionary, lie: String, x: float, z: float, dir: float, power: fl
 
 func _log(to: String) -> void:
 	if shots: shots[-1].merge({d = Course.hyp(ball.x - from.x, ball.z - from.y), to = to}, true)
+	career.ended(to, Course.hyp(ball.x - from.x, ball.z - from.y))
 
 func _rest() -> void:
 	phase = "wait"
@@ -1533,10 +1548,12 @@ func _holed() -> void:
 		_come_back(_next_ball, 3)
 		return
 	scores.append(strokes)
+	career.hole_done(strokes)
 	party.sides.holed()
 	if scores.size() == 18 and scores.min() > 0 and not party.sides.on(): # what a team scored is not your own best round
 		totals.append(total())
 		if totals.size() > 200: totals = totals.slice(-200)
+		career.round_done()
 	_save()
 	drop = .001
 	Sfx.play("cup", .8)
@@ -1586,6 +1603,7 @@ func _round_page() -> void:
 	c.hole = -1
 	var sum := RoundEnd.counted(scores)
 	c.shots = [("You: " if party.on and not party.sides.on() else "") + sum] if sum else []
+	career.result()
 	var won := party.verdict() if party.on else ""
 	var out: Array[String] = []
 	if party.on: out = party.still_out()
@@ -1621,6 +1639,7 @@ func _concede(dt: float) -> void:
 func _without_score(n: int) -> void:
 	conceding = 0
 	scores.append(n)
+	career.hole_done(n)
 	party.sides.holed()
 	_finish()
 
@@ -1632,6 +1651,7 @@ func take_over(b: Dictionary) -> void:
 		scores.assign(o)
 		hole = scores.size() - 1
 		strokes = scores[-1]
+		career.hole_done(strokes)
 		_finish()
 		if phase == "done": return
 	elif o.size() != scores.size() or o.slice(0) != Array(scores): # you have only just joined them
@@ -2277,6 +2297,7 @@ func tick(dt: float) -> void:
 	fx.tick(dt)
 	world.water(dt, cam.position)
 	world.wild.tick(dt, cam, Vector2(cam.position.x, cam.position.z), ball.pos() if ball.moving else Vector3.INF, hole, fx)
+	career.tick(dt)
 	_concede(dt)
 	_view(dt)
 	_show(dt)
