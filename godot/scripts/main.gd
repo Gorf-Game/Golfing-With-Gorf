@@ -863,7 +863,7 @@ func _stop_tuning() -> void:
 ## The club has come through. It is read as off a clean, flat lie, so that it shows the swing and not the ground.
 func _tuned() -> void:
 	sw.spin = Vector2.ZERO
-	hud.feedback.result(sw, sw.strike(Ball.new(), aim, 0, 0, "fairway", 0, randf_range(-1, 1)))
+	hud.feedback.result(sw, sw.strike(Ball.new(), aim, 0, 0, "fairway", 0, randf_range(-1, 1), randf()))
 	sw.drag = 1
 	_try_at = time
 	var full := sw.usual[1].size()
@@ -888,7 +888,7 @@ func _rehearsed() -> void:
 	var lie := Course.surface(ball.x, ball.z)
 	var s := lie_slope()
 	sw.spin = spin()
-	var r := sw.strike(Ball.new(), aim, s.x, s.y, lie, 0, randf_range(-1, 1))
+	var r := sw.strike(Ball.new(), aim, s.x, s.y, lie, 0, randf_range(-1, 1), randf())
 	hud.feedback.result(sw, r)
 	_try_at = time
 	hud.say("Practice swing", r.note if r.note else "Stroke speed %d%%. %s" % [roundi(sw.rate * 100), hud.feedback.title])
@@ -1128,7 +1128,7 @@ func _clears(c: Dictionary) -> bool:
 	_guess.reset()
 	_guess.club = c
 	_guess.pace = sw.pace
-	_guess.top = _guess.max_back() * clampf(pow(ball.to_pin() / (float(c.d) * Ball.share(c, "sand")), 1 / .78), .15, 1)
+	_guess.top = _guess.max_back() * clampf(pow(ball.to_pin() / (float(c.d) * Ball.share(c, "sand")), 1 / POWER), .15, 1)
 	_guess.rate = 1
 	_guess.way = sw.way
 	_guess.spin = Vector2.ZERO
@@ -1201,10 +1201,11 @@ func hold_pick(on: bool) -> void:
 		pick = Vector2.ZERO
 		if phase == "aim": aids()
 
+const POWER := .68 ## a shorter backswing carries this power of its share as far
 func metres(back: float) -> float:
 	var c := bat()
 	var k := back / sw.max_back()
-	return c.d * k if c.putt else reach().y * pow(maxf(k, 0), .78) * Ball.share(c, Course.surface(ball.x, ball.z))
+	return c.d * k if c.putt else reach().y * pow(maxf(k, 0), POWER) * Ball.share(c, Course.surface(ball.x, ball.z))
 
 func aids() -> void:
 	dirs()
@@ -1269,7 +1270,7 @@ func _impact() -> void:
 	var s := lie_slope()
 	var c := bat()
 	sw.spin = spin()
-	var r := sw.strike(ball, aim, s.x, s.y, lie, randf() - .5, randf_range(-1, 1))
+	var r := sw.strike(ball, aim, s.x, s.y, lie, randf() - .5, randf_range(-1, 1), randf())
 	_learn()
 	pick = Vector2.ZERO # each shot starts from normal
 	eff = r.eff
