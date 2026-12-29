@@ -76,7 +76,7 @@ var rise := 0.0
 var dip := 0.0 ## knees bending as you land
 var _yaw_was := 0.0
 
-var sens := {camera = 1.0, swing = 1.0} ## how far the mouse goes: for the club, and for everything else
+var sens := {camera = 1.0, swing = 1.0, putting = 1.0} ## how far the mouse goes: for the club, for the putter, and for everything else
 var jumps := true ## when you host: players may go straight to their ball or the next tee
 var format := 0 ## when you host: everyone their own ball, or a team game: see Sides
 var dropping := false ## your ball is about to be put where you chose to drop it
@@ -352,6 +352,7 @@ func _load() -> void:
 	Keys.from(c)
 	sens.camera = clampf(float(c.get_value("game", "sensitivity", 1.0)), .01, 4)
 	sens.swing = clampf(float(c.get_value("game", "swing_sensitivity", sens.camera)), .01, 40) # there was one for both before: the swing starts at that
+	sens.putting = clampf(float(c.get_value("game", "putting_sensitivity", sens.swing)), .01, 40) # and putts went with the swing up to Build 71
 	sw.pace = clampi(int(c.get_value("game", "pace", 1)), 0, 2)
 	sw.learns = true
 	for i in 2:
@@ -403,7 +404,7 @@ func _save() -> void:
 		for k: String in rounds[i]: c.set_value(_part(i), k, rounds[i][k])
 		c.set_value(_part(i), "layout", Courses.ALL[i].get("layout", 1))
 	c.set_value("game", "course", home)
-	c.set_value("game", "sensitivity", sens.camera); c.set_value("game", "swing_sensitivity", _own_sens()); c.set_value("game", "pace", sw.pace); c.set_value("game", "swing_short", _known()[0]); c.set_value("game", "swing_long", _known()[1]); c.set_value("game", "introduced", introduced); c.set_value("game", "quality", quality); c.set_value("game", "fine", fine); c.set_value("game", "chase", chasing); c.set_value("game", "jumps", jumps); c.set_value("game", "match", matched); c.set_value("game", "format", format); c.set_value("game", "fps", counting); c.set_value("game", "look", outfit.pack())
+	c.set_value("game", "sensitivity", sens.camera); c.set_value("game", "swing_sensitivity", _own_sens()); c.set_value("game", "putting_sensitivity", sens.putting); c.set_value("game", "pace", sw.pace); c.set_value("game", "swing_short", _known()[0]); c.set_value("game", "swing_long", _known()[1]); c.set_value("game", "introduced", introduced); c.set_value("game", "quality", quality); c.set_value("game", "fine", fine); c.set_value("game", "chase", chasing); c.set_value("game", "jumps", jumps); c.set_value("game", "match", matched); c.set_value("game", "format", format); c.set_value("game", "fps", counting); c.set_value("game", "look", outfit.pack())
 	c.set_value("game", "muted", Sfx.muted); c.set_value("game", "name", hud.nick.text)
 	for k: String in Sfx.KINDS: c.set_value("sound", k, Sfx.level[k])
 	Keys.to(c)
@@ -411,6 +412,7 @@ func _save() -> void:
 
 func _options() -> void:
 	hud.show_sens("camera", sens.camera)
+	hud.show_sens("putting", sens.putting)
 	hud.show_sens("swing", swing_sens())
 	var tuned := _known()[1].size() >= Swing.LEARN
 	hud.options.show_swing("Sets your swing sensitivity" if tuned else "Not known yet", not tuned)
@@ -679,7 +681,7 @@ func _unhandled_input(e: InputEvent) -> void:
 ## The mouse moves the club now, not the view: the last case in move.
 ## What a movement of the mouse is worth, in the same units as a browser: physical pixels, less the screen's zoom.
 func scaled(e: InputEventMouseMotion, club_too: bool) -> Vector2:
-	return (e.screen_relative * float(sens.swing if club_too else sens.camera) / maxf(1, DisplayServer.screen_get_dpi() / 96.0)).clampf(-250, 250)
+	return (e.screen_relative * float(sens.camera if not club_too else sens.putting if sw.club.putt else sens.swing) / maxf(1, DisplayServer.screen_get_dpi() / 96.0)).clampf(-250, 250)
 
 func _on_club() -> bool:
 	return phase == "swing" and not held.scope_up and not hud.wheel.visible
@@ -800,6 +802,7 @@ func _fit_sens() -> void:
 	sw.rescale(sens.swing / was)
 	if not _half_tuned(): # the short swings known before stay true
 		for i in _before.usual[0].size(): _before.usual[0][i] *= sens.swing / _before.sens
+		if _before.usual[1].size() < Swing.LEARN and is_equal_approx(sens.putting, _before.sens): sens.putting = sens.swing # a first guess for a new player's mouse. Tuning in again leaves putting alone
 
 ## How much further than that the mouse goes: 1 after tuning in, but whoever did so before Build 71, or was learnt while playing, keeps the feel they had.
 func _geared() -> float:

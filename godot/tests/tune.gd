@@ -69,6 +69,7 @@ func _ready() -> void:
 	escape(); check(not g.tuning and not g.paused and not u.visible and g.introduced and state() == was and hands() == held and g.phase == "aim", "Esc ends it, and you stand on the tee with the club you had"); t(.5); await snap("after")
 	g._load(); check(g.introduced and g.sw.usual[1].size() == 5 and g.sw.usual[0].size() == 5 and g.hud._sens.swing[0][1].text == Hud.percent(g.swing_sens()), "it is remembered")
 	check(is_equal_approx(g.swing_sens(), g.sens.swing) and is_equal_approx(Swing.usually(g.sw.usual[1]), 1), "the mouse itself is set to %s" % Hud.percent(g.sens.swing))
+	check(is_equal_approx(g.sens.putting, g.sens.swing), "and putting starts there too, for a new player"); g.sens.putting = .5
 	var full: Array = g.sw.usual[1].duplicate()
 	await swing(1, 105); check(Swing.perfect(g.sw.rate) and g.strokes == 1 and g.ball.moving, "the same swing is then perfect, and counts (%d%%)" % roundi(g.sw.rate * 100))
 	# from Options, halfway through a round
@@ -94,6 +95,7 @@ func _ready() -> void:
 		g._ask_tune(); t(.1); for i in 5: await swing(1, [100, 110, 90, 105, 95][i] * dpi); t(4)
 		escape(); found.append(g.sens.swing); click(true); t(1.2); mouse(60 * dpi); found.append(g.sw.raw); click(false); t(1.5)
 	check(absf(found[2] / found[0] - .25) < .01 and absf(found[3] / found[1] - 1) < .03, "four times the dpi: %s instead of %s, and the same push takes the club equally far back" % [Hud.percent(found[2]), Hud.percent(found[0])])
+	check(is_equal_approx(g.sens.putting, .5), "tuning in again leaves putting alone")
 	g._ask_tune(); t(.1); check(g.tuning, "again"); g.restart(); t(.2); check(not g.tuning and not u.visible and g.sw.usual[1].size() == 5, "starting the hole again ends it")
 	var l := Look.new(); l.v.lefty = 1; g.dress(l); g._ask_tune(); t(1.5); check(g.tuning and "sweep left" in u._how.text, "left-handed: the other way round"); await swing(1, 100); check(u.count == 1, "and it counts"); t(4); escape(); g.dress(Look.new())
 	g.sw.forget(); g.introduced = false; g._introduce(); t(.1); escape(); g._introduce(); t(.1); check(not g.tuning, "skipped once, it does not come back by itself")
