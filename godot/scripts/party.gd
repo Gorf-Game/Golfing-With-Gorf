@@ -1,6 +1,6 @@
 class_name Party extends Node3D
 ## Playing with other people. Everyone plays the same hole at the same time, and the next tee opens when the whole group has finished.
-## The host keeps the group: e counts its changes, r is the round, st is lobby or play, h the hole the host is on, c the course, w a seed for the wind, and
+## The host keeps the group: e counts its changes, r is the round, st is lobby or play, h the hole the host is on, c the course, w what the wind comes from (see Main.blow), and
 ## tp and mp what the host has set, f how the next round is played and rf this one (see Sides), tm the team of each player, pl the players in order, and
 ## sk whose turn was passed over: [id, hole, strokes] each. If the host leaves, the next player in the list takes over.
 
@@ -272,12 +272,6 @@ func _sync() -> void:
 			players[id].queue_free()
 			players.erase(id)
 	changed.emit()
-
-## The same wind for everyone on a hole.
-func wind(hole: int) -> Vector2:
-	var r := RandomNumberGenerator.new()
-	r.seed = g.w * 100 + hole
-	return Vector2.from_angle(r.randf() * TAU) * main.breeze(r.randf())
 
 # ---------- who is where ----------
 ## Has this player finished a hole?
