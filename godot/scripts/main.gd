@@ -455,7 +455,7 @@ func _menu(what: String) -> void:
 		"resume": pause(false)
 		"restart":
 			pause(false)
-			if not party.on: restart()
+			if not party.on and phase != "done": restart()
 		"pace": sw.pace = (sw.pace + 1) % 3
 		"relearn": _ask_tune()
 		"quality": quality = (quality + 1) % 3
@@ -585,9 +585,10 @@ func pause(on: bool) -> void:
 	if on: release()
 	paused = on
 	hud.open_menu(on, party)
+	if phase == "done": hud._menu_b.restart.visible = false # there is no hole to play again
 	hud.hide_drop(on or not relief)
 	if on: look_for_update(60)
-	_capture(not on and not relief)
+	_capture(not on and not relief and phase != "done")
 
 func _notification(what: int) -> void:
 	if what == NOTIFICATION_WM_CLOSE_REQUEST and is_node_ready(): _save()
@@ -658,7 +659,7 @@ func _unhandled_input(e: InputEvent) -> void:
 			elif Keys.is_it(e, "next"): set_club((club + 1) % Ball.CLUBS.size())
 			elif Keys.is_it(e, "call"): call_buggy()
 			elif Keys.is_it(e, "range"): scope(not held.scope_up)
-			elif Keys.is_it(e, "map"): hud.chart.visible = not hud.chart.visible and phase != "swing"
+			elif Keys.is_it(e, "map"): hud.chart.visible = not hud.chart.visible and not phase in ["swing", "done"]
 			elif Keys.is_it(e, "putter"): set_club(Ball.PUTTER)
 			elif Keys.is_it(e, "go"):
 				if phase == "roam" and near_ball():
@@ -719,18 +720,13 @@ func lift() -> float:
 
 func press() -> void:
 	if held.scope_up: return
-	if held.card_up and phase != "done":
+	if held.card_up:
 		held.card_up = false
 		return
 	if Course.mats and (phase == "wait" or ball.moving): # on the range you need not wait for the ball
 		if time - _hit_at > 1.2: _next_ball()
 		return
 	match phase:
-		"done":
-			if not party.on: new_round()
-			elif not party.all_in(): hud.say("", "Waiting for the others to finish", 2)
-			elif party.host: party.play()
-			else: hud.say("", "Waiting for the host to start the next round", 2)
 		"roam":
 			var tee := Course.tee_here(P.x, P.z)
 			if near_ball():
@@ -976,6 +972,7 @@ func new_hole() -> void:
 	set_wind(party.wind(hole) if party.on else Vector2(cos(a), sin(a)) * s)
 
 func new_round() -> void:
+	_capture(true)
 	scores.clear()
 	hole = 0
 	_save()
@@ -1521,17 +1518,42 @@ func _finish() -> void:
 	if gone: n = "The %s is yours" % nth(hole) if scores[-1] == Tally.GIVEN else "%s conceded the %s" % ["You" if not party.sides.on() or party.sides.ball.by == party.net.me else party.named(party.sides.ball.by), nth(hole)]
 	if scores.size() >= 18:
 		phase = "done"
+		_end_chase() # or the screen would stay faded out behind a long putt
+		held.card_up = false
+		scope(false)
+		hud.chart.visible = false
+		hud.wheel.visible = false
 		hud.pin.text = "Round finished"
 		var whole: bool = scores.min() >= 0 # a conceded hole has no score
 		hud.sub.text = "%d strokes, %s" % [total(), so] if whole else ""
-		hud.say(n, "Round finished%s. %s" % [" in %d, %s" % [total(), so] if whole else "", "Click to play again." if not party.on else "Click for the next round once everyone is in." if party.host else "The host starts the next round."], 0)
-		show_card(true)
+		hud.hush()
+		_ending = [n if gone else "%s on the last" % n, "Round finished in %d, %s" % [total(), so] if whole else "Round finished"]
+		_round_page()
+		if not paused: _capture(false)
 		return
 	hole += 1
 	new_hole()
 	if not phase in ["roam", "drive"]: roam(true) # unless you were on your way while a partner holed out
 	if gone: hud.say(n, "%sThe %s tee is next." % [giver + " conceded it. " if giver else "", nth(hole)], 5)
 	else: hud.say(n, "%d on the %s, %s so far. The %s tee is next." % [scores[-1], nth(hole - 1), so, nth(hole)], 5)
+
+var _ending := ["", ""] ## how the last hole and the round went, in words
+
+## Fills in the page after the round. In a group again and again, while the others come in.
+func _round_page() -> void:
+	var c := hud.round_end.card
+	_fill(c)
+	c.hole = -1
+	var sum := RoundEnd.counted(scores)
+	c.shots = [("You: " if party.on and not party.sides.on() else "") + sum] if sum else []
+	var won := party.verdict() if party.on else ""
+	var out: Array[String] = []
+	if party.on: out = party.still_out()
+	var note := ""
+	if out: note = "Waiting for %s to finish." % " and ".join(out)
+	elif party.on and not party.host: note = "The host starts the next round."
+	if party.on: note += (" " if note else "") + "Exiting leaves the group."
+	hud.round_end.tell(won if won else _ending[1], "%s. %s." % [_ending[0], _ending[1]] if won else _ending[0] + ".", note, "Play again" if not party.on else "Next round" if party.host else "", out.is_empty())
 
 var ended := -9.0 ## when your last hole ended
 const HOLD := 1.5 ## seconds to hold the key before the hole is conceded
@@ -1597,7 +1619,7 @@ func toggle_card() -> void:
 	show_card(not held.card_up)
 
 func show_card(on: bool) -> void:
-	if on and phase in ["swing", "back", "menu", "fading"]: return
+	if on and phase in ["swing", "back", "menu", "fading", "done"]: return
 	if on and Course.mats:
 		hud.say("", "There is no scorecard on the driving range", 1.8)
 		return
@@ -1608,23 +1630,27 @@ func show_card(on: bool) -> void:
 	scope(false)
 	hud.chart.visible = false
 	var c := held.card
+	_fill(c)
 	c.hole = hole
-	c.players = _rows()
 	c.shots = []
 	var n := 0
 	for s in shots:
 		n += 1
 		c.shots.append("Shot %d: %s" % [n, "penalty stroke" if s.has("pen") else (s.who + ", " if s.get("who") else "") + "%s, %s, %s" % [s.n, Course.dist_text(s.d), s.to.to_lower()] if s.d >= 0 else "%s, in the air" % s.n])
-	c.foot = "Best round %d, average %d over %d." % [totals.min(), roundi(float(totals.reduce(func(a: int, b: int) -> int: return a + b, 0)) / totals.size()), totals.size()] if totals else "Finish all eighteen holes to post a round."
-	_match_words()
 	held.refresh()
 
-func _match_words() -> void:
-	held.card.tally = {}
+## Everyone's scores, and what it says at the bottom.
+func _fill(c: Card) -> void:
+	c.players = _rows()
+	c.foot = "Best round %d, average %d over %d." % [totals.min(), roundi(float(totals.reduce(func(a: int, b: int) -> int: return a + b, 0)) / totals.size()), totals.size()] if totals else "Finish all eighteen holes to post a round."
+	_match_words(c)
+
+func _match_words(c: Card) -> void:
+	c.tally = {}
 	if not party.match_play(): return
 	var r := party.standing()
-	held.card.tally = r.t
-	if r.names.size() > 1: held.card.foot = "Match play. %s." % Tally.stands(r.names, r.t)
+	c.tally = r.t
+	if r.names.size() > 1: c.foot = "Match play. %s." % Tally.stands(r.names, r.t)
 
 ## Whose scores go on the card.
 func _rows() -> Array:
@@ -2288,7 +2314,7 @@ func _view(dt: float) -> void:
 	me.visible = walking or over and step > .03 and not (chase.on and chase.at.distance_to(at) > 1.5)
 	held.follow(cam, dt, minf(vel.length(), 7.2) * (0.0 if airborne else 1.0) if phase == "roam" else (_cart_v if aboard else absf(buggy.v)) * .3 if phase == "drive" else 0.0)
 	hud.scope.visible = held.looking()
-	hud.play.visible = phase != "menu" and not held.looking()
+	hud.play.visible = not phase in ["menu", "done"] and not held.looking() # after the round the page says it all
 	hud.scope.beat = maxf(0, hud.scope.beat - dt * 5)
 	_beam -= dt
 	if not held.looking():
@@ -2413,8 +2439,10 @@ func _show(dt: float) -> void:
 	elif phase == "aim": hud.gauge.text = ("Full stroke rolls about %s here" % Course.dist_text(bat().d) if bat().has("shot") else "Lines run downhill, red is steep") if putt else risk_words() if risks() else "Full swing lands about %s away" % Course.dist_text(Course.hyp(landing().x - ball.x, landing().z - ball.z))
 	if held.card_up and party.on and fmod(time, 1) < dt: # the others play on while you read it
 		held.card.players = _rows()
-		_match_words()
+		_match_words(held.card)
 		held.refresh()
+	hud.round_end.visible = phase == "done" and not paused
+	if hud.round_end.visible and party.on and fmod(time, 1) < dt: _round_page()
 	hud.fade.modulate.a = move_toward(hud.fade.modulate.a, 1.0 if phase == "fading" or dimming else 0.0, dt / .36)
 
 ## Turns the ball with its spin. A real one spins too fast to see in the air, so there it is shown slower.

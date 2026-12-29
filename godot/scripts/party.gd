@@ -231,7 +231,7 @@ func _sync() -> void:
 		for id: String in net.known:
 			if not id in pl and pl.size() < 4 and _names.has(id): pl.append(id)
 		var tm := Sides.share_out(pl, g.get("tm", {}))
-		if pl != g.pl or tm != g.get("tm", {}) or g.st == "play" and on and g.h != main.hole: _put(_with({pl = pl, tm = tm, h = main.hole if on else g.h}))
+		if pl != g.pl or tm != g.get("tm", {}) or g.st == "play" and on and _round == g.r and g.h != main.hole: _put(_with({pl = pl, tm = tm, h = main.hole if on else g.h}))
 	if g:
 		var at: int = g.pl.find(net.me)
 		if at < 0:
@@ -256,7 +256,6 @@ func _sync() -> void:
 				_held = []
 				_told = 0
 				_mine = true
-				_ended = false
 				began.emit()
 			elif on and _match != g.mp:
 				_match = g.mp
@@ -319,7 +318,21 @@ func missing() -> Array[String]:
 
 ## Everyone has finished the round.
 func all_in() -> bool:
-	return players.values().all(func(o: Other) -> bool: return not o.news or o.news.r != _round or o.news.d)
+	return still_out().is_empty()
+
+## The names of those who have not.
+func still_out() -> Array[String]:
+	var out: Array[String] = []
+	for id: String in players:
+		var o: Other = players[id]
+		if o.news and o.news.r == _round and not o.news.d: out.append(named(id))
+	return out
+
+## Who won the round, once everyone is in. Empty before that, and if you played against nobody.
+func verdict() -> String:
+	var r := standing()
+	if r.names.size() < 2 or not all_in(): return ""
+	return Tally.stands(r.names, r.t) if match_play() else Tally.strokes(r.names, r.all)
 
 # ---------- whose turn it is ----------
 var _held := [] ## who you are waiting for, and for how long: [[[id, hole, strokes], ...], seconds]
@@ -329,7 +342,6 @@ var _skipped := [] ## sk as you last saw it
 var _mine := true ## it was your turn a moment ago
 var _told := 0 ## how many holes of the match you have heard the result of
 var _tell_in := 0.0
-var _ended := false
 
 ## You are in the middle of a shot, or your ball still has to be put somewhere.
 func _busy() -> bool:
@@ -473,7 +485,7 @@ func _watch(dt: float) -> void:
 	_mine = now
 	_results(dt)
 
-## Says who won a hole of the match, once everyone is in, and who won the round.
+## Says who won a hole of the match, once everyone is in. Who won the round is on the page after it: see Main._round_page.
 func _results(dt: float) -> void:
 	var r := standing()
 	if match_play():
@@ -486,11 +498,6 @@ func _results(dt: float) -> void:
 				if main.phase != "done": main.hud.say(Tally.hole(r.names, r.t, n - 1, main.nth(n - 1)), Tally.stands(r.names, r.t), 4.5)
 		elif n < _told: _told = n
 	else: _told = r.t.by.size()
-	if main.phase == "done" and not _ended and r.names.size() > 1 and all_in():
-		_ended = true
-		var s := Tally.stands(r.names, r.t) if match_play() else Tally.strokes(r.names, r.all)
-		if s: main.hud.say(s, "Click for the next round." if host else "The host starts the next round.", 0)
-	elif main.phase != "done": _ended = false
 
 func standing() -> Dictionary:
 	var names := []

@@ -34,9 +34,14 @@ func _score(n: int, par: int, r: Rect2) -> void:
 	if d > 0: draw_rect(Rect2(c - Vector2(18, 18), Vector2(36, 36)), PENCIL, false, 2)
 	if d > 1: draw_rect(Rect2(c - Vector2(23, 23), Vector2(46, 46)), PENCIL, false, 2)
 
+## How tall a card with these players and lines is, with nothing left over.
+func needs() -> float:
+	var many := players.size() > 2
+	return minf(SIZE.y, 92 + 2 * (3 * (36.0 if many else 43.0) + players.size() * (46.0 if many else 62.0) + 14) + shots.size() * 28 + 46)
+
 func _draw() -> void:
 	if Course.mats: return # nothing to keep score of
-	draw_rect(Rect2(Vector2.ZERO, SIZE), Color("f5f0e1"))
+	draw_rect(Rect2(Vector2.ZERO, size), Color("f5f0e1"))
 	draw_rect(Rect2(0, 0, SIZE.x, 74), INK)
 	draw_string(_b, Vector2(SIDE, 50), Course.about.name, HORIZONTAL_ALIGNMENT_LEFT, -1, 36, Color("f5f0e1"))
 	var total := 0
@@ -108,10 +113,10 @@ func _draw() -> void:
 		y += 14
 	var px := 20 if players.size() > 3 else 22
 	var line := y + px
-	for t: String in shots.slice(-maxi(1, int((SIZE.y - 40 - y) / (px + 6)))):
+	for t: String in shots.slice(-maxi(1, int((size.y - 40 - y) / (px + 6)))):
 		draw_string(_t, Vector2(SIDE + 4, line), t, HORIZONTAL_ALIGNMENT_LEFT, FULL - 4, px, PENCIL)
 		line += px + 6
-	draw_string(_t, Vector2(SIDE + 4, SIZE.y - 14), foot, HORIZONTAL_ALIGNMENT_LEFT, FULL - 4, 18, Color(INK, .75))
+	draw_string(_t, Vector2(SIDE + 4, size.y - 14), foot, HORIZONTAL_ALIGNMENT_LEFT, FULL - 4, 18, Color(INK, .75))
 
 static func over(d: int) -> String:
 	return "level" if d == 0 else "%+d" % d

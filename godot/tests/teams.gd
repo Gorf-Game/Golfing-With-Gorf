@@ -144,7 +144,7 @@ func together() -> void:
 	var o := []; for i in 18: o.append(4)
 	g.scores.assign(o.slice(0, 17)); g.hole = 17; g.new_hole(); s.ball.o = o.slice(0, 17); g.phase = "roam"; var before: int = g.totals.size()
 	for i in 2: put(i, 17, 4, 0, false, o, true)
-	ball(0, o, 0, 0); t(.3); same(g.phase, "done", "the round ends for everyone"); same(g.scores.size(), 18, "with all the holes"); same(g.totals.size(), before, "and is not one of your own rounds"); fail("72" in g.hud.small.text, g.hud.small.text)
+	ball(0, o, 0, 0); t(.3); same(g.phase, "done", "the round ends for everyone"); same(g.scores.size(), 18, "with all the holes"); same(g.totals.size(), before, "and is not one of your own rounds"); fail("72" in g.hud.round_end._title.text, g.hud.round_end._title.text)
 ## You join a round that is under way, on another hole than the host.
 func joining() -> void:
 	start(Sides.ALTERNATE, 3); g.party.play(); t(.05); g.phase = "roam"
@@ -168,7 +168,7 @@ func concede() -> void:
 	g._choose("scoring", 0); mine(5); t(.1); fail(not g.may_concede(), "not in stroke play"); g._choose("scoring", 1)
 	mine(5); g.phase = "swing"; t(.05); fail(not g.may_concede(), "nor in the middle of a swing"); g.phase = "roam"
 	var o := []; for i in 17: o.append(4)
-	g.scores.assign(o); g.hole = 17; g.new_hole(); put(0, 17, 2, 2, false, o); mine(4); hold(1.7); same(g.phase, "done", "conceding the last hole ends the round"); fail("Round finished. " in g.hud.small.text, g.hud.small.text)
+	g.scores.assign(o); g.hole = 17; g.new_hole(); put(0, 17, 2, 2, false, o); mine(4); hold(1.7); same(g.phase, "done", "conceding the last hole ends the round"); fail(g.hud.round_end._title.text == "Round finished", g.hud.round_end._title.text + ", " + g.hud.round_end._text.text)
 	# three play on
 	start(Sides.OWN, 2); g.party.play(); t(2)
 	put(0, 1, 0, 300, false, [Tally.GAVE]); put(1, 0, 2, 5); mine(4); t(.2); same(g.scores, [], "with three, the hole goes on when one concedes")

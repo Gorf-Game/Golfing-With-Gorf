@@ -24,6 +24,7 @@ var clubs: Array[Button] = []
 var play: Control
 var start: Control
 var menu: Control
+var round_end: RoundEnd ## the scorecard after the last hole
 var sliders := {} ## kind of sound: its slider
 var _percent := {}
 var _try := "" ## the slider that moved last
@@ -228,7 +229,9 @@ func _ready() -> void:
 	_drop_box()
 	_how = _label(17, 500, PALE); _how.autowrap_mode = TextServer.AUTOWRAP_WORD_SMART; _how.custom_minimum_size.x = 780; _how.label_settings.line_spacing = 8
 	_cheat = _label(15, 500, PALE)
-	_start(); _menu(); _chart()
+	_start()
+	round_end = RoundEnd.new(self); _full(round_end, self)
+	_menu(); _chart()
 	options = Options.new(self); _full(options, self)
 	options.closed.connect(func() -> void:
 		(menu.get_child(0) as Control).visible = true

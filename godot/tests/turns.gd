@@ -100,8 +100,8 @@ func _ready() -> void:
 	g._choose("scoring", 1)
 	var o := []; for i in 17: o.append(4)
 	put(0, 17, 5, 0, false, o + [5], true); put(1, 17, 3, 1, false, o); me(17, 4, 0, o + [4]); g.phase = "done"; t(.5)
-	fail(not g.party._ended, "nothing is decided before all are in"); put(1, 17, 5, 0, false, o + [5], true); t(4)
-	same(g.hud.big.text, "You win the match by 1 hole", "the match goes to the most holes")
+	fail(g.party.verdict() == "", "nothing is decided before all are in"); put(1, 17, 5, 0, false, o + [5], true); t(4)
+	g._round_page(); same(g.hud.round_end._title.text, "You win the match by 1 hole", "the match goes to the most holes")
 	g.phase = "aim"
 	print("problems %d" % bad); get_tree().quit(bad)
 func rep(x: int, k: int) -> Array: var a := []; a.resize(k); a.fill(x); return a

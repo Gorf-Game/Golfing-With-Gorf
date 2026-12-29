@@ -77,8 +77,8 @@ func _ready() -> void:
 		if g.scores.size() <= hole and not g.phase == "done": print("gave up on hole ", hole + 1, " at ", g.ball.pos()); bad += 1; break
 	print(Course.about.name, " scores ", g.scores, " total ", g.total(), "; shots from ", lies, "; wrong tees refused ", wrong, "; drops chosen ", drops)
 	if most == 18:
-		fail(g.phase == "done" and g.held.card_up, "round ends with the card up"); key(KEY_SPACE); key(KEY_SPACE, false); t(60)
-		fail(g.hole == 0 and g.scores.is_empty() and g.phase == "aim", "a click starts a new round")
+		fail(g.phase == "done" and g.hud.round_end.visible and not g.dimming, "round ends with the scorecard"); key(KEY_SPACE); key(KEY_SPACE, false); t(60); fail(g.phase == "done", "a key does not start another round"); g.hud.round_end.again.pressed.emit(); t(60)
+		fail(g.hole == 0 and g.scores.is_empty() and g.phase == "aim", "Play again starts a new round")
 	# cancelling a swing, restarting while the ball flies, and the menu
 	g.hole = 0; g.restart(); t(60); key(KEY_SPACE); t(70); g.move(60, 0); t(5); key(KEY_SPACE, false); t(120)
 	fail(g.phase == "aim" and g.strokes == 0, "cancel a swing")

@@ -30,6 +30,9 @@ func _ready() -> void:
 	fail(n.strokes == 3 and absf(n.ball.x - p[0]) < .01, "leaving with the ball in the air costs the stroke")
 	n._menu("fresh"); await wait(1); fail(n.hole == 0 and n.strokes == 0 and n.in_hand and n.scores.is_empty(), "a new round starts clean")
 	n._menu("title"); await wait(2); fail(game().hud._start_b.go.text == "Tee off", "nothing to carry on")
+	n = game(); n._menu("fresh"); await wait(1); n.scores.assign([4, 4, 4, 4, 4, 4, 4, 4, 4, 4, 4, 4, 4, 4, 4, 4, 4]); n.hole = 17; n.new_hole(); n.strokes = 4; n.phase = "wait"; n._holed(); await wait(2)
+	fail(n.hud.round_end.visible and Input.mouse_mode == Input.MOUSE_MODE_VISIBLE, "the page after the round, with the pointer free"); n.hud.round_end.find_children("*", "Button", true, false).filter(func(b: Button) -> bool: return b.text == "Exit to main menu")[0].pressed.emit(); await wait(3)
+	fail(game() != n and game().phase == "menu" and game().hud._start_b.go.text == "Tee off", "its button leads to the title screen, with nothing left to carry on"); n = game(); n._menu("fresh"); await wait(1); n._menu("title"); await wait(2)
 	for arg in OS.get_cmdline_user_args(): # with a matchmaking server: leaving a group keeps your own round
 		if not arg.begins_with("ws://"): continue
 		Net.server = arg; Net.ice = {}; n = game(); n._menu("go"); n.strokes = 4; n.in_hand = false; n.ball.x = 5; n.ball.z = -110; n._menu("title"); await wait(2); n = game()
