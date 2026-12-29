@@ -506,13 +506,14 @@ func _menu() -> void:
 		v.add_child(b); _menu_b[q[0]] = b
 	_news()
 
-const SENS := {camera = "Camera sensitivity", swing = "Swing sensitivity"}
-var _sens := {camera = [], swing = []} ## every slider for the mouse, with its percentage
+const SENS := {camera = "Camera sensitivity", swing = "Swing sensitivity", putting = "Putting sensitivity"}
+var _sens := {camera = [], swing = [], putting = []} ## every slider for the mouse, with its percentage
 ## The mouse sensitivities as sliders, for Options and the list of keys.
-func sens_rows(to: Container, wide: int) -> void:
+func sens_rows(to: Container, wide: int, explained := true) -> void:
 	for k: String in SENS: _sens_row(k, to, wide)
+	if not explained: return
 	var said := _label(15, 500, PALE); said.modulate.a = .8; to.add_child(said)
-	said.text = "Camera: looking around on foot and in the buggy, the rangefinder, aiming, and choosing spin or a shot type.\nSwing: only the club, for full shots and putts. Tuning in your swing sets it. If your swings then read a little slow, put it up by 1 or 2."
+	said.text = "Camera: looking around on foot and in the buggy, the rangefinder, aiming, and choosing spin or a shot type.\nSwing: every club but the putter. Tuning in your swing sets it. If your swings then read a little slow, put it up by 1 or 2."
 
 func _sens_row(k: String, to: Container, wide: int) -> void:
 	var r := HBoxContainer.new(); r.add_theme_constant_override("separation", 16); to.add_child(r)
