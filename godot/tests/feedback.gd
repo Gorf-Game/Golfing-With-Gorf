@@ -25,7 +25,8 @@ func _ready() -> void:
 						seen[f.title] = seen.get(f.title, 0) + 1
 						var ok := absf(f.speed - g.sw.rate) < 1e-9 and f.struck and f.visible and f.trace.size() > 2
 						if c == Ball.PUTTER: ok = ok and (f.title == "On line") == (absf(rad_to_deg(asin(side))) < .5) and (f.title == "On line" or f.title == ("Pushed " if side * way > 0 else "Pulled ") + ("right" if side > 0 else "left"))
-						elif f.title == "Topped": ok = ok and g.bat().get("shot") == "deck" and up < 3
+						elif f.title == "Topped": ok = ok and (g.bat().get("shot") == "deck" or f.speed > Swing.HARD) and up < 3 # a swing far too hard may do that with any club
+						elif f.title == "Pure": ok = ok and f.speed > Swing.HARD and absf(turn) < 3.5
 						elif f.title == "Thin": ok = ok and g.bat().get("shot") == "deck"
 						elif f.title in ["Fade", "Slice"]: ok = ok and turn * way > 0
 						elif f.title in ["Draw", "Hook"]: ok = ok and turn * way < 0

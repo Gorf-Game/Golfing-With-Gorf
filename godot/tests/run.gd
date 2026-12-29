@@ -6,7 +6,7 @@ class Flat extends Ball: ## a ball on an endless flat field
 	func _surface(_x: float, _z: float) -> String: return on
 	func _slope(_x: float, _z: float) -> Vector2: return Vector2.ZERO
 ## the least and most yards a full shot may run on after it lands
-const REAL := {"0 fairway": [28, 40], "0 rough": [12, 24], "0 deep": [2, 9], "0 sand": [0, 4], "3 fairway": [17, 30], "6 fairway": [10, 17], "6 green": [10, 18], "9 green": [5, 10], "11 green": [2, 6], "12 green": [0, 4], "6 deep": [0, 3], "6 sand": [0, 2]}
+const REAL := {"0 fairway": [14, 28], "0 rough": [5, 14], "0 deep": [1, 6], "0 sand": [0, 4], "3 fairway": [9, 20], "6 fairway": [6, 13], "6 green": [6, 13], "9 green": [3, 8], "11 green": [2, 6], "12 green": [0, 4], "6 deep": [0, 3], "6 sand": [0, 2]}
 func _ready() -> void:
 	var bad := 0
 	print("%-15s %-8s carry  first hop  hops  skid+roll  time on ground (yards, seconds)" % ["club", "lands on"])

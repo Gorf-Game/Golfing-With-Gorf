@@ -23,11 +23,16 @@ func swipe(s: Swing, c: int, share: float, px: float, fps := 60) -> Swing:
 	return s
 
 ## How far a full swing goes and how far right it ends up, in yards.
-func hit(c: int, rate: float, fate: float, off := 0.0) -> Vector2:
+func hit(c: int, rate: float, fate: float, off := 0.0, chance := .5) -> Vector2:
 	var w := Swing.new(); w.club = Ball.CLUBS[c]; w.top = w.max_back(); w.rate = rate; w.off = off
-	var b := Flat.new(); b.y = Ball.RADIUS; w.strike(b, 0, 0, 0, "fairway", 0, fate)
+	var b := Flat.new(); b.y = Ball.RADIUS; w.strike(b, 0, 0, 0, "fairway", 0, fate, chance)
 	while b.moving and b.time < 44: b.step(1.0 / 240)
 	return Vector2(b.x, -b.z) * Course.YD
+
+func hit_kind(rate: float, chance: float) -> String:
+	var w := Swing.new(); w.club = Ball.CLUBS[0]; w.top = w.max_back(); w.rate = rate
+	var r := w.strike(Flat.new(), 0, 0, 0, "fairway", 0, 0, chance)
+	return "top" if r.thin >= Swing.TOPPED else "pure" if r.pure else ""
 
 func _ready() -> void:
 	Course.pin = Vector2(9000, 9000)
@@ -35,9 +40,9 @@ func _ready() -> void:
 		var s := Swing.new(); s.learns = true; var most := 0.0; var n := 0
 		for i in 5: swipe(s, 0, 1, px * [1.1, .85, 1.0, 1.2, .95][i], [60, 165][i % 2]); most = maxf(most, s.rate); n = s.learn()
 		check(n == 5 and most <= 1 and not s.learning(), "a mouse at %d px a second: known after five swings, and none of them was too hard" % px)
-		var got := [.5, .9, 1.0, 1.1, 1.25, 1.4].map(func(k: float) -> float: return swipe(s, 0, 1, px * k, 165).rate)
+		var got := [.5, .9, 1.0, 1.1, 1.25, 1.4, 2.1].map(func(k: float) -> float: return swipe(s, 0, 1, px * k, 165).rate)
 		check(absf(got[2] - 1) < .02 and got[1] >= .945 and got[3] <= 1.055, "your usual swing is %d%%, a tenth slower or faster %d%% and %d%%" % [got[2] * 100, got[1] * 100, got[3] * 100])
-		check(got[0] > .4 and got[0] < .65 and got[4] > 1.08 and got[4] < 1.17 and got[5] > 1.15, "half as fast is %d%%, a quarter faster %d%%, and 1.4 times %d%%" % [got[0] * 100, got[4] * 100, got[5] * 100])
+		check(got[0] > .4 and got[0] < .65 and got[4] > 1.08 and got[4] < 1.17 and got[5] > 1.15 and got[6] > 1.45, "half as fast is %d%%, a quarter faster %d%%, 1.4 times %d%% and twice as fast %d%%" % [got[0] * 100, got[4] * 100, got[5] * 100, got[6] * 100])
 		check(s.learn() == 0 and s.usual[1].size() == 5 and s.usual[0].is_empty(), "and it is not learnt again")
 		for i in 5: swipe(s, 12, .2, px * .4); s.learn()
 		check(absf(swipe(s, 12, .2, px * .4).rate - 1) < .02 and absf(swipe(s, 0, 1, px).rate - 1) < .02, "short swings have a usual speed of their own")
@@ -53,6 +58,18 @@ func _ready() -> void:
 			for v: Vector2 in all: side += absf(v.x) / 21; far += v.y / 21; fair += int(absf(v.x) < 16)
 			print("     %s at %d%%: straight %.0f yd, on average %.0f yd and %.0f aside, worst %.0f yd and %.0f aside, %d of 21 within 16 yd" % [n, r * 100, hit(c, r, 0).y, far, side, all[20].y, all[20].x, fair])
 			check(hit(c, r, 0).y > full.y + 1 and all[20].y < hit(c, r, 0).y and absf(all[20].x + all[0].x) < 1 and side > 0, "a gamble at %d%%" % (r * 100))
+	var full := hit(0, 1, 0).y
+	var bit := range(-10, 11).map(func(i: int) -> Vector2: return hit(0, 1.1, i / 10.0))
+	check(bit.all(func(v: Vector2) -> bool: return absf(v.x) < 10 and v.y > full), "110%% is forgiven: %.0f to %.0f yd further, and never more than %.0f aside" % [bit[0].y - full, bit[10].y - full, absf(bit[20].x)])
+	var pure := hit(0, 1.5, 1, 0, .99); var top := hit(0, 1.5, 0, 0, .01)
+	check(pure.y > 300 and pure.y < 312 and absf(pure.x) < 1, "the hardest swing of all, struck pure, goes %.0f yd" % pure.y)
+	check(top.y < 80 and hit(6, 1.5, 0, 0, .01).y < 60, "and topped %.0f" % top.y)
+	check(absf(hit(0, 1.5, 0).y - hit(0, 1.2, 0).y) < .1 and absf(hit(0, 1.5, 1).x) > absf(hit(0, 1.2, 1).x) + 10, "most often it is no longer than at 120%, only wilder")
+	check(hit(0, 1.2, 0, 0, 0) == hit(0, 1.2, 0, 0, 1), "none of that up to 120%")
+	var usually := [0, 0]
+	for i in 1000: usually[0] += int(hit_kind(1.5, i / 1000.0) == "top"); usually[1] += int(hit_kind(1.5, i / 1000.0) == "pure")
+	check(absi(usually[0] - 330) < 5 and absi(usually[1] - 100) < 5, "at 150%% it is topped %d times in 1000 and pure %d times" % usually)
+	var putter := Swing.new(); check(swipe(putter, Ball.PUTTER, .5, 9000).rate <= 1.2, "a putt never counts as more than 120%")
 	# in the game
 	var g: Node3D = load("res://main.tscn").instantiate(); add_child(g); g.set_process(false)
 	g.sw.forget(); g.scores.clear(); g.hole = 0; g.new_hole(); g._menu("go"); g.set_wind(Vector2.ZERO)
