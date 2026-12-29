@@ -41,6 +41,7 @@ func _ready() -> void:
 	fail(Course.mats.size() == 8 and g.phase == "aim", "the button takes you to a mat"); t(60)
 	fail(g.ball.x == Course.mats[g.mat].x and Course.surface(g.ball.x, g.ball.z) == "fairway" and absf(g.ball.y - Course._mesh(g.ball.x, g.ball.z) - Bays.LIFT - Ball.RADIUS) < .001, "the ball lies on it")
 	fail(g.club == Ball.IRON_7 and g.aim == 0, "a 7 iron, straight ahead")
+	fail(g.ball.wind == Vector2.ZERO and g.hud.wind.text == "No wind" and not g.hud.arrow.visible, "no wind here")
 	for h: Dictionary in Course.holes: # what you came to see
 		var eye: Vector3 = g.eye; var clear := true; var top := Course.ground(h.pin.x, h.pin.y) + .3
 		for i in range(1, 100): if Course.ground(lerpf(eye.x, h.pin.x, i / 100.0), lerpf(eye.z, h.pin.y, i / 100.0)) > lerpf(eye.y, top, i / 100.0): clear = false
