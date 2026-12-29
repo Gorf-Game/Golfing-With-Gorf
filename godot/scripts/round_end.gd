@@ -3,6 +3,7 @@ class_name RoundEnd extends ColorRect
 var card := Card.new()
 var again: Button ## another round. In a group only the host has it
 var lists: Button ## leads to the leaderboards
+var career: Button ## leads to your statistics
 var _hud: Hud
 var _title: Label
 var _text: Label
@@ -28,6 +29,7 @@ func _ready() -> void:
 	var row := HBoxContainer.new(); row.alignment = BoxContainer.ALIGNMENT_CENTER; row.add_theme_constant_override("separation", 12); v.add_child(row)
 	again = _hud._button("Play again", Hud.MAIN); again.pressed.connect(func() -> void: _hud.pressed.emit("fresh")); row.add_child(again)
 	lists = _hud._button("Leaderboards", Hud.DARK); lists.visible = Online.on(); lists.pressed.connect(func() -> void: _hud.pressed.emit("board")); row.add_child(lists)
+	career = _hud._button("Career", Hud.DARK); career.pressed.connect(func() -> void: _hud.pressed.emit("career")); row.add_child(career)
 	var out := _hud._button("Exit to main menu", Hud.DARK); out.pressed.connect(func() -> void: _hud.pressed.emit("title")); row.add_child(out)
 	resized.connect(_fit)
 

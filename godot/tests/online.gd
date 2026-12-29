@@ -33,7 +33,7 @@ func _ready() -> void:
 	Online.key = "test"; Online.base = "http://127.0.0.1:" + args[0]
 	DirAccess.remove_absolute(ProjectSettings.globalize_path(Online.FILE))
 	g = load("res://main.tscn").instantiate(); add_child(g); g.introduced = true; g.set_process(false); g.party.set_process(false); Sfx.muted = true
-	if to: get_window().mode = Window.MODE_WINDOWED; get_window().size = Vector2i(1280, 720); g._scale(); g.quality = 0; g._options(); await snap("title")
+	if to: get_window().mode = Window.MODE_WINDOWED; get_window().size = Vector2i(1280, 720); g._scale(); g.quality = 0; g._options(); g.hud.offer(11, 2); await snap("title"); g.hud.offer(0)
 	var o: Online = g.online; var b: Board = g.hud.board; var tail := str(randi() % 90000 + 10000); var mine := "Tess " + tail
 	g._invite(); ok(b.visible and b._none.is_visible_in_tree() and b._done.text == "Not now", "it asks whether you want to join"); await snap("invite")
 	b._done.pressed.emit(); g._invite(); ok(not b.visible, "Not now closes it, and it does not ask again"); o.asked = false; o._load(); ok(o.asked, "nor the next time you play")
