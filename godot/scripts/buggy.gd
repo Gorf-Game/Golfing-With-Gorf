@@ -35,6 +35,7 @@ func _ready() -> void:
 	var bag: Node3D = load("res://assets/meshes/bag.scn").instantiate()
 	bag.transform = Transform3D(Basis(Vector3.RIGHT, .06), Vector3(.22, .69, 1.04)) # leaning back a little
 	add_child(bag)
+	Dash.fit(self)
 	wheel = m.find_child("sw", true, false)
 	for i in 4: _wheels.append([m.find_child("h%d" % i, true, false), m.find_child("w%d" % i, true, false)])
 

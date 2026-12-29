@@ -23,6 +23,7 @@ var scores: Array[int] = [] ## strokes on each hole you have finished
 var in_hand := true ## the ball is in your pocket until you tee it up
 var totals: Array[int] = [] ## finished rounds
 var buggy: Buggy
+var dash: Dash ## the scorecard and the map in the buggies
 var held: Held
 var paused := false
 var party: Party
@@ -118,6 +119,7 @@ func _ready() -> void:
 	buggy = Buggy.new(); add_child(buggy)
 	cam = Camera3D.new(); cam.near = .06; cam.far = 2500; cam.cull_mask &= ~World.MIRRORED; add_child(cam)
 	held = Held.new(); add_child(held)
+	dash = Dash.new(); add_child(dash)
 	party = Party.new(); party.main = self; add_child(party)
 	party.changed.connect(func() -> void: hud.lobby(party))
 	party.began.connect(_begin)
@@ -2167,6 +2169,27 @@ var aboard := "" ## whose buggy you are a passenger in
 func cart() -> Buggy:
 	return party.players[aboard].buggy if aboard and party.players.has(aboard) else buggy
 
+func _by_a_buggy() -> bool:
+	if buggy.gap(P.x, P.z) < Dash.NEAR: return true
+	for o: Other in party.players.values(): if o.visible and o.buggy.gap(P.x, P.z) < Dash.NEAR: return true
+	return false
+
+## What the scorecard and the map in the buggy should say. Far from your own you read them in a friend's, but the hole and the scores are the same.
+func _tell_dash() -> void:
+	var m := dash.map
+	var c := cart()
+	m.hole = hole
+	m.cart = Vector2(c.x, c.z)
+	m.facing = c.yaw
+	m.ball = Vector2(ball.x, ball.z) if not in_hand else Vector2.INF
+	m.pin = Course.pin
+	m.others = hud.map.others
+	var k := dash.card
+	k.hole = hole
+	k.players = [] if Course.mats else _rows()
+	k.tally = party.standing().t if not Course.mats and party.match_play() else {}
+	k.range_words.assign(["Balls hit: %d" % hits, "Longest: " + (Course.dist_text(longest) if longest > 0 else "none yet")] if Course.mats else [])
+
 func ride() -> void:
 	if phase == "roam":
 		var lift_with := party.lift_near(P, minf(4.5, buggy.gap(P.x, P.z))) if party.on else ""
@@ -2496,6 +2519,7 @@ func _show(dt: float) -> void:
 		m.buggy = Vector2(buggy.x, buggy.z) if phase != "drive" or aboard else Vector2.INF
 		m.ball = Vector2(ball.x, ball.z) if not in_hand else Vector2.INF
 		m.target = Course.mats[mat] if Course.mats and walking else Vector2(here().tx, here().tz) if in_hand and walking else Course.pin
+	dash.follow(dt, phase == "drive" or phase == "roam" and _by_a_buggy(), _tell_dash)
 	hud.map.visible = walking or phase in ["aim", "wait"] and club != Ball.PUTTER
 	var read := putt and (phase in ["aim", "swing", "back"] or phase == "wait" and ball.moving) and Course.d_green(ball.x, ball.z) < 6 or walking and Course.d_green(P.x, P.z) < 9
 	if read and not ball.moving: read = _net(walking)
