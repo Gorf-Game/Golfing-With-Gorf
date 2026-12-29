@@ -2,7 +2,7 @@ class_name Feedback extends Control
 ## The swing panel in the bottom right: how fast you swing, where the club head travels, and how the ball will curve.
 ## It follows the swing live, then keeps the last shot until you step up again.
 
-const SIZE := Vector2(272, 268)
+const SIZE := Vector2(272, 290)
 const INK := Color("20281f")
 const PALE := Color("f4f1e8")
 const GOOD := Color("a9d67c")
@@ -21,6 +21,9 @@ var struck := false
 var curve := 0.0 ## -1 hook to 1 slice
 var start := 0.0 ## degrees right of the aim
 var hit_off := 0.0
+var launch := 0.0 ## degrees up that it left at
+var high := 0.0 ## the highest it has been, in metres
+var back := 0.0 ## how far the club was taken back, as a share of the furthest
 var title := ""
 var reason := ""
 var _bold := Hud.font(600)
@@ -33,7 +36,7 @@ func _init() -> void:
 	visible = false
 
 func clear() -> void:
-	speed = 0; at = Vector2.ZERO; trace.clear(); struck = false; curve = 0; start = 0; hit_off = 0; title = ""; reason = ""
+	speed = 0; at = Vector2.ZERO; trace.clear(); struck = false; curve = 0; start = 0; hit_off = 0; high = 0; title = ""; reason = ""
 
 ## How much this club forgives: much less for a driver off the ground.
 func _know(sw: Swing) -> void:
@@ -61,6 +64,9 @@ func result(sw: Swing, r: Dictionary) -> void:
 	speed = sw.rate
 	hit_off = sw.off
 	start = r.start
+	launch = r.launch
+	back = minf(sw.top / sw.max_back(), 1)
+	high = 0
 	curve = 0.0 if putt else clampf(r.tilt / (48.0 if sw.club.h == "wood" else 40.0), -1, 1)
 	if putt:
 		title = "On line" if absf(start) < .5 else ("Pushed " if start * way > 0 else "Pulled ") + ("right" if start > 0 else "left")
@@ -81,6 +87,10 @@ func result(sw: Swing, r: Dictionary) -> void:
 		if r.thin >= .3: reason = "Hit thin: " + ("swung too hard" if sw.rate > 1.1 and absf(hit_off) <= bend else "too far out" if hit_off > lane else "pulled in" if hit_off < -lane else "swung too hard" if sw.rate > HARD else "a poor lie for a driver")
 	queue_redraw()
 
+## The ball is this far above where it lay.
+func rise(to: float) -> void:
+	high = maxf(high, to)
+
 func _speed_colour() -> Color:
 	if putt: return GOOD if speed >= .9 and speed <= 1.1 else PALE if speed < .9 else WARN
 	return PALE if speed < .95 else GOOD if speed <= HARD + .0001 else WARN
@@ -94,6 +104,7 @@ func _draw() -> void:
 	_dial(Vector2(74, 72))
 	_shape(Vector2(200, 72))
 	_strip(Rect2(14, 134, SIZE.x - 28, 78))
+	if struck and not putt: _word("Launch %d°   %sBack %d%%" % [roundi(launch), "Height %s   " % Course.dist_text(high) if high > .5 else "", roundi(back * 100)], Vector2(SIZE.x / 2, SIZE.y - 35), 15, true)
 	_word(reason if struck else "Target on the " + ("left" if way > 0 else "right"), Vector2(SIZE.x / 2, SIZE.y - 13), 15)
 
 func _dial(c: Vector2) -> void:

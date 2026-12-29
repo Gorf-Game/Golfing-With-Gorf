@@ -4,6 +4,7 @@ class_name Tune extends PanelContainer
 
 const FULL := Vector2(.65, 1) ## how far back a full swing goes here, as a share of the furthest. In between it could be either
 const SHORT := Vector2(.08, .45)
+const AIM := [Vector2(.94, 1), Vector2(.225, .305)] ## what to aim for in each: all the way back, as a full shot needs, and the middle
 const CLUB := [Ball.IRON_7, 11, Ball.IRON_7] ## what each step is done with: a 7 iron, and a sand wedge for the short ones
 
 var step := 0 ## 0: full swings, 1: short ones, 2: all done, swing as you like
@@ -40,8 +41,8 @@ func tell(what: String) -> void:
 func _turn_to(to: int, way: float) -> void:
 	step = to; count = 0
 	var ways := ["right", "left"] if way > 0 else ["left", "right"]
-	_how.text = ["Take five full practice swings at the speed that feels normal to you. Hold the left button, sweep %s until the bar is in the green, then swipe %s." % ways,
-		"Now five short ones, as for a chip. Take the club back only as far as the green, and swing through gently.",
+	_how.text = ["Take five full practice swings at the speed that feels normal to you. Hold the left button, sweep %s until the bar is full, then swipe %s." % ways,
+		"Now five short ones, as for a chip. Take the club back only as far as the dark green, and swing through gently.",
 		""][step]
 	_key.text = "Esc: done" if step == 2 else "Esc: skip"
 	_view.queue_redraw()
@@ -77,6 +78,8 @@ func _paint() -> void:
 	var zone := SHORT if step == 1 else FULL
 	_view.draw_rect(Rect2(zone.x * wide, 6, (zone.y - zone.x) * wide, 6), Color(Feedback.GOOD, .45))
 	if _back > .01: _view.draw_rect(Rect2(0, 6, clampf(_back, 0, 1) * wide, 6), Feedback.GOOD if _back >= zone.x and _back <= zone.y + .03 else Hud.PALE)
+	var mark: Vector2 = AIM[step]
+	_view.draw_rect(Rect2(mark.x * wide, 3, (mark.y - mark.x) * wide, 12), Hud.AIM) # over the bar, so that it stays in sight
 	for i in Swing.LEARN:
 		var dot := Vector2(wide / 2 + (i - (Swing.LEARN - 1) / 2.0) * 24, 26)
 		if i < count: _view.draw_circle(dot, 6, Feedback.GOOD, true, -1, true)

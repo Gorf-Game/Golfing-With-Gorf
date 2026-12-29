@@ -27,6 +27,8 @@ func shot(share := 1.0) -> void:
 		if g.sw.done: break
 		g.move(-g.sw.ref_speed() * 1.02 / 60 / (Swing.PUTT if g.sw.club.putt else Swing.FULL), 0); t(1)
 	key(KEY_SPACE, false)
+func check_mark(from: float, what: String) -> void:
+	t(1); fail(g.hud._aim_at.visible and absf(g.hud._aim_at.position.x / 320 - from) < .01, "the bar marks " + what)
 func rest() -> void:
 	for i in 2400:
 		if not g.ball.moving and g.phase != "swing": return
@@ -50,6 +52,10 @@ func _ready() -> void:
 	fail("Ball 2" in g.hud.sub.text and "Longest" in g.hud.sub.text, g.hud.sub.text)
 	g.set_club(0); shot(); t(100); fail(g.ball.moving, "a drive in the air"); tap(KEY_SPACE); t(40); fail(g.phase == "aim" and not g.ball.moving and g.club == 0, "a click fetches the next one at once")
 	shot(); rest(); print(g.hud.big.text, " | ", g.hud.small.text.replace("\n", " / ")); fail(g.shots[-1].d > 190, "a drive goes %d yd" % (g.shots[-1].d * Course.YD)); t(200)
+	var p: Feedback = g.hud.feedback # and the panel says how high it went
+	g.set_wind(Vector2.ZERO); g.aim = 0.0; g.set_club(0); g.aids(); check_mark(.94, "all the way back"); shot(); check_mark(.79, "a perfect speed"); rest(); fail(absf(p.launch - 12.5) < 1.5 and p.high > 12 and p.high < 35 and p.back > .99 and "back" not in g.hud.gauge.text, "a drive leaves at %.1f° and climbs %d yd, off a full backswing" % [p.launch, p.high * Course.YD]); var far: float = g.shots[-1].d; t(260)
+	g.set_club(0); g.aids(); shot(.6); t(2); fail(p.back < .94 and "%d%% back" % roundi(p.back * 100) in g.hud.gauge.text, g.hud.gauge.text); rest(); fail(g.shots[-1].d < far - 10, "a perfect speed off a short backswing goes %d yd less" % ((far - g.shots[-1].d) * Course.YD)); t(260)
+	g.set_club(Ball.PUTTER); g.aids(); t(2); fail(not g.hud._aim_at.visible, "a putt has no mark"); g.set_club(Ball.IRON_7)
 	var hit := {}
 	for i in 30: # a lot of balls, all ways
 		g.set_club(i % 13); g.aim = randf_range(-.35, .35); g.aids(); shot(randf_range(.5, 1)); rest(); hit[Course.surface(g.ball.x, g.ball.z)] = true; t(260)

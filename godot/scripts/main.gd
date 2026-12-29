@@ -1284,6 +1284,7 @@ func _impact() -> void:
 	ball.dry = from
 	strokes += 1
 	carry = -1
+	_hit_y = ball.y
 	_hit_at = time
 	if Course.mats:
 		hits += 1
@@ -1299,6 +1300,11 @@ func _impact() -> void:
 		shake = maxf(shake, .5 + eff * .7)
 	elif lie in ["rough", "deep"]: # and tears through grass
 		shake = maxf(shake, eff * (1.1 if lie == "rough" else 1.6))
+
+## A perfect speed is not yet a full shot: it also needs a full backswing.
+func _short_of_full() -> String:
+	var back := sw.top / sw.max_back()
+	return ", %d%% back" % roundi(back * 100) if not sw.club.putt and back < .94 else ""
 
 ## Your first few swings show how fast you swing, and that is 100% from then on.
 func _learn() -> void:
@@ -1635,6 +1641,7 @@ var target := 0 ## the green you play at, or that the ball is nearest to
 var mat := 3 ## the one you hit from
 var hits := 0
 var longest := 0.0
+var _hit_y := 0.0 ## and how high it lay
 var carry := -1.0 ## how far the last ball flew. Below nought while it is in the air
 var _hit_at := 0.0
 var _same := {} ## the club and the line of the last ball, for the next one
@@ -2398,8 +2405,10 @@ func _show(dt: float) -> void:
 	hud.track.modulate.a = 1.0 if swinging or flying or phase == "aim" else 0.0
 	var top := sw.top if sw.w < -1 else sw.a
 	hud.set_fill(sw.rate / Swing.MOST if flying or practice and sw.done else top / sw.max_back() if swinging else 0.0)
+	hud.set_mark(Vector2.ZERO if phase == "drive" or bat().putt else Vector2(1 - Swing.CLEAN, 1 + Swing.CLEAN) / Swing.MOST if flying or practice and sw.done else Tune.AIM[1 if tuning and hud.tune.step == 1 else 0])
+	if ball.moving and not ball.landed and not putt: hud.feedback.rise(ball.y - _hit_y)
 	if tuning and (phase != "swing" or sw.done and hud.tune.step < 2): hud.gauge.text = "Click to swing"
-	elif flying or practice and sw.done: hud.gauge.text = "Swing speed %d%%%s" % [roundi(sw.rate * 100), ", perfect" if Swing.perfect(sw.rate) else ""]
+	elif flying or practice and sw.done: hud.gauge.text = "Swing speed %d%%%s" % [roundi(sw.rate * 100), ", perfect" if Swing.perfect(sw.rate) else ""] + _short_of_full()
 	elif aboard: hud.gauge.text = Keys.fill("{ride} to get out") if _cart_v < 1.5 else "%d mph" % roundi(_cart_v * 2.237)
 	elif phase == "drive":
 		var b := buggy
