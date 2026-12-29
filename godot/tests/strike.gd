@@ -24,7 +24,12 @@ func _ready() -> void:
 					if now > n: led.append(t); n = now
 				var gap: float = hit - led[0] if led.size() == 1 else -1.0
 				check("%s, back %.1f, down in %.2f s, %d fps: the swing sound starts %.0f ms before the hit, and is %.0f ms long" % [kind, q[0], q[1], fps, gap * 1000, Sfx.LEAD[kind] * 1000], led.size() == 1 and absf(gap - Sfx.LEAD[kind]) < .035)
-		Sfx.strike(clubs[0], 1, "fairway", 0); check(kind + " hits", playing("hit" + kind).size() == 1)
+		Sfx.strike(clubs[0], 1, "fairway", 0); check(kind + " hits", playing("hit" + kind).size() == 1 and playing("perfect").is_empty())
+		Sfx.strike(clubs[0], 1, "fairway", 0, 1.0, true); check("  and a perfect one has more to it", playing("hit" + kind).size() == 2 and playing("perfect").size() == 1)
+		for p in Sfx.get_children(): if p is AudioStreamPlayer and not p in Sfx._run.values(): p.free()
+		for q: Array in [[1.0, 0.0, true], [.95, 0.0, true], [1.05, 0.0, true], [.9, 0.0, false], [1.1, 0.0, false], [1.0, .05, false], [1.0, -.05, false]]: # speed, how far off line
+			var s := Swing.new(); s.club = clubs[0]; s.reset(); s.top = s.max_back(); s.rate = q[0]; s.off = q[1]
+			check("  %d%%, %.0f cm off line: %s" % [q[0] * 100, q[1] * 100, "perfect" if q[2] else "not perfect"], s.strike(Ball.new(), 0, 0, 0, "fairway", 0).perfect == q[2])
 	for q: Array in [["normal", "iron"], ["punch", "iron"], ["splash", "iron"], ["flop", "putt"], ["bump", "putt"]]:
 		var c := {putt = false, l = 56.0, h = "wedge", shot = q[0]}
 		check("a wedge's %s sounds like the %s" % q, Sfx.kind_of(c) == q[1])
@@ -32,6 +37,8 @@ func _ready() -> void:
 		Sfx.strike(c, .8, "fairway", 0); check("  and is heard", playing("hit" + q[1]).size() == 1)
 	for p in Sfx.get_children(): if p is AudioStreamPlayer and not p in Sfx._run.values(): p.free()
 	Sfx.strike(Ball.CLUBS[Ball.PUTTER], .5, "green", 0); check("the putter hits", playing("hitputt").size() == 1)
+	var pw := Swing.new(); pw.club = Ball.CLUBS[Ball.PUTTER]; pw.reset(); pw.top = 1; pw.rate = 1
+	check("and a putt is never called perfect", not pw.strike(Ball.new(), 0, 0, 0, "green", 0).perfect)
 	var w := Swing.new(); w.club = Ball.CLUBS[Ball.PUTTER]; w.reset(); w.top = 1; w.a = .05; w.w = -3
 	Sfx.swing(w); check("and makes no sound before it", ["todriver", "towood", "toiron"].all(func(n: String) -> bool: return playing(n).is_empty()))
 	check("nine songs from real birds, three splashes for the ball", Sfx._all.bird.size() == 9 and Sfx._all.plunge.size() == 3)

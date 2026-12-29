@@ -112,7 +112,7 @@ func struck(c: Dictionary, lie: String, r: Dictionary) -> void:
 	var sw: Swing = m.sw
 	var bent := 48.0 if c.h == "wood" else 40.0
 	var shape: float = 0.0 if c.putt else clampf((r.path_tilt + r.hard_tilt) * sw.way / bent, -1, 1)
-	var flags := (PURE if r.pure else 0) | (TOPPED if r.thin >= Swing.TOPPED else 0) | (PERFECT if not c.putt and absf(shape) < .12 and Swing.perfect(sw.rate) else 0)
+	var flags := (PURE if r.pure else 0) | (TOPPED if r.thin >= Swing.TOPPED else 0) | (PERFECT if r.perfect else 0)
 	now.sh.append([m.club, c.get("shot", "normal"), "tee" if Course.d_tee(b.x, b.z) < 0 else lie, m.strokes, _r(b.x), _r(b.z), _r(b.to_pin()), 0, 0, 0, "", 0, -1, 0,
 		roundi(sw.rate * 100), roundi(sw.top / sw.max_back() * 100), roundi(shape * 100), flags, 0, _r(m.aim, .001)])
 

@@ -1396,7 +1396,7 @@ func _impact() -> void:
 	shot = "normal"
 	_path.clear()
 	shake = 0.0 if c.putt else eff
-	Sfx.strike(c, eff, "fairway" if peg else lie, r.u)
+	Sfx.strike(c, eff, "fairway" if peg else lie, r.u, 1.0, r.perfect or r.pure)
 	if c.putt: return
 	if lie == "sand": # the club thumps down into it
 		shake = maxf(shake, .5 + eff * .7)
