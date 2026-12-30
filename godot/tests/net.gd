@@ -7,7 +7,7 @@ func _ready() -> void:
 	var a := OS.get_cmdline_user_args(); Net.server = a[0].get_slice("|", 0); Net.boards = Array(a[0].get_slice("|", 1).split(",")) if "|" in a[0] else Net.BOARDS; Net.ice = {}
 	n.failed.connect(func(w: String) -> void: print(a[1], " FAILED ", w); get_tree().quit())
 	n.joined.connect(func() -> void: print(a[1], " joined at %.1f" % t))
-	add_child(n); n.mine = {"n": a[1]}
+	add_child(n); n.mine = {"n": a[1]}; n.room = 4
 	n.start(a[3], a[2] == "host")
 func _process(dt: float) -> void:
 	t += dt

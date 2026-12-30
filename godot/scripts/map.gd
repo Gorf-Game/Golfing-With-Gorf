@@ -4,6 +4,7 @@ var big := false
 var me := Vector2.ZERO
 var facing := 0.0
 var buggy := Vector2.INF
+var carts: Array = [] ## those that everyone shares
 var hole := 0
 var target := Vector2.ZERO ## the next tee, or the pin
 var ball := Vector2.INF
@@ -95,7 +96,7 @@ func _draw() -> void:
 	if not big: goal = mid + (goal - mid).limit_length(mid.x - 9)
 	draw_line(to.call(me), goal, Color(PALE, .55), 1.5, true)
 	draw_arc(goal, 6, 0, TAU, 20, Color("ff6a55"), 2.5, true)
-	if buggy != Vector2.INF: draw_rect(Rect2(to.call(buggy) - Vector2(4, 4), Vector2(8, 8)), Color("ffd166"))
+	for c: Vector2 in carts + ([buggy] if buggy != Vector2.INF else []): draw_rect(Rect2(to.call(c) - Vector2(4, 4), Vector2(8, 8)), Color("ffd166"))
 	if ball != Vector2.INF: draw_circle(to.call(ball), 3.5, Color.WHITE, true, -1, true)
 	for o: Array in others:
 		var p: Vector2 = to.call(o[0])
@@ -132,12 +133,12 @@ func _bars() -> void:
 	draw_string(_font, Vector2(size.x - 14 - _wide(on, 15), 22), on, HORIZONTAL_ALIGNMENT_LEFT, -1, 15, PALE)
 	var x := 22.0
 	var y := size.y - BAR / 2
-	for q: Array in [["You", true], ["Your ball", ball != Vector2.INF], ["Your buggy", buggy != Vector2.INF], ["Your mat" if Course.mats and target != Course.pin else "Next tee" if target != Course.pin else "The pin", true]]:
+	for q: Array in [["You", true], ["Your ball", ball != Vector2.INF], ["Your buggy", buggy != Vector2.INF], ["A buggy", not carts.is_empty()], ["Your mat" if Course.mats and target != Course.pin else "Next tee" if target != Course.pin else "The pin", true]]:
 		if not q[1]: continue
 		match q[0]:
 			"You": draw_colored_polygon([Vector2(x, y - 8), Vector2(x + 6, y + 6), Vector2(x - 6, y + 6)], PALE)
 			"Your ball": draw_circle(Vector2(x, y), 4, Color.WHITE, true, -1, true)
-			"Your buggy": draw_rect(Rect2(x - 4, y - 4, 8, 8), Color("ffd166"))
+			"Your buggy", "A buggy": draw_rect(Rect2(x - 4, y - 4, 8, 8), Color("ffd166"))
 			_: draw_arc(Vector2(x, y), 6, 0, TAU, 20, Color("ff6a55"), 2.5, true)
 		draw_string(_font, Vector2(x + 12, y + 5), q[0], HORIZONTAL_ALIGNMENT_LEFT, -1, 14, PALE)
 		x += 12 + _wide(q[0], 14) + 28

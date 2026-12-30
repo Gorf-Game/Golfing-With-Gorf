@@ -1,6 +1,6 @@
 class_name Other extends Node3D
 ## Another golfer as you see them: the body, the club, their ball, their buggy and a name tag, all posed from the news they send.
-const COL := [Color("c2903f"), Color("4f7391"), Color("8a5570"), Color("ddd5c3")]
+const COL := [Color("c2903f"), Color("4f7391"), Color("8a5570"), Color("ddd5c3"), Color("c23f33"), Color("35b5a8"), Color("f08fb8"), Color("6f5fd0")]
 enum {X, LIFT, ## how high their feet are, or below 0 how far they crouch
 	 Z, YAW, PITCH, BX, BY, BZ, CX, CY, CZ, CYAW, STEER, A, HAND, STEP, AIM, OFF, OX, OZ, SIZE} ## what v holds
 const ANGLES := [YAW, CYAW, AIM]
@@ -13,7 +13,9 @@ var hits := -1
 var sunk := false ## their ball is in the water
 var v: Array = []
 var buggy := Buggy.new()
-var cart: Buggy ## the one they are a passenger in, if they are
+var cart: Buggy ## the one they are a passenger in, if they are, or that they drive if it is one of the Fleet
+var shared := false ## buggies belong to nobody, so this one has none
+var steers := false ## the shared one goes where they say
 var rode := false ## beside you
 var pace := 0.0 ## how fast their buggy goes
 var ball: MeshInstance3D
@@ -21,6 +23,8 @@ var _buf: Array = [] ## [time, v]
 var _t := 0.0
 var _walk := 0.0
 var _speed := 0.0
+var _owed := 0.0 ## time since the last pose
+var _skip := 0 ## frames until the next
 var _was := Vector2.INF
 var body: Figure = Hero.new()
 var _wears: Variant = 0 ## the look they last sent, as it came
@@ -98,11 +102,11 @@ static func check(p: Variant) -> Dictionary:
 		for x: Variant in p.o.slice(0, 18): o.append(int(num.call(x, Tally.GIVEN, 99)))
 	var ask: Array = [] # see Party._ask
 	if p.get("x") is Array and p.x.size() > 2 and p.x[0] is float and is_finite(p.x[0]):
-		ask = [int(p.x[0]), 1 if p.x[1] is float and p.x[1] == 1.0 else 0] + p.x.slice(2, 6).map(Party._passing).filter(func(q: Array) -> bool: return not q.is_empty())
+		ask = [int(p.x[0]), 1 if p.x[1] is float and p.x[1] == 1.0 else 0] + p.x.slice(2, 2 + Net.MAX).map(Party._passing).filter(func(q: Array) -> bool: return not q.is_empty())
 	var hit: Array = []
 	if p.get("k") is Array and p.k.size() == 6: hit = p.k.map(func(x: Variant) -> float: return num.call(x, -1e6, 1e6))
 	return {q = p.get("q") if Net.ok_id(p.get("q")) else "", y = num.call(p.get("y"), 0, 600), r = int(num.call(p.get("r"), 0, 1e6)), h = int(num.call(p.get("h"), 0, 3)), c = clampi(int(num.call(p.get("c"), 0, 99)), 0, Ball.PUTTER), s = int(num.call(p.get("s"), 0, 99)),
-		d = p.get("d") == 1.0, hl = int(num.call(p.get("hl"), 0, 17)), hand = p.get("t") == 1.0, b = p.get("b") == 1.0, k = hit, o = o, x = ask, v = p.v.slice(0, SIZE).map(func(x: Variant) -> float: return num.call(x, -2000, 2000))}
+		d = p.get("d") == 1.0, hl = int(num.call(p.get("hl"), 0, 17)), w = int(num.call(p.get("w"), 0, Fleet.MANY)), hand = p.get("t") == 1.0, b = p.get("b") == 1.0, k = hit, o = o, x = ask, v = p.v.slice(0, SIZE).map(func(x: Variant) -> float: return num.call(x, -2000, 2000))}
 
 func hear(p: Dictionary) -> void:
 	news = p
@@ -128,7 +132,12 @@ func tick(dt: float, cam: Camera3D, plain_view: bool) -> void:
 	v = _sample(_t - LATE)
 	visible = true
 	_drive(dt)
-	_pose(dt)
+	_owed += dt
+	_skip -= 1
+	if _skip < 0:
+		_pose(_owed)
+		_owed = 0
+		_skip = _rest(cam)
 	var at := Vector3(v[BX], v[BY], v[BZ])
 	ball.position = at
 	ball.visible = not news.hand and v[BY] > -30
@@ -138,8 +147,20 @@ func tick(dt: float, cam: Camera3D, plain_view: bool) -> void:
 	_tag.position = body.head.position + Vector3(0, .30 + far * .012, 0)
 	_tag.visible = plain_view and far < 400
 
+## For how many frames their body can stay as it is. Working out a pose is most of what a friend costs, and there may be seven:
+## one far away or behind you does not need a new one every frame.
+func _rest(cam: Camera3D) -> int:
+	var to := Vector3(v[X], cam.position.y, v[Z]) - cam.position
+	var d := to.length()
+	if d < 15: return 0
+	if to.dot(-cam.global_basis.z) < d * .3: return 5 # outside the picture, but their shadow may be in it
+	var big := d * cam.fov / 62 # as large as it looks through the rangefinder
+	return 0 if big < 45 else 1 if big < 110 else 3
+
 func _drive(dt: float) -> void:
-	var b := buggy
+	buggy.visible = not shared
+	if shared and not steers: pace = 0; return
+	var b := cart if shared else buggy
 	var d: float = (v[CX] - b.x) * sin(v[CYAW]) - (v[CZ] - b.z) * cos(v[CYAW])
 	pace = lerpf(pace, minf(absf(d) / maxf(dt, .001), 20), 1 - exp(-dt * 6))
 	if absf(d) < 4: b.roll += d / .235
@@ -184,14 +205,15 @@ func _pose(dt: float) -> void:
 	var tip := Vector3.ZERO
 	if how == 3: # sitting in the buggy
 		var beside: bool = news.q != "" # with somebody else at the wheel
-		m = (cart if beside and cart else buggy).transform
+		var on := cart if cart else buggy
+		m = on.transform
 		var e := .27 if beside else -.27
 		hip = m * Vector3(e, .88, .42)
 		lean = (m * Vector3(e, 1.38, .50) - hip).normalized()
 		x = m.basis.x.normalized()
 		f = lean.cross(x)
 		feet = [m * Vector3(e - .11, .47, -.36), m * Vector3(e + .11, .47, -.36)]
-		var w := m * _within(buggy.wheel)
+		var w := m * _within(on.wheel, on)
 		var turn := Basis(-w.basis.x, -w.basis.y, w.basis.z).orthonormalized()
 		hands = [Transform3D(turn, w * Vector3(-.165, .02, .01)), Transform3D(turn, w * Vector3(.165, .02, .01))]
 		if beside: # hands on the knees
@@ -309,10 +331,10 @@ func _pose(dt: float) -> void:
 	if how == 1 and lefty:
 		for n: Node3D in [_shaft, _grip, _clubs[club]]: n.transform = m * n.transform
 
-func _within(o: Node3D) -> Transform3D: # where a part of the buggy sits inside it
+func _within(o: Node3D, top: Buggy) -> Transform3D: # where a part of the buggy sits inside it
 	var t := o.transform
 	var p := o.get_parent() as Node3D
-	while p != buggy:
+	while p != top:
 		t = p.transform * t
 		p = p.get_parent() as Node3D
 	return t.orthonormalized()

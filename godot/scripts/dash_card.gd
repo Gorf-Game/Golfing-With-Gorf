@@ -1,5 +1,6 @@
 class_name DashCard extends Card
 ## The little scorecard on the dashboard of the buggy: the same scores as the card you hold, in larger writing and without the rest.
+## Of a large group it shows the nine holes being played, or the names could not be read.
 const LABEL := 148.0
 const COLUMN := 57.0
 const TOP := 46.0
@@ -18,11 +19,12 @@ func _draw() -> void:
 	if Course.mats:
 		for i in range_words.size(): _cell(range_words[i], Rect2(16, 90 + i * 80, 740, 70), _b, 46, PENCIL, true)
 		return
+	var nines: Array = [0, 1] if players.size() <= Party.FEW else [0 if hole < 9 else 1]
 	var head := 50.0 - 5.3 * (clampi(players.size(), 1, 4) - 1) # the fewer play, the larger the writing
-	var deep := ((size.y - TOP - 10) / 2 - head * 2) / maxf(1, players.size())
+	var deep := ((size.y - TOP - 10) / nines.size() - head * 2) / maxf(1, players.size())
 	var px := int(head * .72)
 	var y := TOP
-	for nine in 2:
+	for nine: int in nines:
 		var from := y
 		draw_rect(Rect2(0, y, size.x, head), Color("dfe5cc"))
 		for i in 2 + players.size():
@@ -37,9 +39,9 @@ func _draw() -> void:
 				elif i == 1: _cell(str(h.par), r, _t, px); sum += h.par
 				else: sum += _mark(i - 2, h, r)
 			var end := Rect2(LABEL + 9 * COLUMN, y, size.x - LABEL - 9 * COLUMN, tall)
-			if i == 0: _cell("Out" if nine == 0 else "Match" if tally and tally.won.size() == 2 else "Won" if tally else "Total", end, _b, mini(px, 32))
-			elif i == 1: _cell(str(sum if nine == 0 else Course.holes.reduce(func(n: int, h: Dictionary) -> int: return n + h.par, 0)), end, _b, px)
-			elif nine == 0: _cell(str(sum) if sum else "", end, _b, int(minf(40, deep * .85)), PENCIL)
+			if i == 0: _cell("Out" if nine == 0 and nines.size() > 1 else "Match" if tally and tally.won.size() == 2 else "Won" if tally else "Total", end, _b, mini(px, 32))
+			elif i == 1: _cell(str(sum if nine == 0 and nines.size() > 1 else Course.holes.reduce(func(n: int, h: Dictionary) -> int: return n + h.par, 0)), end, _b, px)
+			elif nine == 0 and nines.size() > 1: _cell(str(sum) if sum else "", end, _b, int(minf(40, deep * .85)), PENCIL)
 			else: _total(i - 2, end)
 			y += tall
 			draw_line(Vector2(0, y), Vector2(size.x, y), LINE, 1.5)

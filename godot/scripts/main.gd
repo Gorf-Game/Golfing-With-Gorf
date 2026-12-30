@@ -117,7 +117,7 @@ func _ready() -> void:
 	me = Golfer.new(); add_child(me)
 	fx = Fx.new(); add_child(fx)
 	hud = Hud.new(); add_child(hud)
-	buggy = Buggy.new(); add_child(buggy)
+	buggy = new_buggy(); add_child(buggy)
 	cam = Camera3D.new(); cam.near = .06; cam.far = 2500; cam.cull_mask &= ~World.MIRRORED; add_child(cam)
 	held = Held.new(); add_child(held)
 	dash = Dash.new(); add_child(dash)
@@ -125,9 +125,6 @@ func _ready() -> void:
 	party.changed.connect(func() -> void: hud.lobby(party))
 	party.began.connect(_begin)
 	party.over.connect(_left)
-	buggy.keep_off.connect(func() -> void: hud.say("", "Keep the buggy off the green", 1.5))
-	buggy.bumped.connect(func(v: float) -> void: shake = maxf(shake, v))
-	buggy.stepped_out.connect(_step_out)
 	_props()
 	for n: Node3D in [me, held]: # your own arms are not in the lakes
 		for m: VisualInstance3D in n.find_children("*", "VisualInstance3D", true, false): m.layers = 2
@@ -221,15 +218,16 @@ func _begin() -> void:
 	hole = party.g.h
 	for i in hole: scores.append(0) # holes you were not here for stay blank
 	party.sides.begin()
+	party.fleet.begin(party.at_will() and not Course.mats)
 	fair = hole == 0
 	career.join()
 	restart()
 	_introduce()
-	later(func() -> void: buggy.park(ball.x, ball.z, aim, party.slot), .8)
+	if not party.fleet.on: later(func() -> void: buggy.park(ball.x, ball.z, aim, party.slot), .8)
 	_greet = func() -> void:
 		if Course.mats: hud.say("Driving range", "Everyone hits as many balls as they like", 3.5)
 		elif party.sides.on(): hud.say("Match play" if party.match_play() else ["", "Alternate shot", "Scramble", "Scramble"][party.sides.mode], party.sides.intro(), 5)
-		else: hud.say("Play away" if hole == 0 else "The group is on the %s" % nth(hole), "Match play. The lowest score on a hole wins it" if party.match_play() else "Stroke play. The furthest from the pin plays first", 3.5)
+		else: hud.say(("Free play" if party.at_will() else "Play away") if hole == 0 else "The group is on the %s" % nth(hole), "%sThe next tee opens when all are in" % ("Match play. " if party.match_play() else "") if party.at_will() else "Match play. The lowest score on a hole wins it" if party.match_play() else "Stroke play. The furthest from the pin plays first", 3.5)
 
 var _greet := Callable() ## what you are told as a round with others begins, once you can see the course
 
@@ -387,7 +385,7 @@ func _load() -> void:
 	fine = clampi(int(c.get_value("game", "fine", 2)), 0, 2)
 	jumps = bool(c.get_value("game", "jumps", true))
 	matched = bool(c.get_value("game", "match", false))
-	format = clampi(int(c.get_value("game", "format", 0)), 0, Sides.TOGETHER)
+	format = clampi(int(c.get_value("game", "format", 0)), 0, Sides.FREE)
 	chasing = bool(c.get_value("game", "chase", true))
 	outfit = Look.from(c.get_value("game", "look", []))
 	sw.way = -1.0 if outfit.lefty() else 1.0
@@ -937,7 +935,7 @@ func _grip_of(c: Dictionary, lie: String) -> float:
 ## In a group you wait on the tee until everyone has finished the last hole.
 func may_play() -> bool:
 	if not in_hand or party.open(hole): return true
-	hud.say("", "Waiting for %s to finish the %s" % [" and ".join(party.behind(hole)), nth(hole - 1)], 2.5)
+	hud.say("", "Waiting for %s to finish the %s" % [Party.listed(party.behind(hole)), nth(hole - 1)], 2.5)
 	return false
 
 ## In a group you stand over the ball only when it is your turn. Says who you are waiting for if it is not.
@@ -997,9 +995,10 @@ func new_hole() -> void:
 	world.clear_scars()
 	Course.pin = here().pin
 	ball.moving = false
-	var side := (party.slot - 1.5) * 1.5 if party.on else 0.0 # side by side on the tee
-	ball.x = here().tx - here().dz * side
-	ball.z = here().tz + here().dx * side
+	var side := (party.slot % 4 - 1.5) * 1.5 if party.on else 0.0 # side by side on the tee
+	var back := party.slot / 4 * 2.2 if party.on else 0.0 # the fifth and on behind them
+	ball.x = here().tx - here().dz * side - here().dx * back
+	ball.z = here().tz + here().dx * side - here().dz * back
 	if Course.mats:
 		hits = 0
 		longest = 0
@@ -1076,7 +1075,7 @@ func walk(then: Callable) -> void:
 		if Course.mats and in_hand and party.at_mat(Course.mats[mat]): _to_mat(_free_mat())
 		elif in_hand and not Course.mats: _tee_up(Vector2(ball.x, ball.z)) # a friend may have teed up there
 		setup()
-		if buggy.gap(ball.x, ball.z) > 14: buggy.park(ball.x, ball.z, aim, party.slot if party.on else 0), .4)
+		if not party.fleet.on and buggy.gap(ball.x, ball.z) > 14: buggy.park(ball.x, ball.z, aim, party.slot if party.on else 0), .4)
 
 func setup() -> void:
 	dirs()
@@ -1666,12 +1665,13 @@ func _round_page() -> void:
 	var out: Array[String] = []
 	if party.on: out = party.still_out()
 	var note := ""
-	if out: note = "Waiting for %s to finish." % " and ".join(out)
-	elif party.on and not party.host: note = "The host starts the next round."
+	if out: note = "Waiting for %s to finish." % Party.listed(out)
+	elif party.on and party.host: note = party.not_yet()
+	elif party.on: note = "The host starts the next round."
 	if party.on: note += (" " if note else "") + "Exiting leaves the group."
 	var sent := _sent_words()
 	if sent: note += (" " if note else "") + sent
-	hud.round_end.tell(won if won else _ending[1], "%s. %s." % [_ending[0], _ending[1]] if won else _ending[0] + ".", note, "Play again" if not party.on else "Next round" if party.host else "", out.is_empty())
+	hud.round_end.tell(won if won else _ending[1], "%s. %s." % [_ending[0], _ending[1]] if won else _ending[0] + ".", note, "Play again" if not party.on else "Next round" if party.host else "", out.is_empty() and not (party.on and party.host and party.not_yet()))
 
 ## What became of your round on the leaderboards.
 func _sent_words() -> String:
@@ -2187,20 +2187,29 @@ func _where() -> void:
 	elif in_hand:
 		var on := Course.tee_here(P.x, P.z)
 		hud.pin.text = "%s tee" % nth(hole)
-		hud.sub.text = "Par %d, %d yd. " % [here().par, Course.yards(hole)] + (((party.wait_words() if not party.my_turn() else "Click to tee off") if party.open(hole) else "Waiting for %s" % " and ".join(party.behind(hole))) if near_ball() else "This is the %s tee. You play the %s next" % [nth(on), nth(hole)] if on >= 0 else Course.dist_text(Course.hyp(P.x - here().tx, P.z - here().tz)) + " away")
+		hud.sub.text = "Par %d, %d yd. " % [here().par, Course.yards(hole)] + (((party.wait_words() if not party.my_turn() else "Click to tee off") if party.open(hole) else "Waiting for %s" % Party.listed(party.behind(hole))) if near_ball() else "This is the %s tee. You play the %s next" % [nth(on), nth(hole)] if on >= 0 else Course.dist_text(Course.hyp(P.x - here().tx, P.z - here().tz)) + " away")
 	else:
 		hud.pin.text = "%s hole, par %d" % [nth(hole), here().par]
 		hud.sub.text = ("At your ball" if near_ball() else "Ball %s away" % Course.dist_text(Vector2(P.x - ball.x, P.z - ball.z).length()))
 
 # ---------- the buggy ----------
+## One that you can drive.
+func new_buggy() -> Buggy:
+	var b := Buggy.new()
+	b.keep_off.connect(func() -> void: hud.say("", "Keep the buggy off the green", 1.5))
+	b.bumped.connect(func(v: float) -> void: shake = maxf(shake, v))
+	b.stepped_out.connect(_step_out)
+	return b
+
 var aboard := "" ## whose buggy you are a passenger in
 
 ## The buggy you sit in, your own or a friend's.
 func cart() -> Buggy:
-	return party.players[aboard].buggy if aboard and party.players.has(aboard) else buggy
+	var c: Buggy = party.cart_of(aboard) if aboard else null
+	return c if c else buggy
 
 func _by_a_buggy() -> bool:
-	if buggy.gap(P.x, P.z) < Dash.NEAR: return true
+	if buggy.gap(P.x, P.z) < Dash.NEAR or party.fleet.gap(P.x, P.z) < Dash.NEAR: return true
 	for o: Other in party.players.values(): if o.visible and o.buggy.gap(P.x, P.z) < Dash.NEAR: return true
 	return false
 
@@ -2227,6 +2236,7 @@ func ride() -> void:
 			held.card_up = false
 			_land()
 			aboard = lift_with
+			_sat = cart()
 			phase = "drive"
 			_cart_yaw = cart().yaw
 			_cart_at = Vector2(cart().x, cart().z)
@@ -2247,11 +2257,23 @@ func ride() -> void:
 		else: _step_out()
 
 var _cart_yaw := 0.0
+var _sat: Buggy ## the shared one you are a passenger in
 var _cart_at := Vector2.ZERO
 var _cart_v := 0.0
 
 ## Sits beside whoever drives. The view turns with the buggy, and you look round as you like.
 func _passenger(dt: float) -> void:
+	if party.fleet.on:
+		var there := party.cart_of(aboard)
+		if there: _sat = there
+		elif party.players.has(aboard) and party.fleet.held_by(_sat, aboard): return # they are just getting out
+		elif party.fleet.slide_over(_sat): # the driver got out, so it is yours now
+			var who := party.named(aboard)
+			aboard = ""
+			_cart_v = 0
+			buggy.halt()
+			hud.say("", "%s got out. You have the wheel" % who, 2.4)
+			return
 	if not party.seat_kept(aboard): # they left, or two of you sat down at once
 		_get_off()
 		return
@@ -2271,7 +2293,7 @@ var _lift := "" ## who you could ride with from where you stand
 
 func _get_off(at := Vector2.INF) -> void:
 	var c := cart()
-	if at == Vector2.INF: at = Vector2(c.x, c.z) if party.players.has(aboard) else _cart_at
+	if at == Vector2.INF: at = Vector2(c.x, c.z) if party.cart_of(aboard) else _cart_at
 	var side := Vector2(cos(_cart_yaw), sin(_cart_yaw)) * 1.35
 	for s: float in [1, -1]: # on your own side, unless there is water or a wall
 		var to := at + side * s
@@ -2294,10 +2316,20 @@ func _step_out() -> void:
 	_land()
 	phase = "roam"
 
+## Somebody else was at the wheel first.
+func leave_wheel() -> void:
+	P = Vector3(buggy.x - cos(buggy.yaw) * 1.35, eye.y, buggy.z - sin(buggy.yaw) * 1.35)
+	vel = Vector2.ZERO
+	_land()
+	phase = "roam"
+
 func call_buggy() -> void:
 	if phase != "roam": return
 	if buggy.gap(P.x, P.z) < 6:
 		hud.say("", "The buggy is right beside you", 1.4)
+		return
+	if party.fleet.on:
+		if not party.fleet.call_over(P, yaw, party.slot % 2): hud.say("", "All four buggies are being used", 1.8)
 		return
 	buggy.park(P.x, P.z, yaw)
 
@@ -2546,7 +2578,8 @@ func _show(dt: float) -> void:
 	for m: CourseMap in [hud.map, hud.big_map]:
 		m.me = Vector2(eye.x, eye.z)
 		m.facing = yaw if walking else aim
-		m.buggy = Vector2(buggy.x, buggy.z) if phase != "drive" or aboard else Vector2.INF
+		m.buggy = Vector2(buggy.x, buggy.z) if (phase != "drive" or aboard) and not party.fleet.on else Vector2.INF
+		m.carts = party.fleet.carts.map(func(c: Buggy) -> Vector2: return Vector2(c.x, c.z)) if party.fleet.on else []
 		m.ball = Vector2(ball.x, ball.z) if not in_hand else Vector2.INF
 		m.target = Course.mats[mat] if Course.mats and walking else Vector2(here().tx, here().tz) if in_hand and walking else Course.pin
 	dash.follow(dt, phase == "drive" or phase == "roam" and _by_a_buggy(), _tell_dash)
