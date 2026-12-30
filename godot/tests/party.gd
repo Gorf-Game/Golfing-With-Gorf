@@ -19,6 +19,7 @@ var seen := {}
 var banned := 0 ## how often it was refused to go straight to the ball
 var told := false ## saw the host turn that off
 var _ban := -1.0
+var things := [0, 0] ## how often it saw somebody hold their scorecard, and their rangefinder
 func say(s: String) -> void: print("%5.1f %s: %s" % [t, a[1], s])
 func fail(ok: bool, what: String) -> void:
 	if not ok: bad += 1; say("FAIL " + what)
@@ -66,6 +67,12 @@ func step() -> void:
 	if not g.party.may_jump():
 		told = true
 		if g.phase == "roam" and not g.near_ball(): key(KEY_F); banned += 1; fail(g.phase == "roam", "went to the ball though the host turned that off"); return
+	var up := int(t) % 4 if g.phase == "roam" and not g.party.my_turn() else 0 # while they wait they look at things
+	if (up == 1) != g.held.card_up: key(KEY_TAB)
+	if (up == 3) != g.held.scope_up: key(KEY_G)
+	for o: Other in g.party.players.values():
+		if o.visible and o._card and o._card.visible: things[0] += 1
+		if o.visible and o._finder and o._finder.visible: things[1] += 1
 	match g.phase:
 		"roam":
 			if g.in_hand and h > 0 and not g.party.open(h):
@@ -107,6 +114,8 @@ func end() -> void:
 	fail(held > 0, "never had to wait for its turn")
 	fail(g.party.match_play(), "not playing the match the host chose")
 	fail(told, "never heard that the host turned off going to the ball")
+	fail(things.min() > 0, "never saw a friend with a scorecard or a rangefinder: %s" % [things])
+	fail(g.held.card.players.size() > 1, "the card in their hands is empty")
 	fail(seen.size() == most * 2, "saw %d outfits on %d others" % [seen.size(), most])
 	say("refused to go to the ball %d times" % banned)
 	say("scores %s, saw %d others, waited %d ticks, card %s, wind %s, host %s, problems %d" % [g.scores, most, waited, g.party.rows().map(func(r: Dictionary) -> String: return r.n + str(r.s)), g.ball.wind.snapped(Vector2(.01, .01)), g.party.host, bad])

@@ -35,6 +35,10 @@ var _mark: Sprite3D
 var _tag: Label3D
 var _dir := Vector3.DOWN
 var _right := Vector3.RIGHT
+var _reads := 0.0 ## how far their scorecard is up, 0 to 1
+var _looks := 0.0 ## and their rangefinder
+var _card: Node3D
+var _finder: Node3D
 var _gaze := Vector3.ZERO ## where they look over the ball, for a right-hander
 static var _dot: Texture2D
 
@@ -106,7 +110,7 @@ static func check(p: Variant) -> Dictionary:
 	var hit: Array = []
 	if p.get("k") is Array and p.k.size() == 6: hit = p.k.map(func(x: Variant) -> float: return num.call(x, -1e6, 1e6))
 	return {q = p.get("q") if Net.ok_id(p.get("q")) else "", y = num.call(p.get("y"), 0, 600), r = int(num.call(p.get("r"), 0, 1e6)), h = int(num.call(p.get("h"), 0, 3)), c = clampi(int(num.call(p.get("c"), 0, 99)), 0, Ball.PUTTER), s = int(num.call(p.get("s"), 0, 99)),
-		d = p.get("d") == 1.0, hl = int(num.call(p.get("hl"), 0, 17)), w = int(num.call(p.get("w"), 0, Fleet.MANY)), hand = p.get("t") == 1.0, b = p.get("b") == 1.0, k = hit, o = o, x = ask, v = p.v.slice(0, SIZE).map(func(x: Variant) -> float: return num.call(x, -2000, 2000))}
+		d = p.get("d") == 1.0, hl = int(num.call(p.get("hl"), 0, 17)), w = int(num.call(p.get("w"), 0, Fleet.MANY)), hand = p.get("t") == 1.0, b = p.get("b") == 1.0, u = int(num.call(p.get("u"), 0, 2)), k = hit, o = o, x = ask, v = p.v.slice(0, SIZE).map(func(x: Variant) -> float: return num.call(x, -2000, 2000))}
 
 func hear(p: Dictionary) -> void:
 	news = p
@@ -146,6 +150,60 @@ func tick(dt: float, cam: Camera3D, plain_view: bool) -> void:
 	var far := body.head.position.distance_to(cam.position)
 	_tag.position = body.head.position + Vector3(0, .30 + far * .012, 0)
 	_tag.visible = plain_view and far < 400
+
+## Takes out what they say they are looking at, and puts it away again. Their hand is empty on the way back, once it is down.
+func _show(dt: float, club: int, driving: bool, sits: bool) -> void:
+	var hero := body as Hero
+	if not hero: return
+	var up: int = news.get("u", 0) if news.h != 1 else 0
+	_reads = move_toward(_reads, 1.0 if up == 1 and _looks == 0 else 0.0, dt / .55)
+	_looks = move_toward(_looks, 1.0 if up == 2 and _reads == 0 else 0.0, dt / .45)
+	hero.takes = [{}, {}]
+	if _reads > 0:
+		var much := smoothstep(0, 1, _reads)
+		for i in 2:
+			if driving and i == 1: continue # that one stays on the wheel
+			hero.takes[i] = {pose = "pinch", much = much, side = .10 if driving else 0.0, at = Transform3D(Basis(Vector3.UP, .11 if i == 0 else -.11), Vector3((-1 if i == 0 else 1) * (WIDE / 2 - .012), -.035, .015))}
+	elif _looks > 0:
+		var i := 1 if sits else 1 - club # the free hand
+		hero.takes[i] = {pose = "hold", much = smoothstep(0, 1, _looks), side = 1.0 if i == 0 else -1.0}
+
+const WIDE := .32 ## a smaller card than your own, which has to be read
+
+## Puts the things in the hands that hold them.
+func _lay_things() -> void:
+	var hero := body as Hero
+	if not hero: return
+	if _reads > 0 and not _card: _card = _paper(); add_child(_card)
+	if _looks > 0 and not _finder:
+		_finder = Held.finder(); add_child(_finder)
+		for o: GeometryInstance3D in _finder.get_children(): o.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_ON
+	if _card:
+		_card.visible = _reads > .22
+		if _card.visible: _card.transform = hero.kept_at[0]
+	if _finder:
+		_finder.visible = _looks > .22
+		if _finder.visible: _finder.transform = hero.kept_at[0 if hero.takes[0] else 1]
+
+## The scorecard: what yours says on the inside, and a green cover for whoever stands in front of them.
+static func _paper() -> Node3D:
+	var to := Node3D.new()
+	var high := WIDE * Card.SIZE.y / Card.SIZE.x
+	var m := World.plain(Color.WHITE if Held.printed else Color("f4efdf"), .95)
+	m.albedo_texture = Held.printed
+	m.texture_filter = BaseMaterial3D.TEXTURE_FILTER_LINEAR_WITH_MIPMAPS_ANISOTROPIC
+	Held._add(Held._sheet(WIDE, high), Vector3.ZERO, m, to)
+	var cover := World.plain(Color("4a8a58"), .85)
+	cover.cull_mode = BaseMaterial3D.CULL_FRONT # the same sheet from behind
+	Held._add(Held._sheet(WIDE, high), Vector3(0, 0, -.0012), cover, to).cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_DOUBLE_SIDED
+	for q: Array in [["GOLFING WITH GORF", .022, 34], ["SCORECARD", -.022, 22]]:
+		var t := Label3D.new()
+		t.text = q[0]; t.font = Hud.font(700); t.font_size = q[2]; t.outline_size = 0; t.pixel_size = .0006
+		t.modulate = Color("e9dcae"); t.double_sided = false; t.shaded = true
+		t.position = Vector3(0, q[1], -.004); t.rotation.y = PI
+		t.visibility_range_end = 25
+		to.add_child(t)
+	return to
 
 ## For how many frames their body can stay as it is. Working out a pose is most of what a friend costs, and there may be seven:
 ## one far away or behind you does not need a new one every frame.
@@ -304,17 +362,27 @@ func _pose(dt: float) -> void:
 		gaze = m.basis * gaze
 		feet = [m * feet[1], m * feet[0]]
 		hands = Golfer.swapped(m, hands)
+	_show(dt, c, how == 3 and news.q == "", how == 3)
+	if _reads > 0: gaze = gaze.slerp((x.cross(up) * -1 - up * 1.05).normalized(), smoothstep(0, 1, _reads)).normalized()
 	var elbows: Array[Vector3] = []
 	for i in 2:
 		var e := -1.0 if i == 0 else 1.0
 		elbows.append(-up + x * e * .5 if how == 1 else -up * .5 - f + x * e * .4)
 		if how == 1: elbows[i] = body.elbow(hands[i], i, hip + lean * .485 + x * e * .185, elbows[i])
 	body.put(hip, lean, x, gaze, feet, x.cross(up) * -1 if how != 1 else f_flat, hands, up if how == 3 else f, elbows, Figure.SEAT if how == 3 else Figure.HOLD if how == 1 else Figure.FREE)
+	_lay_things()
 	var on := held != Vector3.INF
 	body.holding(how == 1 or how == 3 and news.q == "" or on and lefty, how == 1 or how == 3 and news.q == "" or on and not lefty, "grip" if how == 1 or how == 3 else "carry")
 	if on and how != 1: # the club goes where the hand is
 		held = hands[c].origin
 		tip = held + _dir * minf(.92, (held.y - g0 - clampf(v[LIFT], 0, 6) - .03) / maxf(-_dir.y, .01))
+		if _reads > 0: # both hands are on the card, so the club goes under the arm
+			var pit := (body as Hero).armpit(c); var much := smoothstep(0, 1, _reads)
+			var to := (pit.basis * Vector3(-.08 if c == 0 else .08, -.62, -.78)).normalized()
+			var end := tip
+			held = held.lerp(pit.origin, much) + f * sin(much * PI) * .12
+			_dir = _dir.slerp(to, much).normalized()
+			tip = held + _dir * end.distance_to(hands[c].origin)
 	_shaft.visible = on
 	_grip.visible = on
 	for i in _clubs.size(): _clubs[i].visible = on and i == club
