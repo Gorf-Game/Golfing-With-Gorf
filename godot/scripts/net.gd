@@ -1,5 +1,5 @@
 class_name Net extends Node
-## Direct links between up to four players. Everyone links straight to everyone else over WebRTC and tells the others about themselves:
+## Direct links between up to eight players. Everyone links straight to everyone else over WebRTC and tells the others about themselves:
 ## n is a name, p is where they are and what they are doing, g is the group (kept by the host). Public servers are only
 ## used to find each other: the host also listens on an id made from the game code, the door, which tells newcomers who is playing.
 ## Every note goes by the matchmaking server (PeerJS) and by a few public message boards (Relay) at once, and whichever is first counts, as any
@@ -11,7 +11,7 @@ signal failed(why: String) ## no_game, silent, full, version, offline, blocked, 
 signal joined
 
 const PRE := "gorf18-"
-const MAX := 4
+const MAX := 8
 const BEAT := 1.0
 const GONE := 9.0
 const ICE := {"iceServers": [{"urls": ["stun:stun.l.google.com:19302"]}, {"urls": ["turn:eu-0.turn.peerjs.com:3478", "turn:us-0.turn.peerjs.com:3478"], "username": "peerjs", "credential": "peerjsp"}]}
@@ -29,6 +29,7 @@ var known := {} ## player: {pres, seq, seen, links}
 var _leaving: Array = [] ## links that get a moment to say goodbye
 var links := {} ## player: Link
 var up := false ## in the game
+var room := MAX ## how many the game that is being played has room for: the host turns away more
 var dead := false
 
 var _post: Post
@@ -359,7 +360,7 @@ func _at_door(m: Dictionary) -> void:
 	if m.get("type") != "OFFER" or not p is Dictionary or not p.has("knock") or not ok_id(m.get("src")) or _twice(p): return
 	var ids := [me] + known.keys()
 	if m.src in ids: ids.erase(m.src)
-	var say := {"build": Update.build, "full": ids.size() >= MAX, "players": ids, "k": Crypto.new().generate_random_bytes(6).hex_encode()}
+	var say := {"build": Update.build, "full": ids.size() >= room, "players": ids, "k": Crypto.new().generate_random_bytes(6).hex_encode()}
 	if p.get("pub") is String and p.pub.length() < 1000:
 		var pub := CryptoKey.new()
 		if pub.load_from_string(p.pub, true) == OK: say["key"] = Marshalls.raw_to_base64(Crypto.new().encrypt(pub, _key))
@@ -455,7 +456,7 @@ func _take(from: String, text: String) -> void:
 			_soon()
 		var k: Dictionary = known[id]
 		k.seen = _now
-		for key: String in ["n", "p", "g", "l", "b", "a"]:
+		for key: String in ["n", "p", "g", "l", "b", "a", "c"]:
 			if not m.d.has(key) or k.seq.get(key, -1.0) > m.q: continue
 			k.seq[key] = m.q
 			if key != "p" and k.pres.get(key) != m.d[key]: _soon()

@@ -92,6 +92,6 @@ static func strokes(names: Array, all: Array, count := 18) -> String:
 	sums.sort_custom(func(a: Array, b: Array) -> bool: return a[0] < b[0])
 	var best := sums.filter(func(q: Array) -> bool: return q[0] == sums[0][0]).map(func(q: Array) -> String: return q[1])
 	if best.size() > 1 and best.any(func(n: String) -> bool: return " and " in n): return "Both teams took %d" % sums[0][0]
-	if best.size() > 1: return "%s tie on %d" % [" and ".join(best), sums[0][0]]
+	if best.size() > 1: return "%s tie on %d" % [Party.listed(best), sums[0][0]]
 	var by: int = sums[1][0] - sums[0][0]
 	return "%s by %d stroke%s" % [_does(best[0], "win"), by, "" if by == 1 else "s"]

@@ -135,7 +135,7 @@ static func from(list: Variant, place := 0) -> Look:
 			if (n is float or n is int) and is_finite(n): o.v[keys[i]] = clampi(int(clampf(n, 0, 99)), 0, o.many(keys[i]) - 1)
 		if o.v.legs_2 < 0: o.v.legs_2 = o.v.top_c # saved before there was one: it goes with the top
 	else:
-		o.v.merge([{}, {top_c = 5, skin = 5, hair = 1, hair_c = 0, legs_c = 2, hat = 3}, {top_c = 12, skin = 0, hair = 6, hair_c = 5, hat_c = 12, legs_c = 0}, {top_c = 0, top_2 = 7, skin = 3, hair_c = 1, legs_c = 7, hat = 4}][clampi(place, 0, 3)], true)
+		o.v.merge([{}, {top_c = 5, skin = 5, hair = 1, hair_c = 0, legs_c = 2, hat = 3}, {top_c = 12, skin = 0, hair = 6, hair_c = 5, hat_c = 12, legs_c = 0}, {top_c = 0, top_2 = 7, skin = 3, hair_c = 1, legs_c = 7, hat = 4}][posmod(place, 4)], true)
 	return o
 
 func shuffle() -> void:

@@ -58,15 +58,18 @@ func gap(px: float, pz: float) -> float:
 	return Course.hyp(px - x, pz - z)
 
 ## Leave it somewhere sensible near a point: behind and left of the shot, off the green, sand, tee and water.
+## The fifth player of a group and those after them leave theirs on the other side.
 func park(px: float, pz: float, dir: float, slot := 0) -> void:
-	var q := 4.6 + slot * 3.6
+	var far := slot > 3
+	var q := 4.6 + slot % 4 * 3.6 + (1.8 if far else 0.0)
 	while q < 44:
 		for i in 14:
-			var a := dir + PI + 1.05 + (1 if i % 2 else -1) * ceilf(i / 2.0) * .42
+			var a := dir + PI + ((1.05 + (1 if i % 2 else -1) * ceilf(i / 2.0) * .42) * (-1 if far else 1))
 			var X := px + sin(a) * q
 			var Z := pz - cos(a) * q
 			if Course.is_out(X, Z) or Course.d_green(X, Z) < 3.4 or Course.d_bunker(X, Z) < 1.6 or Course.d_tee(X, Z) < 1 or Course.d_lake(X, Z) < 5 or Course.d_house(X, Z) < 2: continue
 			if Course.trees_near(X, Z).any(func(t: Dictionary) -> bool: return Course.hyp(t.x - X, t.z - Z) < 2.4): continue
+			if others.any(func(o: Vector3) -> bool: return Course.hyp(o.x - X, o.z - Z) < 2.6): continue
 			x = X
 			z = Z
 			yaw = dir
