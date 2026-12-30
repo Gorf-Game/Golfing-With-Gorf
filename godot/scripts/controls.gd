@@ -24,7 +24,7 @@ func _init(hud: Hud) -> void:
 		var l := hud._label(17, 500, Hud.PALE); l.text = Keys.ALL[k][0]; l.custom_minimum_size.x = 290; r.add_child(l)
 		var b := hud._button(""); b.custom_minimum_size.x = 150; r.add_child(b)
 		for s: String in ["normal", "hover", "pressed", "focus"]:
-			var x: StyleBoxFlat = b.get_theme_stylebox(s); x.content_margin_top = 7; x.content_margin_bottom = 7
+			var x: StyleBoxFlat = b.get_theme_stylebox(s); x.content_margin_top = 5; x.content_margin_bottom = 5 # thirteen rows must fit in 720 pixels
 		b.pressed.connect(_ask.bind(k))
 		keys[k] = b
 	hud.sens_rows(v, 420, false) # Options says what they are for: there is no room here

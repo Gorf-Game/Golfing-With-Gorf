@@ -106,9 +106,14 @@ def motor(v): # an electric buggy: a soft gear whine over a low hum, with nothin
     for f, a in [(55, .8), (110, 1), (165, .35), (220, .4), (440, .12), (660, .10), (883, .05)]: y += a * np.sin(2 * np.pi * f * w + f)
     return loop(low(y * (1 + .15 * low(noise(n), 25) * 8), 1300) + band(noise(n), 200, 1100, 1) * .55, .5)
 def tyres(v): n = int(7 * SR); return loop(band(noise(n), 90, 700, 1) * (.8 + .4 * slow(n, .11)) + grains(n / SR, 2600, 700, 5000)[:n] * 1.6, .5)
+def horn(v): # the buggy's: two small steel discs a major third apart, buzzing in a short trumpet that favours 1 to 3 kHz. A second of it, in whole hertz, so that it runs on without a seam
+    x = np.arange(SR) / SR; y = np.zeros(SR)
+    for f, loud in [(420, 1), (525, .85)]:
+        for k in range(1, 22): y += loud / k ** .55 * (.35 + np.exp(-(np.log2(f * k / 1700) / .75) ** 2)) * np.exp(-(f * k / 6500) ** 2) * np.sin(2 * np.pi * f * k * x + R.uniform(0, 2 * np.pi))
+    return y * (1 + .10 * np.sin(2 * np.pi * 35 * x))
 
 ALL = dict(thin=(thin, 2), sand=(sand, 3), rough=(rough, 3), land=(land, 4), plug=(plug, 2), cup=(cup, 2), pole=(pole, 1), leaves=(leaves, 2), trunk=(trunk, 2),
-    splash=(splash, 2), step=(step, 4), stepsand=(stepsand, 2), bump=(bump, 2), paper=(paper, 1), click=(click, 1), chime=(chime, 1), flutter=(flutter, 2), wind=(wind, 1), trees=(trees, 1), brook=(brook, 1), motor=(motor, 1), tyres=(tyres, 1))
+    splash=(splash, 2), step=(step, 4), stepsand=(stepsand, 2), bump=(bump, 2), paper=(paper, 1), click=(click, 1), chime=(chime, 1), flutter=(flutter, 2), wind=(wind, 1), trees=(trees, 1), brook=(brook, 1), motor=(motor, 1), tyres=(tyres, 1), horn=(horn, 1))
 RECORDED = dict(driver="golf-1", wood="golf-3", iron="golf-9")
 
 def save(name, x, q=5): subprocess.run(["ffmpeg", "-y", "-loglevel", "error", "-f", "f32le", "-ar", str(SR), "-ac", "1", "-i", "-", "-c:a", "libvorbis", "-q:a", str(q), str(OUT / f"{name}.ogg")], input=np.asarray(x).astype("<f4").tobytes(), check=True)
@@ -146,7 +151,7 @@ def perfect(): # what a perfect shot adds, dry and with nothing low in it: two s
         y = high(y * np.minimum(1, n / .0015) * np.exp(-np.maximum(0, n - hold) / fade), 220, 2); y = .89 * np.tanh(y / np.abs(y).max() * drive)
         y = y[:np.nonzero(np.abs(y) > np.abs(y).max() * .003)[0][-1] + 1].copy(); y[-1200:] *= np.linspace(1, 0, 1200); save(name + "_0", y, 6); print(name, round(len(y) / SR, 2), "s")
 
-LONG = ("wind", "trees", "brook", "motor", "tyres")
+LONG = ("wind", "trees", "brook", "motor", "tyres", "horn")
 
 if __name__ == "__main__":
     OUT.mkdir(parents=True, exist_ok=True)
