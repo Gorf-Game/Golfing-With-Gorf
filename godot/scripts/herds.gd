@@ -7,7 +7,8 @@ const KINDS := {
 	"elephant": {n = 0, speed = 1.0, stride = 2.7, neck = Vector2(2.5, 1.2), bend = .16, shy = 16.0, room = 2.6, long = 2.1},
 	"giraffe": {n = 1, speed = 1.15, stride = 3.3, neck = Vector2(2.8, .8), bend = .45, shy = 24.0, room = 2.0, long = 1.5},
 	"zebra": {n = 2, speed = .85, stride = 1.55, neck = Vector2(1.05, .5), bend = 1.45, shy = 22.0, room = 1.5, long = 1.0},
-	"hippo": {n = 3, speed = .22, stride = 1.4, neck = Vector2(1.0, 1.1), bend = .20, shy = 12.0, room = 0.0, long = 1.8}}
+	"hippo": {n = 3, speed = .22, stride = 1.4, neck = Vector2(1.0, 1.1), bend = .20, shy = 12.0, room = 0.0, long = 1.8},
+	"sheep": {n = 4, speed = .55, stride = .75, neck = Vector2(.74, .34), bend = 1.25, shy = 9.0, room = .8, long = .6}}
 
 class Beast:
 	var kind := {}
@@ -59,16 +60,16 @@ func _init(world: World) -> void:
 			_pose(b)
 
 ## Whether this one can stand here.
-static func fits(b: Beast, p: Vector2) -> bool:
+static func fits(b: Beast, p: Vector2, more := 0.0) -> bool:
 	if p.x < Course.X0 + 8 or p.x > Course.X1 - 8 or p.y < Course.Z0 + 8 or p.y > Course.Z1 - 8: return false
 	if b.kind.n == 3: return Course.is_wet(p.x, p.y) and Course.height(p.x, p.y) < Course.WATER - .9
 	if Course.d_fair(p.x, p.y) < 17 or Course.d_green(p.x, p.y) < 20 or Course.d_tee(p.x, p.y) < 14 or Course.d_lake(p.x, p.y) < 3 or Course.d_path(p.x, p.y) < 3.5 or Course.d_house(p.x, p.y) < 9 or Course.d_bunker(p.x, p.y) < 5: return false
 	if Course.slope(p.x, p.y).length() > .30: return false
-	return not Course.trees_near(p.x, p.y).any(func(t: Dictionary) -> bool: return Vector2(t.x, t.z).distance_to(p) < t.tr + b.kind.room * b.size)
+	return not Course.trees_near(p.x, p.y).any(func(t: Dictionary) -> bool: return Vector2(t.x, t.z).distance_to(p) < t.tr + b.kind.room * b.size + more)
 
 static func clear(b: Beast, to: Vector2) -> bool:
 	var n := int(b.at.distance_to(to) / .6) + 1
-	for i in range(1, n + 1): if not fits(b, b.at.lerp(to, float(i) / n)): return false
+	for i in range(1, n + 1): if not fits(b, b.at.lerp(to, float(i) / n), .08): return false # a little more, for what lies between two looks
 	return true
 
 func _process(dt: float) -> void:

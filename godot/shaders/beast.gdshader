@@ -3,7 +3,7 @@ render_mode diffuse_lambert, specular_schlick_ggx;
 // The big animals (scripts/herds.gd, tools/blender/savanna.py): their coats, and how they walk and put their heads down.
 // UV.x: which leg, as its place in the stride, or -1 where there is no pattern. UV.y: how far down that leg. COLOR.a: how far along the neck and head.
 #include "course.gdshaderinc"
-uniform int kind = 0; // elephant, giraffe, zebra, hippo
+uniform int kind = 0; // elephant, giraffe, zebra, hippo, sheep
 uniform float stride = 2.6; // metres
 uniform vec3 pivot; // the root of the neck
 uniform float bend = 0.4; // how far the head goes down
@@ -61,6 +61,11 @@ void fragment() {
 			c = mix(c, vec3(0.022, 0.018, 0.016), mix(smoothstep(-0.15, 0.15, s), 0.5, clamp(wide - 0.4, 0.0, 1.0)) * (1.0 - smoothstep(0.18, 0.05, abs(q.x)) * step(q.y, 0.75) * step(abs(q.z), 0.32)));
 			if (q.z < -1.22) c = vec3(0.030, 0.025, 0.022);
 		} else c = mix(c, vec3(0.30, 0.165, 0.150), smoothstep(1.0, 0.55, q.y + blotch * 0.3) * 0.6) * (0.85 + 0.3 * ns(q.zy * 9.0));
+		if (kind == 4) { // wool, and a dark face and legs, or white ones
+			float bare_ = max(smoothstep(0.93, 1.0, COLOR.a), smoothstep(0.42, 0.36, q.y));
+			c = c * (0.70 + 0.42 * ns(q.zy * 26.0 + q.x * 19.0) + 0.16 * ns(q.zy * 7.0 + q.x * 5.0)) * mix(vec3(0.80, 0.70, 0.52), vec3(1.0), smoothstep(0.36, 0.62, q.y));
+			c = mix(c, step(0.45, fract(own_time * 0.37)) > 0.5 ? vec3(0.030, 0.026, 0.024) : vec3(0.42, 0.37, 0.30), bare_);
+		}
 		if (kind != 3) c = mix(c, vec3(0.06, 0.05, 0.045), smoothstep(0.10, 0.06, q.y) * (kind == 0 ? 0.35 : 1.0));
 	}
 	ALBEDO = c * cloud(ww.xz);

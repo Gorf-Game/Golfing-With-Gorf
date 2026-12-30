@@ -135,6 +135,7 @@ func _ready() -> void:
 		m.set_shader_parameter("rocky", look.get("rocky", 0.0))
 		m.set_shader_parameter("arid", look.get("arid", 0.0))
 		m.set_shader_parameter("alp", look.get("alp", 0.0))
+		m.set_shader_parameter("chalk", look.get("chalk", 0.0))
 		m.set_shader_parameter("polar", look.get("polar", 0.0))
 		m.set_shader_parameter("jungle", look.get("jungle", 0.0))
 		if look.has("stone"): m.set_shader_parameter("stone_c", look.stone)

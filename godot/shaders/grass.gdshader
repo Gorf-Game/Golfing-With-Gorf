@@ -55,6 +55,7 @@ void vertex() {
 		hgt *= 1.0 + 0.35 * dry * dp;
 		if (jungle > 0.0) hgt *= 1.0 - 0.6 * smoothstep(24.0, 46.0, m.y + (ns(root * 0.08) - 0.5) * 22.0);
 		if (alp > 0.0) hgt *= 1.0 - 0.8 * smoothstep(24.0, 46.0, m.y + (ns(root * 0.08) - 0.5) * 22.0);
+		if (chalk > 0.0) hgt *= 1.0 - 0.72 * smoothstep(first + 3.0, first + 14.0, m.y + (ns(root * 0.08) - 0.5) * 14.0); // cropped by sheep
 		if (arid > 0.0) hgt *= mix(1.0, 0.75 * step(0.80, ns(root * 0.55)) * step(0.45, ins.w), arid * smoothstep(first - 0.4, first + 0.2, m.y)); // a dry tuft here and there
 		float grown = heath > 0.0 ? heather(root, m.y) * smoothstep(1.0, 3.0, m.w) : 0.0;
 		if (heath > 0.0) hgt = mix(hgt, hgt * 0.72, grown) + 0.40 * heath * smoothstep(1.3, 0.4, m.w) * step(0.05, m.w) * smoothstep(1.5, 3.0, sht); // the beards of the bunkers

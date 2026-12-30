@@ -110,5 +110,6 @@ def boat(n): # nine metres, its bow towards +x, floating at 0
         for y in (-1, 1): p = V((x, y * 1.60, .35)); tube(s, [p + UP * .22, p, p - UP * .22], [.05, .17, .05], 7, (.60, .17, .04))
     s.save(f"boat_{n}")
 
-for n in range(3): cabin(n)
-hall(); lighthouse(); rack(); boat(0); boat(1)
+if __name__ == "__main__":
+    for n in range(3): cabin(n)
+    hall(); lighthouse(); rack(); boat(0); boat(1)

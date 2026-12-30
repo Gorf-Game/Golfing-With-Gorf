@@ -371,6 +371,7 @@ func _kind(x: float, z: float, g: float, r: RandomNumberGenerator) -> int:
 	if c.about.season == "desert": return 5 if a < .62 else 3
 	if c.about.season == "coast": return 3 if a < (.85 if c.d_sea(x, z) < 100 else .42) else 0
 	if c.about.season == "arctic": return 2
+	if c.about.season == "downs": return 0 if a < .55 else 3
 	if c.about.season == "savanna": return 9 if c.d_lake(x, z) < 48 and a < .75 else 8 if a < .60 else 3 # fever trees by the water, thorn trees, and bushwillows
 	if c.about.season == "blossom": # black pines by the sea, and drifts of cherries along the holes with fresh green between them
 		if a < c.ss(130, 45, c.d_sea(x, z)) * .8: return 7

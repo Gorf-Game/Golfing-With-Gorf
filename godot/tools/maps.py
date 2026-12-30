@@ -62,7 +62,7 @@ SPEC = {
     "northlight": dict(at=(68.341, 14.136), turn=0.0, land=(-640, -608, 960, 832), course="Lofoten Golf Links", number=14, calm=range(1, 19), up=1.0, round=8000, skip=[(-295, 62)], tees={4: (54, -426), 17: (31, -435)}, isles=True, lakes=True, dunes=5.0, swell=3.0, tidy=True,
         mine=lambda t, inside: True, clubhouse="(none)", near=130, floors=(2, 1), sandy=True, fairways=95, tracks=("cartpath", "path"), coast=[(575, 12000), (-12000, 12000), (-12000, -12000), (12000, -12000), (12000, 4559)], shores=[(1, [(-12000, -673), (-12000, 4559)])]),
     # bite: the sea is brought in to where the land is this high, so that the cliffs drop straight into it
-    "shearwater": dict(at=(-39.653, 177.045), turn=-.7, land=(-672, -1248, 640, 1664), course="Cape Kidnappers Golf Course", number=15, calm=range(1, 19), up=1.0, round=8000, skip=[(-120, 244)], bite=80.0, swell=2.4, tidy=True,
+    "shearwater": dict(at=(-39.653, 177.045), turn=-.7, land=(-672, -1248, 640, 1664), course="Cape Kidnappers Golf Course", number=15, calm=range(1, 19), up=1.0, round=8000, skip=[(-120, 244)], bite=80.0, homes=(6.0, 4.4), swell=2.4, tidy=True,
         mine=lambda t, inside: True, clubhouse="(none)", near=130, floors=(1, 1), sandy=True, fairways=95, tracks=("cartpath", "path"), coast=[(-14400, -14000), (16000, -14000), (16000, 16858)]),
 }
 

@@ -29,12 +29,12 @@ func _ready() -> void:
 	fail(took / turns < 700, "cheap enough")
 	if a.size() > 1:
 		h.set_process(false)
-		for kind in 4:
+		for kind in 5:
 			for b in h.all:
 				if b.kind.n != kind or b.size < .8: continue
-				b.going = 1.0 if kind != 3 else 0.0; b.walked += b.kind.stride * .3; b.mood = 0.0 if kind != 2 else 1.0; h._pose(b)
-				var side := Vector2(cos(b.yaw), -sin(b.yaw)); var p: Vector2 = b.at + (side * 1.0 + Vector2(-sin(b.yaw), -cos(b.yaw)) * .5) * [9.0, 10.0, 4.5, 8.0][kind]
-				cam.position = Vector3(p.x, maxf(Course.ground(p.x, p.y), Course.WATER) + 1.9, p.y); cam.look_at(Vector3(b.at.x, b.body.position.y + [1.7, 2.5, .8, 1.2][kind], b.at.y))
+				b.going = float(kind < 3); b.walked += b.kind.stride * .3; b.mood = 0.0 if kind != 2 else 1.0; h._pose(b)
+				var side := Vector2(cos(b.yaw), -sin(b.yaw)); var p: Vector2 = b.at + (side * 1.0 + Vector2(-sin(b.yaw), -cos(b.yaw)) * .5) * [9.0, 10.0, 4.5, 8.0, 2.4][kind]
+				cam.position = Vector3(p.x, maxf(Course.ground(p.x, p.y), Course.WATER) + 1.9, p.y); cam.look_at(Vector3(b.at.x, b.body.position.y + [1.7, 2.5, .8, 1.2, .5][kind], b.at.y))
 				for i in 6: await get_tree().process_frame
 				await RenderingServer.frame_post_draw; get_viewport().get_texture().get_image().save_png("%s/%d.png" % [a[1], kind]); break
 	print("problems: ", bad); get_tree().quit()

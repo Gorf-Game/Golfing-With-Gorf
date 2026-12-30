@@ -13,6 +13,7 @@ uniform float lush = 0.0; // 1 for watered, deep green grass
 uniform float dry = 0.0; // 1 on links by the sea: long grass gone to straw, and pale, thirsty turf
 uniform float rocky = 0.0; // 1 where steep ground is bare rock
 uniform float alp = 0.0; // 1 for a mountain valley: dark forest floor beyond the holes, and where the trees stop on the way up, bare rock and snow
+uniform float chalk = 0.0; // 1 for white cliffs
 uniform float polar = 0.0; // 1 for the far north: bare fells with snow in their gullies, and moss and berries turned red
 uniform float jungle = 0.0; // 1 for rainforest: leaf mould under the trees, and green cliffs
 uniform float arid = 0.0; // 1 where the ground beyond the watered grass is desert
@@ -49,7 +50,9 @@ vec3 rock(vec3 w, vec3 n, sampler2D grain) {
 	vec3 g = texture(grain, u / 2.9).rgb, h = texture(grain, u.yx / 11.0).rgb;
 	vec3 c = mix(vec3(0.120, 0.096, 0.070), vec3(0.250, 0.205, 0.150), band * 0.6 + 0.4 * ns(u * vec2(0.5, 1.3)));
 	c *= 0.30 + 0.80 * dot(g, vec3(1.0)) + 0.60 * dot(h, vec3(1.0));
-	return c * stone_c * (0.62 + 0.38 * smoothstep(0.03, 0.22, abs(fract(layer * 0.8) - 0.5))); // cracks between the layers
+	c *= stone_c * (0.62 + 0.38 * smoothstep(0.03, 0.22, abs(fract(layer * 0.8) - 0.5))); // cracks between the layers
+	if (chalk > 0.0) c = mix(c, vec3(0.70, 0.67, 0.59) * (0.72 + 0.20 * band + 0.55 * dot(g, vec3(0.33))) * mix(1.0, 0.80, smoothstep(0.55, 0.75, ns(vec2(u.x / 9.0, w.y / 60.0)))), 0.86 * chalk); // hardly layered, streaked by the rain
+	return c;
 }
 // A cliff overgrown with green, cut into flutes by the rain.
 vec3 pali(vec3 w) {
