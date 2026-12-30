@@ -8,6 +8,8 @@ var plays := ""
 var what := "" ## what the beam is on
 var locked := false ## it has found the flag
 var beat := 0.0 ## 1 the moment it locks on, then fades
+var goal := Vector2.INF ## your ball or the next tee, as in Hud.goal
+var goal_text := ""
 var _b := Hud.font(700)
 var _t := Hud.font(600)
 const RED := Color("ff4a30")
@@ -25,9 +27,24 @@ func _flag(at: Vector2) -> void:
 	draw_line(at + Vector2(0, 11), at + Vector2(0, -11), RED, 2, true)
 	draw_colored_polygon([at + Vector2(0, -11), at + Vector2(14, -6), at + Vector2(0, -1)], RED)
 
+## The marker of the plain view, over your ball or the next tee. When that is outside the glass, only an arrow at the rim points to it.
+func _draw_goal(c: Vector2, r: float) -> void:
+	var d := goal - c
+	if d.length() > r - 60:
+		var a := d.normalized()
+		var p := c + a * (r - 34)
+		draw_colored_polygon([p + a * 17, p + a.rotated(2.3) * 12, p + a.rotated(-2.3) * 12], Hud.PALE)
+		return
+	draw_colored_polygon([goal + Vector2(0, -8), goal + Vector2(-8, -21), goal + Vector2(8, -21)], Hud.PALE)
+	var w := _b.get_string_size(goal_text, HORIZONTAL_ALIGNMENT_LEFT, -1, 17).x
+	var at := goal + Vector2(-w / 2, -42) # above the hairs of the mark, when that is on it
+	draw_rect(Rect2(at + Vector2(-9, -19), Vector2(w + 18, 27)), Color(Hud.INK, .72))
+	draw_string(_b, at, goal_text, HORIZONTAL_ALIGNMENT_LEFT, -1, 17, Hud.PALE)
+
 func _draw() -> void:
 	var c := size / 2
 	var r := size.y * .46
+	if goal != Vector2.INF: _draw_goal(c, r)
 	var far := size.length()
 	draw_arc(c, r + far / 2, 0, TAU, 128, Color(.012, .014, .015), far, true)
 	for i in 22: draw_arc(c, r - i * 2.4, 0, TAU, 128, Color(.01, .012, .013, .42 * pow(1 - i / 22.0, 2)), 2.8, true)

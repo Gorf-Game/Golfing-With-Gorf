@@ -2563,10 +2563,12 @@ func _show(dt: float) -> void:
 	if walking and not near_ball() and not held.card_up:
 		var start := Vector2(here().tx, here().tz) if not Course.mats else Course.mats[mat]
 		var to := Vector3(start.x, 0, start.y) if in_hand else ball.pos()
-		to.y = Course.ground(to.x, to.z) + .4
+		to.y = Course.ground(to.x, to.z) + (Ball.RADIUS if held.looking() else .4) # through the glass you see how far above the ball that is
 		hud.goal_text = ("Your mat  " if Course.mats else "%s tee  " % nth(hole) if in_hand else "Ball  ") + Course.dist_text(Course.hyp(to.x - P.x, to.z - P.z))
 		var local := cam.global_transform.affine_inverse() * to
 		hud.goal = cam.unproject_position(to) if local.z < -.1 else hud.play.size / 2 + Vector2(signf(local.x) * 9999, 2000)
+	hud.scope.goal = hud.goal if held.looking() else Vector2.INF
+	hud.scope.goal_text = hud.goal_text
 	var plan := phase == "aim" and not tuning and not putt and not held.card_up and not held.scope_up
 	hud.spot.visible = plan
 	if plan:
