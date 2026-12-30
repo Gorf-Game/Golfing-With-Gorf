@@ -1,12 +1,17 @@
 class_name Fleet extends Node3D
-## The four buggies of a free play round, which belong to nobody: whoever sits down first behind the wheel drives, and a friend can sit beside them.
+## Buggies that players share: whoever sits down first behind the wheel drives, and a friend can sit beside them. Free play has four, for anybody to drive.
+## Alternate shot has one for each team, in its colour, which only that team drives.
 ## While somebody drives, their buggy is where their own news has it. Where each was last taken or left is in say, which everyone sends round (net key "c"):
 ## [how often it has changed hands, by whom, x, z, yaw, 1 if they are at the wheel]. Of two such entries the one with more changes counts, and if two sat down at once, the lower id has it.
 const MANY := 4
 const NEAR := 12.0 ## a buggy with somebody else this close is not called away from them
+const FAR := 30.0 ## a team's buggy that is further from the ball than this comes along
 var party: Party
 var on := false
-var carts: Array[Buggy] = []
+var teams := false ## one for each team: carts[0] is that of team 0
+var carts: Array[Buggy] = [] ## those of this round
+var _all: Array[Buggy] = [] ## every one that was ever made
+var _colours := [] ## what each is painted in, as a number of Other.COL. -1 is white
 var say: Array = []
 var mine := -1 ## the one you drive
 var _repeat := 0.0 ## for how long yet what changed is sent again and again, as news can get lost
@@ -16,39 +21,60 @@ var own: Buggy ## the one you have in every other game. Here it stands in when n
 func _init(p: Party) -> void: party = p
 
 ## At the start of every round. They wait by the first tee, in the same places for everyone.
-func begin(yes: bool) -> void:
+func begin(yes: bool, for_teams := false) -> void:
 	var m := party.main
 	if not own: own = m.buggy
 	on = yes
+	teams = for_teams
 	mine = -1
 	m.buggy = own
 	own.visible = not on
-	for c in carts: c.visible = on
+	for c in _all: c.visible = false
 	if not on:
 		if party.net: party.net.mine.erase("c")
 		return
-	while carts.size() < MANY:
+	var many := 2 if teams else MANY
+	while _all.size() < many:
 		var c: Buggy = m.new_buggy()
 		add_child(c)
-		c.paint(Color("f4f1e8"))
-		carts.append(c)
+		_all.append(c)
+	carts = _all.slice(0, many)
+	_colours = carts.map(func(_c: Buggy) -> int: return -2)
+	_paint()
 	own.x = 999; own.z = 999; own.others = []
 	say.clear()
 	var h: Dictionary = Course.holes[0]
-	for i in MANY:
+	for i in carts.size():
 		var c := carts[i]
+		c.visible = true
 		c.others = carts.slice(0, i).map(func(b: Buggy) -> Vector3: return Vector3(b.x, b.y, b.z))
 		c.park(h.tx, h.tz, atan2(h.dx, -h.dz), i)
 		c.pose(0, false)
 		say.append([0, "", c.x, c.z, c.yaw, 0])
 	_send()
 
+## A team may get somebody else as its first player halfway.
+func _paint() -> void:
+	for i in carts.size():
+		var k := party.sides.colour(i) if teams else -1
+		if k == _colours[i]: continue
+		_colours[i] = k
+		carts[i].paint(Other.COL[k] if k >= 0 else Color("f4f1e8"))
+
+## Whether you may drive this one. With nobody in a team, its buggy is there for the others.
+func may(i: int) -> bool:
+	return not teams or i == party.sides.mine() or party.sides.members(i).is_empty()
+
+## Your team's, or null in free play.
+func ours() -> Buggy:
+	return carts[party.sides.mine()] if teams and party.on else null
+
 func _send() -> void:
 	party.net.tell({"c": {"r": party._round, "a": say}})
 
 ## What somebody sent. Nothing in it is trusted.
-static func check(x: Variant, round_: int) -> Array:
-	if not x is Dictionary or not (x.get("r") is float or x.get("r") is int) or int(x.r) != round_ or not x.get("a") is Array or x.a.size() != MANY: return []
+static func check(x: Variant, round_: int, many := MANY) -> Array:
+	if not x is Dictionary or not (x.get("r") is float or x.get("r") is int) or int(x.r) != round_ or not x.get("a") is Array or x.a.size() != many: return []
 	var out := []
 	for q: Variant in x.a:
 		if not q is Array or q.size() != 6 or not (Net.ok_id(q[1]) or q[1] is String and q[1] == ""): return []
@@ -83,13 +109,14 @@ func _put(i: int, by: String, at_wheel := false) -> void:
 ## Called every frame, before anybody is drawn: takes in the news, and sees whether you have sat down or got out.
 func tick(dt: float) -> void:
 	if not on: return
+	_paint()
 	var m := party.main
 	_wait -= dt
 	if _repeat > 0:
 		_repeat -= dt
 		if _wait <= 0: _wait = .1; _send()
 	for id: String in party.net.known:
-		var a := check(party.net.known[id].pres.get("c"), party._round)
+		var a := check(party.net.known[id].pres.get("c"), party._round, carts.size())
 		for i in a.size():
 			if not newer(a[i], say[i]): continue
 			var c := carts[i]
@@ -111,26 +138,44 @@ func tick(dt: float) -> void:
 	if driving and mine < 0 and m.buggy in carts:
 		mine = carts.find(m.buggy)
 		_put(mine, party.net.me, true)
-	for i in MANY:
+	for i in carts.size():
 		if driver(i): say[i][2] = carts[i].x; say[i][3] = carts[i].z; say[i][4] = carts[i].yaw # for whoever joins, and if the driver drops out
 	if not driving: m.buggy = _nearest(m.P if m.phase in ["roam", "drive"] else m.eye)
-	for i in MANY: if carts[i] != m.buggy and driver(i) == "": carts[i].pose(dt, false)
+	for i in carts.size(): if carts[i] != m.buggy and driver(i) == "": carts[i].pose(dt, false)
 
-## The nearest that nobody drives.
+## The nearest that you may drive and nobody does.
 func _nearest(p: Vector3) -> Buggy:
 	var best := own
 	var d := INF
-	for i in MANY:
-		if driver(i) == "" and carts[i].gap(p.x, p.z) < d: best = carts[i]; d = best.gap(p.x, p.z)
+	for i in carts.size():
+		if may(i) and driver(i) == "" and carts[i].gap(p.x, p.z) < d: best = carts[i]; d = best.gap(p.x, p.z)
 	return best
 
-## Brings the nearest one that nobody is using. False if there is none.
+## Who keeps you from calling this one: at the wheel, or right beside it. Someone of the other team who stands by yours does not count.
+func _user(i: int) -> String:
+	if driver(i): return driver(i)
+	for id: String in party.players:
+		var o: Other = party.players[id]
+		if (not teams or party.sides.is_mate(id)) and o.visible and o.v and carts[i].gap(o.v[Other.X], o.v[Other.Z]) < NEAR: return id
+	return ""
+
+## Why none comes when you call.
+func refusal() -> String:
+	if not teams: return "All four buggies are being used"
+	var i := party.sides.mine()
+	return "%s %s your buggy" % [party.named(_user(i)), "is driving" if driver(i) else "is beside"]
+
+## You went straight to your ball or the next tee. Your team's buggy comes too, unless your partner has it.
+func follow(p: Vector3, yaw: float) -> void:
+	if teams and party.on and mine < 0 and carts[party.sides.mine()].gap(p.x, p.z) > FAR: call_over(p, yaw, 0)
+
+## Brings the nearest one that you may drive and nobody is using. False if there is none.
 func call_over(p: Vector3, yaw: float, slot: int) -> bool:
 	var best := -1
-	for i in MANY:
+	for i in carts.size():
 		var c := carts[i]
-		if driver(i) or best >= 0 and c.gap(p.x, p.z) >= carts[best].gap(p.x, p.z): continue
-		if party.players.values().any(func(o: Other) -> bool: return o.visible and o.v and c.gap(o.v[Other.X], o.v[Other.Z]) < NEAR): continue
+		if not may(i) or best >= 0 and c.gap(p.x, p.z) >= carts[best].gap(p.x, p.z): continue
+		if _user(i): continue
 		best = i
 	if best < 0: return false
 	carts[best].others = spots(carts[best])
@@ -146,7 +191,7 @@ func held_by(c: Buggy, id: String) -> bool:
 ## Takes the wheel of the one you sit in, once whoever drove it has got out.
 func slide_over(c: Buggy) -> bool:
 	var i := carts.find(c)
-	if not on or i < 0 or driver(i): return false
+	if not on or i < 0 or not may(i) or driver(i): return false
 	party.main.buggy = c
 	return true
 

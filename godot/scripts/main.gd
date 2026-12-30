@@ -220,7 +220,8 @@ func _begin() -> void:
 	hole = party.g.h
 	for i in hole: scores.append(0) # holes you were not here for stay blank
 	party.sides.begin()
-	party.fleet.begin(party.at_will() and not Course.mats)
+	var pairs: bool = party.sides.on() and party.sides.mode == Sides.ALTERNATE
+	party.fleet.begin((party.at_will() or pairs) and not Course.mats, pairs)
 	fair = hole == 0
 	career.join()
 	restart()
@@ -1079,6 +1080,7 @@ func walk(then: Callable) -> void:
 		if Course.mats and in_hand and party.at_mat(Course.mats[mat]): _to_mat(_free_mat())
 		elif in_hand and not Course.mats: _tee_up(Vector2(ball.x, ball.z)) # a friend may have teed up there
 		setup()
+		party.fleet.follow(Vector3(ball.x, 0, ball.z), aim)
 		if not party.fleet.on and buggy.gap(ball.x, ball.z) > 14: buggy.park(ball.x, ball.z, aim, party.slot if party.on else 0), .4)
 
 func setup() -> void:
@@ -2335,7 +2337,7 @@ func call_buggy() -> void:
 		hud.say("", "The buggy is right beside you", 1.4)
 		return
 	if party.fleet.on:
-		if not party.fleet.call_over(P, yaw, party.slot % 2): hud.say("", "All four buggies are being used", 1.8)
+		if not party.fleet.call_over(P, yaw, party.slot % 2): hud.say("", party.fleet.refusal(), 1.8)
 		return
 	buggy.park(P.x, P.z, yaw)
 
@@ -2584,8 +2586,9 @@ func _show(dt: float) -> void:
 	for m: CourseMap in [hud.map, hud.big_map]:
 		m.me = Vector2(eye.x, eye.z)
 		m.facing = yaw if walking else aim
-		m.buggy = Vector2(buggy.x, buggy.z) if (phase != "drive" or aboard) and not party.fleet.on else Vector2.INF
-		m.carts = party.fleet.carts.map(func(c: Buggy) -> Vector2: return Vector2(c.x, c.z)) if party.fleet.on else []
+		var ours := party.fleet.ours() if party.fleet.on else buggy # which is nobody's in free play
+		m.buggy = Vector2(ours.x, ours.z) if ours and (phase != "drive" or aboard) else Vector2.INF
+		m.carts = party.fleet.carts.filter(func(c: Buggy) -> bool: return c != ours).map(func(c: Buggy) -> Vector2: return Vector2(c.x, c.z)) if party.fleet.on else []
 		m.ball = Vector2(ball.x, ball.z) if not in_hand else Vector2.INF
 		m.target = Course.mats[mat] if Course.mats and walking else Vector2(here().tx, here().tz) if in_hand and walking else Course.pin
 	dash.follow(dt, phase == "drive" or phase == "roam" and _by_a_buggy(), _tell_dash)

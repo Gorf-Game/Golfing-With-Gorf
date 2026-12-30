@@ -8,6 +8,9 @@ var both := 0 ## shots begun while somebody else was playing one
 var hits := 0
 var apart := 0.0 ## how long your team's balls or scores have not been the same
 var picks := 0
+var drives := 0 ## how often you took the wheel of the team's buggy, once on each hole while you wait
+var _out := 0.0
+var saw := [0, 0] ## frames in which somebody else drove the buggy of each team
 var _plan := {}
 var _hosted := false
 var _stop := false
@@ -53,6 +56,14 @@ func step() -> void:
 		if not Input.is_physical_key_pressed(Keys.now.concede): say("concedes"); _hold(true)
 		return
 	if a[1] == "Bob" and h > 0 and Input.is_physical_key_pressed(Keys.now.concede): _hold(false)
+	var f: Fleet = g.party.fleet
+	if f.on:
+		for i in 2: if f.driver(i) not in ["", g.party.net.me]: saw[i] += 1; if s.of(f.driver(i)) != i and s.members(i): fail(false, "%s drives the wrong buggy" % g.party.named(f.driver(i)))
+		if g.phase == "roam" and drives <= h and not g.party.my_turn() and g.strokes and f.driver(s.mine()) == "":
+			var c := f.carts[s.mine()]; g.P = Vector3(c.x - 1.2, g.P.y, c.z); g.buggy = c; g.ride(); drives += 1; _out = g.time + 1.5
+		if g.phase == "drive": # your partner may have been at the wheel first
+			if not g.aboard: g.buggy.drive(1.0 / 60, 1, .2, false)
+			if g.time > _out: g.buggy.halt(); g._get_off() if g.aboard else g._step_out()
 	match g.phase:
 		"roam": if g.party.open(h) and g.party.my_turn(): key(KEY_F)
 		"aim":
@@ -75,6 +86,8 @@ func end() -> void:
 	_stop = true
 	fail(both == 0, "played at the same time as someone else %d times" % both); fail(hits > (0 if int(a[6]) else 2), "hit only %d times" % hits)
 	fail(g.party.sides.mode == int(a[5]), "in another kind of game")
+	fail((g.party.fleet.carts.size() == 2 and g.party.fleet.on) == (int(a[5]) == 1), "the wrong number of buggies")
+	if g.party.fleet.on: say("buggies %s, drove %d times, saw others drive %s" % [g.party.fleet.say.map(func(q: Array) -> Array: return [q[0], roundi(q[2]), roundi(q[3])]), drives, saw])
 	say("scores %s, card %s, %d hits, %d picks, problems %d" % [g.scores, g.party.rows().map(func(r: Dictionary) -> String: return r.n + str(r.s)), hits, picks, bad])
 	for i in 60: await get_tree().process_frame # let the last news out
 	g.party.net.quit(); get_tree().quit()
