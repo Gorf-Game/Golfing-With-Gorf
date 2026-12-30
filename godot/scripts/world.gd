@@ -102,7 +102,7 @@ func _ready() -> void:
 	Loading.part(.6, .68)
 	if Course.seas or Course.relief or look.has("plots"): add_child(Far.new(self))
 	Loading.part(.68, .8)
-	if Course.about.has("houses"): add_child(Town.new(self, Course.about.houses))
+	if Course.about.has("houses") and not Course.about.has("lodge"): add_child(Town.new(self, Course.about.houses))
 	Loading.part(.8, .95)
 	if Course.cuts:
 		banks = Banks.new(self)
@@ -120,6 +120,7 @@ func _ready() -> void:
 		bays = Bays.new(self)
 		add_child(bays)
 	_leaves()
+	if Course.about.has("herds"): add_child(Herds.new(self))
 	wild = Wild.new(self)
 	add_child(wild)
 	for m in _shape:
@@ -129,6 +130,7 @@ func _ready() -> void:
 		m.set_shader_parameter("lush", look.get("lush", 0.0))
 		m.set_shader_parameter("dry", look.get("dry", 0.0))
 		m.set_shader_parameter("petals", look.get("petals", 0.0))
+		m.set_shader_parameter("veld", look.get("veld", 0.0))
 		m.set_shader_parameter("heath", look.get("heath", 0.0))
 		m.set_shader_parameter("rocky", look.get("rocky", 0.0))
 		m.set_shader_parameter("arid", look.get("arid", 0.0))
@@ -642,10 +644,10 @@ func _plants() -> void:
 			var changes: bool = kind in ["oak", "birch", "gorse"] # sheds its leaves
 			var bare: bool = changes and look.bare
 			if not ResourceLoader.exists("res://assets/meshes/%s_%s.res" % [name, part]): continue # a cactus is all of a piece
-			var mat := shader_mat("bark", {tex = tex("bark_" + {fern = "palm", cherry = "oak", kuro = "pine"}.get(kind, kind))}) if not kind in ["saguaro", "pear"] else on_land("cactus")
+			var mat := shader_mat("bark", {tex = tex("bark_" + {fern = "palm", cherry = "oak", kuro = "pine", acacia = "oak", fever = "birch"}.get(kind, kind))}) if not kind in ["saguaro", "pear"] else on_land("cactus")
 			if part == "leaf":
 				if bare: mat = shader_mat("twigs", {tex = tex("twigs"), frost = look.frost})
-				else: mat = shader_mat("leaves", {tex = tex("leaf_" + {fern = "palm", kuro = "pine"}.get(kind, kind)), sun_dir = sun_dir, turned = 1.0 if changes and look.autumn > 0 else 0.0, bloom = look.get("bloom", 1.0) if kind in look.get("blooms", []) else 0.0, frost = look.frost, edge = .30 if kind in ["cherry", "kuro"] else 0.0})
+				else: mat = shader_mat("leaves", {tex = tex("leaf_" + {fern = "palm", kuro = "pine", fever = "acacia"}.get(kind, kind)), sun_dir = sun_dir, turned = 1.0 if changes and look.autumn > 0 else 0.0, bloom = look.get("bloom", 1.0) if kind in look.get("blooms", []) else 0.0, frost = look.frost, edge = {cherry = .30, kuro = .30, acacia = .14, fever = .25}.get(kind, 0.0)})
 			var mesh: ArrayMesh = load("res://assets/meshes/%s_%s.res" % ["bare_" + name if bare and kind != "gorse" else name, part])
 			if part == "wood": mesh = _plain_far(mesh)
 			elif kind == "palm" and look.get("jungle", 0.0): mesh = _fewer(mesh)
@@ -709,7 +711,8 @@ func _sprigs(name: String, all: Array) -> void: # x, z, how far it is turned, it
 	const SQUARE := 48.0
 	var mesh: ArrayMesh = load("res://assets/meshes/%s_leaf.res" % name)
 	var till: float = Course.SPRIGS[name.get_slice("_", 0)]
-	var mat := on_land("sprig", {till = till})
+	var solid := name.begins_with("mound")
+	var mat := on_land("sprig", {till = till}) if not solid else shader_mat("model", {brick = 0.0})
 	var squares := {}
 	for i in all.size() / 4: squares.get_or_add(Vector2i(floori(all[i * 4] / SQUARE), floori(all[i * 4 + 1] / SQUARE)), []).append(i * 4)
 	for sq: Vector2i in squares:
@@ -726,16 +729,17 @@ func _sprigs(name: String, all: Array) -> void: # x, z, how far it is turned, it
 		o.multimesh = mm
 		o.material_override = mat
 		o.position = mid
-		o.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
+		if not solid: o.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
 		o.visibility_range_end = till + SQUARE * .75
 		add_child(o)
 
 ## Buildings and the like made in Blender (Course.pieces), and a mountain across the sea: x, z and how high.
 func _models() -> void:
-	var mat := shader_mat("model", {})
+	var built := shader_mat("model", {})
+	var grown_ := shader_mat("model", {brick = 0.0})
 	for q: Array in Course.pieces():
 		var inside: bool = q[1] > Course.X0 and q[1] < Course.X1 and q[2] > Course.Z0 and q[2] < Course.Z1
-		var o := put(load("res://assets/meshes/%s.res" % q[0]), mat, Vector3(q[1], (Course.ground(q[1], q[2]) if inside else Course.beyond(q[1], q[2])) - q[4], q[2]), true)
+		var o := put(load("res://assets/meshes/%s.res" % q[0]), built if not q[0].begins_with("baobab") else grown_, Vector3(q[1], (Course.ground(q[1], q[2]) if inside else Course.beyond(q[1], q[2])) - q[4], q[2]), true)
 		o.rotation.y = q[3]
 		o.scale = Vector3.ONE * float(q[5])
 		if q[0] == "lantern": o.visibility_range_end = 260

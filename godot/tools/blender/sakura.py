@@ -1,21 +1,8 @@
 """Sakurane's own pieces: cherry trees in blossom, black pines like those of a Japanese garden, a torii gate, a pagoda, stone lanterns and a volcano with snow on it.
 Run like heath.py: python tools/blender/sakura.py <folder>. It also draws assets/textures/leaf_cherry.png."""
 import math, pathlib, random, sys
-from shape import Shape, mix, OUT # (this brings in Blender, so it comes first)
+from shape import Shape, mix, tube, card, UP # (this brings in Blender, so it comes first)
 from mathutils import Vector
-UP = Vector((0, 0, 1)); SQUARE = [(0, 0), (1, 0), (1, 1), (0, 1)]
-
-def tube(s, pts, radii, sides, col): # rounded, with its bark twice round it and a turn every metre and a half
-    side = None; rows = []; far = 0.0
-    for k, p in enumerate(pts):
-        way = (pts[min(k + 1, len(pts) - 1)] - pts[max(k - 1, 0)]).normalized(); side = way.orthogonal().normalized() if side is None else (side - way * side.dot(way)).normalized(); other = way.cross(side); far += (p - pts[k - 1]).length if k else 0
-        rows.append([(p + (side * math.cos(a) + other * math.sin(a)) * radii[k], side * math.cos(a) + other * math.sin(a), (i / sides * 2, far / 1.5)) for i in range(sides + 1) for a in [i / sides * math.tau]])
-    for a, b in zip(rows, rows[1:]):
-        for i in range(sides): q = [a[i], a[i + 1], b[i + 1], b[i]]; s.face([v[0] for v in q], col, [v[2] for v in q], [v[1] for v in q])
-
-def card(s, at, out, size, r, shade, normal): # a square of leaves that looks this way
-    a = out.orthogonal().normalized(); b = out.cross(a); t = r.uniform(0, math.tau); u, v = (a * math.cos(t) + b * math.sin(t)) * size / 2, (b * math.cos(t) - a * math.sin(t)) * size / 2
-    s.face([at - u - v, at + u - v, at + u + v, at - u + v], (shade, shade, shade), SQUARE, [normal] * 4)
 
 def cherry(n):
     r = random.Random(90 + n); wood, leaf = Shape(), Shape(); bark = (.30, .25, .24); mid = Vector((0, 0, 4.0)); tips = []

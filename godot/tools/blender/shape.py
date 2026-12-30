@@ -24,3 +24,17 @@ class Shape:
         bpy.ops.export_scene.gltf(filepath=f"{OUT}/{name}.glb", export_vertex_color="ACTIVE", export_all_vertex_colors=False, export_active_vertex_color_when_no_material=True, export_tangents=False, export_yup=True); print(name, sum(len(f) - 2 for f in s.f), "triangles")
 
 def mix(a, b, t): return tuple(x + (y - x) * t for x, y in zip(a, b))
+
+UP = Vector((0, 0, 1)); SQUARE = [(0, 0), (1, 0), (1, 1), (0, 1)]
+
+def tube(s, pts, radii, sides, col): # rounded, with its bark twice round it and a turn every metre and a half
+    side = None; rows = []; far = 0.0
+    for k, p in enumerate(pts):
+        way = (pts[min(k + 1, len(pts) - 1)] - pts[max(k - 1, 0)]).normalized(); side = way.orthogonal().normalized() if side is None else (side - way * side.dot(way)).normalized(); other = way.cross(side); far += (p - pts[k - 1]).length if k else 0
+        rows.append([(p + (side * math.cos(a) + other * math.sin(a)) * radii[k], side * math.cos(a) + other * math.sin(a), (i / sides * 2, far / 1.5)) for i in range(sides + 1) for a in [i / sides * math.tau]])
+    for a, b in zip(rows, rows[1:]):
+        for i in range(sides): q = [a[i], a[i + 1], b[i + 1], b[i]]; s.face([v[0] for v in q], col, [v[2] for v in q], [v[1] for v in q])
+
+def card(s, at, out, size, r, shade, normal): # a square of leaves that looks this way
+    a = out.orthogonal().normalized(); b = out.cross(a); t = r.uniform(0, math.tau); u, v = (a * math.cos(t) + b * math.sin(t)) * size / 2, (b * math.cos(t) - a * math.sin(t)) * size / 2
+    s.face([at - u - v, at + u - v, at + u + v, at - u + v], (shade, shade, shade), SQUARE, [normal] * 4)

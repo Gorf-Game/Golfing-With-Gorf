@@ -12,7 +12,7 @@ func _ready() -> void:
 			for i in m.mesh.get_surface_count():
 				var q: Array = m.mesh.get_surface_arrays(i)
 				q[Mesh.ARRAY_TANGENT] = null
-				if not name.begins_with("cherry") and not name.begins_with("kuro") and not name.begins_with("tree"): q[Mesh.ARRAY_TEX_UV] = null
+				if not name.begins_with("cherry") and not name.begins_with("kuro") and not name.begins_with("acacia") and not name.begins_with("fever") and not name.begins_with("beast"): q[Mesh.ARRAY_TEX_UV] = null
 				elif name.ends_with("_leaf"): q = _squares(q)
 				by.append(q)
 		var out := ArrayMesh.new()

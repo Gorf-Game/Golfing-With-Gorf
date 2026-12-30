@@ -70,7 +70,7 @@ func _ready() -> void:
 # ---------- who is about ----------
 func _names(kind: String) -> Array:
 	match kind:
-		"squirrel": return ["squirrel_grey" if Course.about.season in ["spring", "south", "desert"] else "squirrel"]
+		"squirrel": return ["squirrel_grey" if Course.about.season in ["spring", "south", "desert", "savanna"] else "squirrel"]
 		"robin": return ["robin", "robin_fly"]
 		"crow": return ["crow", "crow_fly"]
 		"hawk": return ["hawk_fly"]

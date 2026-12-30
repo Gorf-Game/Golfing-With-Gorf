@@ -56,6 +56,12 @@ void fragment() {
 		float bay = smoothstep(3300.0, 3420.0, -q.y + 700.0 * (ns(vec2(q.x / 900.0, 1.0)) - 0.5) + 160.0 * ns(q / 130.0)) * smoothstep(8.0, 2.0, w.y - WATER);
 		c = mix(c, mix(vec3(0.10, 0.25, 0.27), vec3(0.035, 0.115, 0.19), smoothstep(3500.0, 4600.0, -q.y)), bay);
 	}
+	if (veld > 0.0) { // golden grass and red earth, dotted with thorn trees and brush
+		vec2 s = q / 11.0, i = floor(s), o = fract(s) - 0.5 - (vec2(hs(i), hs(i + 9.0)) - 0.5) * 0.5;
+		float much = 0.20 + 0.55 * smoothstep(0.38, 0.62, ns(q / 190.0)), bush = step(hs(i + 4.0), much) * smoothstep(0.42, 0.26, length(o) / (0.5 + 0.7 * hs(i + 2.0)));
+		c = mix(c, dirt(q, stones), 0.75 * smoothstep(0.52, 0.64, ns(q * 0.052 + 13.0) * 0.6 + ns(q * 0.27 + 2.0) * 0.4));
+		c = mix(c, mix(vec3(0.060, 0.068, 0.028), vec3(0.105, 0.105, 0.045), ns(q / 5.0)), mix(much * 0.45, bush * 0.9, exp(-ds * 0.0012)));
+	}
 	if (arid > 0.0) { // desert, dotted with brush, and with more of it along the washes
 		vec2 s = q / 7.0, i = floor(s), o = fract(s) - 0.5 - (vec2(hs(i), hs(i + 9.0)) - 0.5) * 0.5;
 		float much = 0.35 + 0.45 * smoothstep(0.45, 0.65, ns(q / 160.0)), bush = step(hs(i + 4.0), much) * smoothstep(0.34, 0.20, length(o) / (0.6 + 0.6 * hs(i + 2.0)));

@@ -39,7 +39,7 @@ static func share(lie: String, loft: float) -> float:
 	return LIE[lie]
 
 ## Trees. tr: trunk radius, th: height of bare trunk the ball can hit, y0 and y1: canopy, cr: canopy radius.
-const SPRIGS := {heather = 95.0, marram = 120.0} ## small plants made in Blender, and how far off they are drawn
+const SPRIGS := {heather = 95.0, marram = 120.0, mound = 450.0} ## small plants made in Blender, and how far off they are drawn
 const SPECIES := [
 	{n = "pine", tr = .23, th = 9.0, y0 = 6.8, y1 = 13.8, cr = 3.0, cone = false, cy = 10.3},
 	{n = "spruce", tr = .2, th = 2.5, y0 = 1.2, y1 = 14.5, cr = 2.7, cone = true, cy = 4.6},
@@ -49,15 +49,20 @@ const SPECIES := [
 	{n = "saguaro", tr = .27, th = 6.4, y0 = 2.6, y1 = 5.6, cr = 1.0, cone = false, cy = 4.0},
 	{n = "cherry", tr = .28, th = 2.2, y0 = 2.5, y1 = 7.6, cr = 4.0, cone = false, cy = 4.9},
 	{n = "kuro", tr = .24, th = 6.6, y0 = 3.2, y1 = 8.9, cr = 3.0, cone = false, cy = 6.0}, # black pine
+	{n = "acacia", tr = .25, th = 1.9, y0 = 4.7, y1 = 7.1, cr = 4.5, cone = false, cy = 6.0},
+	{n = "fever", tr = .25, th = 2.6, y0 = 5.4, y1 = 11.2, cr = 3.1, cone = false, cy = 8.3},
 	{n = "post", tr = 1.0, th = 1.0, y0 = 0.0, y1 = .01, cr = 0.0, cone = true, cy = 0.0}] # part of a gate and the like, as high as its size
 
 ## Made in Blender, on the land one plays on: how far to the side the solid parts of each stand, how thick they are and how high.
-const PIECES := {torii = [[-3.1, .36, 6.4], [3.1, .36, 6.4]], pagoda = [[0.0, 5.7, 30.0]], lantern = [[0.0, .36, 2.4]]}
+const PIECES := {torii = [[-3.1, .36, 6.4], [3.1, .36, 6.4]], pagoda = [[0.0, 5.7, 30.0]], lantern = [[0.0, .36, 2.4]], baobab_0 = [[0.0, 2.1, 6.4]], baobab_1 = [[0.0, 2.4, 5.4]]}
 
 ## Where they stand: name, x, z, which way they look, how far they are sunk, and their size. A lantern beside each tee, where the course has them.
 func pieces() -> Array:
 	var all: Array = about.get("models", []).map(func(q: Array) -> Array: return q if q.size() > 5 else q + [1.0])
 	if about.has("lanterns"): for h: Dictionary in holes: all.append(["lantern", h.tx + h.dz * h.side * -5.2 - h.dx * .6, h.tz + h.dx * h.side * 5.2 - h.dz * .6, atan2(h.dx, h.dz), 0.0, 1.0])
+	if about.has("lodge"): for h: Array in about.houses: # and smaller ones for the houses there
+		var turned: bool = h[3] > h[2]
+		all.append(["lodge", h[0], h[1], h[4] + (PI / 2 if turned else 0.0), ground(h[0], h[1]) - Town.base(h) + .3, maxf(h[2], h[3]) / 13])
 	return all
 
 const TILE := 36.0
@@ -712,6 +717,9 @@ func _load() -> void:
 		for p: Array in PIECES.get(q[0], []):
 			var at := Vector2(q[1], q[2]) + Vector2(p[0], 0).rotated(-q[3])
 			grow({x = at.x, z = at.y, y = ground(at.x, at.y) - .1, s = p[2] * q[5], k = SPECIES.size() - 1, tr = p[1] * q[5], quiet = 0.0})
+	for one in 3: # and termite mounds
+		var m: Array = plants.get("mound_%d" % one, {}).get("s", [])
+		for i in range(0, m.size(), 4): grow({x = float(m[i]), z = float(m[i + 1]), y = ground(m[i], m[i + 1]) - .1, s = [2.3, 1.5, 1.9][one] * m[i + 3], k = SPECIES.size() - 1, tr = .6 * m[i + 3], quiet = 0.0})
 	_forget()
 	loaded = true
 

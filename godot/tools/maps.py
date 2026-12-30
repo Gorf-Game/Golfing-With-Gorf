@@ -55,7 +55,7 @@ SPEC = {
     "sakurane": dict(at=(34.948, 139.142), turn=0.0, land=(-432, -928, 640, 1152), course="富士コース", number=12, calm=range(1, 19), up=1.0, round=9000, inside_only=True, tidy=True,
         mine=lambda t, inside: inside, clubhouse="(none)", near=130, floors=(2, 1), sandy=True, fairways=95, tracks=("cartpath", "path"), coast=[(-5300, -12000), (12000, -12000), (12000, 7500)], made=True),
     # lakes: round the lakes on the map, and what of them is land: x, z, x, z, half width. river_wide: the river beside the course is wide and slow, and all of it lies at the level of the lakes
-    "thornveld": dict(at=(-25.444, 31.536), turn=.5, land=(-1200, -480, 1728, 704), course="Championship Course", number=13, calm=range(1, 19), up=1.0, round=8000, river=((-7000, -7000, 8500, 7000), None, 0), swell=1.6, grand=1.35, skip=[(22, -285)], dry=[[(-137, -190), (-134, -150), (-124, -110)]], theirs=lambda t: t.get("golf:course:name") != "Championship Course",
+    "thornveld": dict(at=(-25.444, 31.536), turn=.5, land=(-1200, -480, 1728, 704), course="Championship Course", number=13, calm=range(1, 19), up=1.0, round=8000, river=((-7000, -7000, 8500, 7000), None, 0), swell=1.6, grand=1.35, homes=(9.5, 5.5), skip=[(22, -285)], dry=[[(-137, -190), (-134, -150), (-124, -110)]], theirs=lambda t: t.get("golf:course:name") != "Championship Course",
         mine=lambda t, inside: t.get("golf:course:name") == "Championship Course", clubhouse="(none)", near=130, floors=(1, 1), sandy=True, fairways=95, tracks=("cartpath", "path"), made=True,
         more=[({"golf": "green"}, OVAL(1031, -749, 14, 11, .4)), ({"golf": "green"}, OVAL(-137, -190, 14, 12, .1))]),
     # isles: islands on the map stay land. shores: other shores of the map, and how they are closed
@@ -243,6 +243,8 @@ def main(name):
                 houses.append([round(x, 1), round(z, 1), round(w, 1), round(rng.uniform(3.8, 5.4), 1), round(t["turn"], 3), float(rng.choice([2, 2, 2, 3, 3])), ""])
         for x, z, r, floors in t["spires"]: houses.append([x, z, r, r, t["turn"], floors, "", 2])
     houses = [h[:6] + h[7:] for h in houses]
+    if "homes" in s: # none larger than this, half its long side and half its short one: lodges, where the map has whole blocks
+        for h in houses: k = 2 if h[2] >= h[3] else 3; h[k], h[5 - k] = min(h[k], s["homes"][0]), min(h[5 - k], s["homes"][1])
     if "castle" in s: # a great hotel, which looks over the course
         x, z, w, d, floors = s["castle"]; houses.append([round(v, 1) for v in (x * c - z * n, x * n + z * c)] + [w, d, 1.45, floors, 4])
     if "around" in s: # stands on either side of a short hole and behind its green, looking at it

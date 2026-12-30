@@ -11,7 +11,7 @@ func _init(world: World) -> void:
 	_world = world
 	if Course.relief: OUT = Course.about.get("seen", 4900.0)
 	world.put(_country(), world.on_land("far", {long_t = world.tex("turf_long"), plots = world.look.get("plots", 0.0), forest = world.look.get("forest", 0.0), cherries = world.look.get("cherries", 0.0), stones = world.tex("gravel")}), Vector3.ZERO, false)
-	if world.look.get("arid", 0): _boulders(world)
+	if world.look.get("arid", 0) or world.look.get("veld", 0): _boulders(world)
 	if Course.seas:
 		var sky: Dictionary = world.look.sky
 		sea = world.on_land("sea", {ripples = world.ripples, sun_dir = world.sun_dir, low = sky.low, mid = sky.mid})
@@ -132,6 +132,7 @@ func _boulders(world: World) -> void:
 	var all: Array[Array] = [[], [], []]
 	for i in 2600:
 		var at := Vector2(rng.randf_range(Course.X0 - 500, Course.X1 + 500), rng.randf_range(Course.Z0 - 500, Course.Z1 + 500))
+		if Course.about.get("herds", []).any(func(h: Array) -> bool: return at.distance_to(Vector2(h[1], h[2])) < h[3] + 12) or Course.about.has("herds") and rng.randf() < .4: continue # the animals walk there
 		var inside := at.x > Course.X0 and at.x < Course.X1 and at.y > Course.Z0 and at.y < Course.Z1
 		if inside and (Course.d_fair(at.x, at.y) < 20 or Course.d_path(at.x, at.y) < 5 or Course.d_lake(at.x, at.y) < 8 or Course.d_house(at.x, at.y) < 9): continue
 		if not inside and rng.randf() < .4: continue

@@ -15,6 +15,7 @@ uniform float rocky = 0.0; // 1 where steep ground is bare rock
 uniform float alp = 0.0; // 1 for a mountain valley: dark forest floor beyond the holes, and where the trees stop on the way up, bare rock and snow
 uniform float jungle = 0.0; // 1 for rainforest: leaf mould under the trees, and green cliffs
 uniform float arid = 0.0; // 1 where the ground beyond the watered grass is desert
+uniform float veld = 0.0; // 1 where red earth shows through dry, golden grass
 uniform float petals = 0.0; // 1 where cherry blossom has come down under the trees
 uniform float heath = 0.0; // 1 where the long grass gives way to heather
 uniform vec3 stone_c = vec3(1.0); // what the rocks are tinted with
@@ -62,6 +63,8 @@ vec3 dirt(vec2 q, sampler2D grain) {
 	vec3 c = mix(vec3(0.215, 0.122, 0.070), vec3(0.300, 0.190, 0.118), smoothstep(0.25, 0.75, ns(q * 0.045) * 0.7 + ns(q * 0.31) * 0.3));
 	return c * (0.42 + 2.6 * l + 1.5 * far_);
 }
+// Where the grass of the veld is trodden and grazed away.
+float bald(vec2 q, float out_) { return veld * smoothstep(0.52, 0.64, ns(q * 0.052 + 13.0) * 0.6 + ns(q * 0.27 + 2.0) * 0.4) * smoothstep(first + 1.0, first + 7.0, out_); }
 // How much of the ground here is heather, this far from the fairway. tools/bake.gd plants its clumps by the same rule.
 float heather(vec2 q, float out_) { return heath * smoothstep(0.485, 0.565, ns(q * 0.041 + 21.0) * 0.62 + ns(q * 0.19 + 4.0) * 0.38) * smoothstep(first - 4.0, first + 1.0, out_); }
 // Its colour: dark twigs and green, under flowers from pink to purple.
