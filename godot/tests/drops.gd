@@ -1,6 +1,7 @@
 extends Node
-## After water or out of bounds you choose where to play from. godot --headless tests/drops.tscn, or with "-- <folder>" in a window for a picture.
-var a := OS.get_cmdline_user_args()
+## After water or out of bounds you choose where to play from. godot --headless tests/drops.tscn, or with "-- <folder>" in a window for a picture; a number is the one course to look at.
+var only := Array(OS.get_cmdline_user_args()).filter(func(w: String) -> bool: return w.is_valid_int()) ## one course, by its number
+var a := Array(OS.get_cmdline_user_args()).filter(func(w: String) -> bool: return not w.is_valid_int())
 var g: Node3D
 var bad := 0
 func t(n: int) -> void: for i in n: g.tick(1.0 / 60)
@@ -21,7 +22,7 @@ func lose(from: Vector2, at: Vector2, water: bool) -> void:
 
 func _ready() -> void:
 	g = load("res://main.tscn").instantiate(); add_child(g); g.set_process(false); g.scores.clear(); g.hole = 0; g.new_hole(); g._menu("go"); g.set_wind(Vector2.ZERO)
-	for c: int in Courses.played():
+	for c: int in Courses.played() if not only else [int(only[0])]:
 		if c > 0: g._build(c); g.scores.clear()
 		var spots := 0; var wrong := 0; var kept := 0; var far := 0.0
 		for n in 18:

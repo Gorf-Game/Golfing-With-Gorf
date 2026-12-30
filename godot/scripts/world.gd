@@ -93,7 +93,7 @@ func _ready() -> void:
 	var f := Image.create_from_data(Course.NX + 1, Course.NZ + 1, false, Image.FORMAT_RGBAF, Course.field.to_byte_array())
 	f.convert(Image.FORMAT_RGBAH) # every graphics card can blend between these
 	_field = ImageTexture.create_from_image(f)
-	if look.autumn > 0 or look.get("straw", 0): _woods = _under_trees()
+	if look.autumn > 0 or look.get("straw", 0) or look.get("petals", 0): _woods = _under_trees()
 	_light()
 	Loading.part(.22, .6)
 	_ground()
@@ -102,13 +102,14 @@ func _ready() -> void:
 	Loading.part(.6, .68)
 	if Course.seas or Course.relief or look.has("plots"): add_child(Far.new(self))
 	Loading.part(.68, .8)
-	if Course.about.has("houses"): add_child(Town.new(self, Course.about.houses))
+	if Course.about.has("houses") and not Course.about.has("lodge"): add_child(Town.new(self, Course.about.houses))
 	Loading.part(.8, .95)
 	if Course.cuts:
 		banks = Banks.new(self)
 		add_child(banks)
 	Loading.part(.95, 1)
 	_plants()
+	_models()
 	Loading.of(1, 3)
 	_grass()
 	Loading.of(2, 3)
@@ -119,6 +120,7 @@ func _ready() -> void:
 		bays = Bays.new(self)
 		add_child(bays)
 	_leaves()
+	if Course.about.has("herds"): add_child(Herds.new(self))
 	wild = Wild.new(self)
 	add_child(wild)
 	for m in _shape:
@@ -127,9 +129,14 @@ func _ready() -> void:
 		m.set_shader_parameter("straw", look.get("straw", 0.0))
 		m.set_shader_parameter("lush", look.get("lush", 0.0))
 		m.set_shader_parameter("dry", look.get("dry", 0.0))
+		m.set_shader_parameter("petals", look.get("petals", 0.0))
+		m.set_shader_parameter("veld", look.get("veld", 0.0))
+		m.set_shader_parameter("heath", look.get("heath", 0.0))
 		m.set_shader_parameter("rocky", look.get("rocky", 0.0))
 		m.set_shader_parameter("arid", look.get("arid", 0.0))
 		m.set_shader_parameter("alp", look.get("alp", 0.0))
+		m.set_shader_parameter("chalk", look.get("chalk", 0.0))
+		m.set_shader_parameter("polar", look.get("polar", 0.0))
 		m.set_shader_parameter("jungle", look.get("jungle", 0.0))
 		if look.has("stone"): m.set_shader_parameter("stone_c", look.stone)
 		m.set_shader_parameter("first", float(Course.about.get("rough", 13)))
@@ -145,7 +152,7 @@ func _under_trees() -> ImageTexture:
 	a.resize(w * h)
 	for t: Dictionary in Course.trees:
 		var r: float = Course.SPECIES[t.k].cr * t.s
-		var much: float = (1.0 if t.k == 0 else .35) if look.get("straw", 0) else .2 if t.k < 2 or t.k > 3 else 1.0 # evergreens drop little
+		var much: float = float(t.k == 6) if look.get("petals", 0) else (1.0 if t.k == 0 else .35) if look.get("straw", 0) else .2 if t.k < 2 or t.k > 3 else 1.0 # evergreens drop little
 		var x: float = (t.x - Course.X0) / D - .5
 		var z: float = (t.z - Course.Z0) / D - .5
 		var far := (r + 5) / D
@@ -629,6 +636,9 @@ func _plants() -> void:
 	for name: String in Course.plants:
 		var d: Dictionary = Course.plants[name]
 		var kind := name.get_slice("_", 0)
+		if d.has("s"):
+			_sprigs(name, d.s)
+			continue
 		var squares := {}
 		for i in d.m.size() / 16:
 			squares.get_or_add(Vector2i(floori(d.m[i * 16 + 12] / SQUARE), floori(d.m[i * 16 + 14] / SQUARE)), []).append(i)
@@ -636,10 +646,10 @@ func _plants() -> void:
 			var changes: bool = kind in ["oak", "birch", "gorse"] # sheds its leaves
 			var bare: bool = changes and look.bare
 			if not ResourceLoader.exists("res://assets/meshes/%s_%s.res" % [name, part]): continue # a cactus is all of a piece
-			var mat := shader_mat("bark", {tex = tex("bark_" + (kind if kind != "fern" else "palm"))}) if not kind in ["saguaro", "pear"] else on_land("cactus")
+			var mat := shader_mat("bark", {tex = tex("bark_" + {fern = "palm", cherry = "oak", kuro = "pine", acacia = "oak", fever = "birch"}.get(kind, kind))}) if not kind in ["saguaro", "pear"] else on_land("cactus")
 			if part == "leaf":
 				if bare: mat = shader_mat("twigs", {tex = tex("twigs"), frost = look.frost})
-				else: mat = shader_mat("leaves", {tex = tex("leaf_" + (kind if kind != "fern" else "palm")), sun_dir = sun_dir, turned = 1.0 if changes and look.autumn > 0 else 0.0, bloom = 1.0 if kind in look.get("blooms", []) else 0.0, frost = look.frost})
+				else: mat = shader_mat("leaves", {tex = tex("leaf_" + {fern = "palm", kuro = "pine", fever = "acacia"}.get(kind, kind)), sun_dir = sun_dir, turned = 1.0 if changes and (look.autumn > 0 or look.has("polar")) else 0.0, bloom = look.get("bloom", 1.0) if kind in look.get("blooms", []) else 0.0, frost = look.frost, edge = {cherry = .30, kuro = .30, acacia = .14, fever = .25}.get(kind, 0.0)})
 			var mesh: ArrayMesh = load("res://assets/meshes/%s_%s.res" % ["bare_" + name if bare and kind != "gorse" else name, part])
 			if part == "wood": mesh = _plain_far(mesh)
 			elif kind == "palm" and look.get("jungle", 0.0): mesh = _fewer(mesh)
@@ -697,6 +707,46 @@ func _plants() -> void:
 								Far.only(far, stand, [ROUND_TOP, 480.0][plain_], [480.0, 0.0][plain_])
 								add_child(far)
 				add_child(o)
+
+## Small plants made in Blender: only drawn near by, where the colour of the ground does not do for them, and without shadows.
+func _sprigs(name: String, all: Array) -> void: # x, z, how far it is turned, its size
+	const SQUARE := 48.0
+	var mesh: ArrayMesh = load("res://assets/meshes/%s_leaf.res" % name)
+	var till: float = Course.SPRIGS[name.get_slice("_", 0)]
+	var solid := name.begins_with("mound")
+	var mat := on_land("sprig", {till = till}) if not solid else shader_mat("model", {brick = 0.0})
+	var squares := {}
+	for i in all.size() / 4: squares.get_or_add(Vector2i(floori(all[i * 4] / SQUARE), floori(all[i * 4 + 1] / SQUARE)), []).append(i * 4)
+	for sq: Vector2i in squares:
+		var mm := MultiMesh.new()
+		mm.transform_format = MultiMesh.TRANSFORM_3D
+		mm.mesh = mesh
+		mm.instance_count = squares[sq].size()
+		var mid := Vector3((sq.x + .5) * SQUARE, 0, (sq.y + .5) * SQUARE)
+		mid.y = Course.ground(mid.x, mid.z)
+		for n in mm.instance_count:
+			var i: int = squares[sq][n]
+			mm.set_instance_transform(n, Transform3D(Basis(Vector3.UP, all[i + 2]).scaled(Vector3.ONE * float(all[i + 3])), Vector3(all[i], Course.ground(all[i], all[i + 1]) - .03, all[i + 1]) - mid))
+		var o := MultiMeshInstance3D.new()
+		o.multimesh = mm
+		o.material_override = mat
+		o.position = mid
+		if not solid: o.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
+		o.visibility_range_end = till + SQUARE * .75
+		add_child(o)
+
+## Buildings and the like made in Blender (Course.pieces), and a mountain across the sea: x, z and how high.
+func _models() -> void:
+	var built := shader_mat("model", {boards = look.get("boards", 0.0)})
+	var grown_ := shader_mat("model", {brick = 0.0})
+	for q: Array in Course.pieces():
+		var o := put(load("res://assets/meshes/%s.res" % q[0]), built if not q[0].begins_with("baobab") else grown_, Vector3(q[1], Course.stands(q), q[2]), true)
+		o.rotation.y = q[3]
+		o.scale = Vector3.ONE * float(q[5])
+		if q[0] == "lantern": o.visibility_range_end = 260
+	if Course.about.has("volcano"):
+		var v: Array = Course.about.volcano
+		put(load("res://assets/meshes/volcano.res"), shader_mat("volcano", {haze = look.sky.low, sun_dir = sun_dir}), Vector3(v[0], Course.WATER - .12 * v[2], v[1]), false).scale = Vector3.ONE * float(v[2])
 
 ## The same leaves, with fewer and larger squares of them for trees further off: half at 70 m, a quarter at 150 m, an eighth at 300 m.
 ## later: how many times further off for a tree whose outline is made by a few of them.

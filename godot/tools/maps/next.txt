@@ -1,0 +1,2 @@
+Courses that are laid out but not finished: their lines for Courses.ALL, to be added at its end one at a time, with a look of their own (the seasons here are stand-ins).
+With a line in place: python3 tools/maps.py <name>, then godot --headless tools/bake.tscn -- <number>. Their greens are chosen already (Course.ANOTHER).

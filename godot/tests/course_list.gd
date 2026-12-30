@@ -78,7 +78,7 @@ func _ready() -> void:
 	fail(Course.id == last and was != last and g.party.g.c == last and list.now == last and h._lobby_text.text.begins_with("Course: " + Courses.ALL[last].name), "then it is there, for the group too: " + h._lobby_text.text.get_slice("\n", 0))
 	fail(list.cards.filter(func(b: Button) -> bool: return b.button_pressed) == [list.cards[last]], "just that one is marked")
 	list.cards[last].grab_focus(); await frames(2)
-	for i in 3: await key(KEY_UP)
+	for i in (list.cards.size() - 1) / 3: await key(KEY_UP)
 	fail(focus() in list.cards.slice(0, 3) and seen(list, list.cards.find(focus())), "the arrow keys go up and the list follows")
 	var i: int = list.cards.find(focus()); await key(KEY_ENTER); await settled(); fail(Course.id == i, "Enter chooses " + Courses.ALL[i].name)
 	for k in 4: await key(KEY_LEFT)

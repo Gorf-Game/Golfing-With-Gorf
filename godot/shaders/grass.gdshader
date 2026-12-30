@@ -55,9 +55,14 @@ void vertex() {
 		hgt *= 1.0 + 0.35 * dry * dp;
 		if (jungle > 0.0) hgt *= 1.0 - 0.6 * smoothstep(24.0, 46.0, m.y + (ns(root * 0.08) - 0.5) * 22.0);
 		if (alp > 0.0) hgt *= 1.0 - 0.8 * smoothstep(24.0, 46.0, m.y + (ns(root * 0.08) - 0.5) * 22.0);
+		if (chalk > 0.0) hgt *= 1.0 - 0.72 * smoothstep(first + 3.0, first + 14.0, m.y + (ns(root * 0.08) - 0.5) * 14.0); // cropped by sheep
 		if (arid > 0.0) hgt *= mix(1.0, 0.75 * step(0.80, ns(root * 0.55)) * step(0.45, ins.w), arid * smoothstep(first - 0.4, first + 0.2, m.y)); // a dry tuft here and there
+		float grown = heath > 0.0 ? heather(root, m.y) * smoothstep(1.0, 3.0, m.w) : 0.0;
+		if (heath > 0.0) hgt = mix(hgt, hgt * 0.72, grown) + 0.40 * heath * smoothstep(1.3, 0.4, m.w) * step(0.05, m.w) * smoothstep(1.5, 3.0, sht); // the beards of the bunkers
 		hgt *= ed * (0.6 + 0.8 * ins.w);
 		if (autumn > 0.0) hgt *= 1.0 - 0.82 * under(root); // pressed down by the fallen leaves
+		if (veld > 0.0) hgt *= (1.0 + 0.45 * dp) * (1.0 - 0.95 * smoothstep(0.15, 0.7, bald(root, m.y)));
+		if (petals > 0.0) hgt *= 1.0 - 0.55 * under(root);
 		if (straw > 0.0) hgt *= 1.0 - 0.97 * smoothstep(0.10, 0.45, under(root) + (ns(root * 0.6) - 0.5) * 0.35);
 		if (decks[0] != decks[1]) for (int i = 0; i < 2; i++) {
 			vec2 way = decks[i].zw - decks[i].xy, to = root - decks[i].xy;
@@ -90,6 +95,8 @@ void vertex() {
 		if (lush > 0.0) gc = greener(gc, 1.0 - cut);
 		if (arid > 0.0) gc = mix(gc, vec3(0.44, 0.35, 0.19) * (0.7 + 0.5 * h), arid * smoothstep(first - 0.4, first + 0.2, m.y));
 		if (dry > 0.0) gc = paler(gc, dp * (1.0 - cut), root);
+		if (polar > 0.0) gc = berried(gc, root, (1.0 - cut) * smoothstep(first - 6.0, first + 5.0, m.y));
+		if (grown > 0.0) gc = mix(gc, purple(root, 1.0) * mix(0.55, 1.45, h) * (0.8 + 0.4 * fract(ins.w * 13.7)), grown * 0.9);
 		if (autumn > 0.0) gc *= mix(vec3(1.0), vec3(1.25, 0.98, 0.62), autumn * mix(0.8, 0.25, cut));
 		if (frost > 0.0) {
 			gc = mix(gc, vec3(dot(gc, vec3(0.3, 0.6, 0.1))) * vec3(1.15, 1.05, 0.80), frost * 0.5);

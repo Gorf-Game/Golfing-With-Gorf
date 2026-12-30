@@ -39,13 +39,36 @@ static func share(lie: String, loft: float) -> float:
 	return LIE[lie]
 
 ## Trees. tr: trunk radius, th: height of bare trunk the ball can hit, y0 and y1: canopy, cr: canopy radius.
+const SPRIGS := {heather = 95.0, marram = 120.0, mound = 450.0} ## small plants made in Blender, and how far off they are drawn
 const SPECIES := [
 	{n = "pine", tr = .23, th = 9.0, y0 = 6.8, y1 = 13.8, cr = 3.0, cone = false, cy = 10.3},
 	{n = "spruce", tr = .2, th = 2.5, y0 = 1.2, y1 = 14.5, cr = 2.7, cone = true, cy = 4.6},
 	{n = "birch", tr = .13, th = 5.0, y0 = 3.4, y1 = 11.8, cr = 2.2, cone = false, cy = 7.6},
 	{n = "oak", tr = .36, th = 3.6, y0 = 2.8, y1 = 10.6, cr = 4.5, cone = false, cy = 6.7},
 	{n = "palm", tr = .17, th = 8.6, y0 = 7.4, y1 = 11.4, cr = 2.5, cone = false, cy = 9.4},
-	{n = "saguaro", tr = .27, th = 6.4, y0 = 2.6, y1 = 5.6, cr = 1.0, cone = false, cy = 4.0}]
+	{n = "saguaro", tr = .27, th = 6.4, y0 = 2.6, y1 = 5.6, cr = 1.0, cone = false, cy = 4.0},
+	{n = "cherry", tr = .28, th = 2.2, y0 = 2.5, y1 = 7.6, cr = 4.0, cone = false, cy = 4.9},
+	{n = "kuro", tr = .24, th = 6.6, y0 = 3.2, y1 = 8.9, cr = 3.0, cone = false, cy = 6.0}, # black pine
+	{n = "acacia", tr = .25, th = 1.9, y0 = 4.7, y1 = 7.1, cr = 4.5, cone = false, cy = 6.0},
+	{n = "fever", tr = .25, th = 2.6, y0 = 5.4, y1 = 11.2, cr = 3.1, cone = false, cy = 8.3},
+	{n = "post", tr = 1.0, th = 1.0, y0 = 0.0, y1 = .01, cr = 0.0, cone = true, cy = 0.0}] # part of a gate and the like, as high as its size
+
+## Made in Blender, on the land one plays on: how far to the side the solid parts of each stand, how thick they are and how high.
+const PIECES := {torii = [[-3.1, .36, 6.4], [3.1, .36, 6.4]], pagoda = [[0.0, 5.7, 30.0]], lantern = [[0.0, .36, 2.4]], pump = [[0.0, .7, 9.0]], lighthouse = [[0.0, 3.2, 18.0]], cabin_0 = [[-2.4, 3.0, 9.0], [2.4, 3.0, 9.0]], cabin_1 = [[-1.9, 2.8, 9.0], [1.9, 2.8, 9.0]], cabin_2 = [[-3.2, 3.0, 9.0], [0.0, 3.0, 9.0], [3.2, 3.0, 9.0]], baobab_0 = [[0.0, 2.1, 6.4]], baobab_1 = [[0.0, 2.4, 5.4]]}
+
+## Where they stand: name, x, z, which way they look, how far they are sunk, and their size. A lantern beside each tee, where the course has them.
+func pieces() -> Array:
+	var all: Array = about.get("models", []).map(func(q: Array) -> Array: return q if q.size() > 5 else q + [1.0])
+	if about.has("lanterns"): for h: Dictionary in holes: all.append(["lantern", h.tx + h.dz * h.side * -5.2 - h.dx * .6, h.tz + h.dx * h.side * 5.2 - h.dz * .6, atan2(h.dx, h.dz), 0.0, 1.0])
+	if about.has("lodge"): for h: Array in about.houses: # and smaller ones for the houses there
+		var turned: bool = h[3] > h[2]
+		all.append([about.lodge[0], h[0], h[1], h[4] + (PI / 2 if turned else 0.0), ground(h[0], h[1]) - Town.base(h) + .3, maxf(h[2], h[3]) / about.lodge[1]])
+	return all
+
+## How high one of them stands: boats float, and cabins on stilts stay clear of the waves.
+func stands(q: Array) -> float:
+	var y: float = ground(q[1], q[2]) if q[1] > X0 and q[1] < X1 and q[2] > Z0 and q[2] < Z1 else beyond(q[1], q[2])
+	return WATER if q[0].begins_with("boat") else maxf(y, WATER + 1.3) - q[4] if q[0].begins_with("cabin") else y - q[4]
 
 const TILE := 36.0
 var TX := 33
@@ -88,8 +111,14 @@ var shore := {} ## how its edge lies: sand: how wide the beach is, rise: over ho
 var relief: Array[Dictionary] = [] ## how high the real land lies, where a course is made after it: a fine net of the course, and a wide one of the country round it. See tools/maps.py
 var _outside := PackedVector2Array() ## what is out of bounds, besides the end of the land
 
-func _open() -> FileAccess:
-	return FileAccess.open_compressed(file("course", "bin"), FileAccess.READ, FileAccess.COMPRESSION_ZSTD)
+var _kept := {} ## the stored ground, between the two times that it is asked for
+func _ground() -> Dictionary:
+	if not _kept: _kept = Stored.read(file("course", "bin"), NX + 1, NZ + 1)
+	return _kept
+
+func _growing() -> String: # what grows there
+	if FileAccess.file_exists(file("plants", "json")): return FileAccess.get_file_as_string(file("plants", "json"))
+	return FileAccess.open_compressed(file("plants", "bin"), FileAccess.READ, FileAccess.COMPRESSION_ZSTD).get_as_text()
 
 ## Changes to another course. Whoever shows the old one has to be made anew.
 func use(which: int) -> void:
@@ -109,6 +138,7 @@ func use(which: int) -> void:
 	TX = ceili(NX * CELL / TILE) + 1; TZ = ceili(NZ * CELL / TILE)
 	_forget()
 	loaded = false
+	_kept = {}
 	for a: Array in [paths, links, holes, bunkers, trees, _near, pots, streams]: a.clear()
 	drawn = about.has("twins")
 	_outside.clear()
@@ -152,7 +182,7 @@ func use(which: int) -> void:
 			for i: int in n.w * n.h: n.y[i] = raw.decode_s16(i * 2) / 20.0
 			if part: n.sea = f.get_buffer(n.w * n.h)
 			relief.append(n)
-	if drawn: field = shape if shape else _open().get_buffer((NX + 1) * (NZ + 1) * 20).slice((NX + 1) * (NZ + 1) * 4).to_float32_array()
+	if drawn: field = shape if shape else _ground().field
 	_wood.clear()
 	wooded = false
 	decks = []
@@ -648,7 +678,7 @@ func _shape(h: Dictionary, which := -1) -> Dictionary:
 	return {back = rng.randf_range(.006, .014), side = rng.randf_range(-.014, .014), step = rng.randf_range(.20, .38), x = cos(way), z = sin(way), at = rng.randf_range(-3.0, 1.0), bumps = bumps}
 
 ## Greens (course times 100 and hole) whose first shape came out too steep or too flat, and which one they have instead.
-const ANOTHER := {1: 1, 2: 2, 3: 4, 5: 6, 12: 6, 104: 6, 105: 6, 109: 3, 113: 7, 204: 1, 206: 5, 208: 6, 211: 8, 302: 6, 303: 2, 309: 5, 310: 4, 312: 8, 314: 4, 406: 5, 417: 4, 602: 1, 604: 3, 605: 2, 611: 1, 613: 1, 616: 3, 617: 7, 702: 11, 703: 7, 705: 13, 707: 9, 708: 8, 709: 2, 710: 8, 711: 5, 712: 3, 713: 11, 714: 10, 715: 2, 716: 4, 717: 3, 718: 11, 804: 13, 806: 1, 809: 4, 810: 2, 814: 13, 815: 7, 816: 8, 902: 1, 904: 10, 906: 4, 909: 4, 910: 3, 914: 2, 1017: 9, 917: 9, 918: 6}
+const ANOTHER := {1: 1, 2: 2, 3: 4, 5: 6, 12: 6, 104: 6, 105: 6, 109: 3, 113: 7, 204: 1, 206: 5, 208: 6, 211: 8, 302: 6, 303: 2, 309: 5, 310: 4, 312: 8, 314: 4, 406: 5, 417: 4, 602: 1, 604: 3, 605: 2, 611: 1, 613: 1, 616: 3, 617: 7, 702: 11, 703: 7, 705: 13, 707: 9, 708: 8, 709: 2, 710: 8, 711: 5, 712: 3, 713: 11, 714: 10, 715: 2, 716: 4, 717: 3, 718: 11, 804: 13, 806: 1, 809: 4, 810: 2, 814: 13, 815: 7, 816: 8, 902: 1, 904: 10, 906: 4, 909: 4, 910: 3, 914: 2, 1017: 9, 917: 9, 918: 6, 1101: 1, 1102: 7, 1103: 6, 1104: 33, 1105: 1, 1106: 10, 1107: 1, 1108: 9, 1110: 1, 1111: 13, 1112: 7, 1113: 3, 1115: 13, 1116: 4, 1117: 1, 1118: 1, 1201: 3, 1202: 13, 1203: 6, 1204: 11, 1206: 4, 1207: 4, 1210: 4, 1211: 8, 1212: 13, 1213: 4, 1214: 1, 1216: 5, 1217: 3, 1218: 6, 1301: 12, 1302: 5, 1303: 5, 1304: 9, 1305: 10, 1306: 5, 1307: 1, 1308: 3, 1309: 5, 1310: 6, 1311: 1, 1312: 5, 1313: 13, 1314: 2, 1315: 9, 1316: 6, 1317: 3, 1318: 9, 1401: 8, 1402: 1, 1403: 11, 1404: 8, 1405: 11, 1406: 2, 1407: 3, 1408: 13, 1409: 4, 1410: 1, 1411: 9, 1412: 1, 1414: 7, 1415: 2, 1416: 2, 1417: 10, 1418: 1, 1501: 1, 1502: 3, 1503: 12, 1504: 2, 1505: 5, 1506: 13, 1507: 9, 1508: 2, 1509: 4, 1510: 2, 1512: 8, 1513: 1, 1514: 8, 1515: 2, 1516: 2, 1517: 4}
 
 func humps(q: Dictionary, x: float, z: float, e: float) -> float:
 	var k := 1 - ss(-1.5, 3.0 if q.has("island") else 6.0, e)
@@ -679,10 +709,10 @@ func _pin(h: Dictionary) -> Vector2: # a fairly level spot on the green
 	return best
 
 func _load() -> void:
-	var f := _open()
-	var n := (NX + 1) * (NZ + 1)
-	grid = f.get_buffer(n * 4).to_float32_array()
-	field = f.get_buffer(n * 16).to_float32_array()
+	var stored := _ground()
+	_kept = {}
+	grid = stored.grid
+	field = stored.field
 	for q in holes: # the shape of the greens is worked out here, so it can change without storing the ground again
 		var far: float = q.r * 1.2 + 9
 		for j in range(maxi(0, floori((q.gz - far - Z0) / CELL)), mini(NZ, ceili((q.gz + far - Z0) / CELL)) + 1):
@@ -690,11 +720,18 @@ func _load() -> void:
 				var x := X0 + i * CELL
 				var z := Z0 + j * CELL
 				if drawn or blob(x, z, q.gx, q.gz, q.r) < 6: grid[j * (NX + 1) + i] = _raw(x, z)
-	for i in f.get_32(): paths.append(f.get_var())
+	paths.assign(stored.paths)
 	_decks()
-	var d: Dictionary = JSON.parse_string(FileAccess.get_file_as_string(file("plants", "json")))
+	var d: Dictionary = JSON.parse_string(_growing())
 	plants = d.inst
 	for t: Array in d.trees: add_tree({x = float(t[0]), z = float(t[1]), y = float(t[2]), s = float(t[3]), k = int(t[4]), tr = float(t[5]), quiet = 0.0})
+	for q in pieces(): # what a ball, a buggy and a walker run into
+		for p: Array in PIECES.get(q[0], []):
+			var at := Vector2(q[1], q[2]) + Vector2(p[0], 0).rotated(-q[3])
+			grow({x = at.x, z = at.y, y = ground(at.x, at.y) - .1, s = p[2] * q[5], k = SPECIES.size() - 1, tr = p[1] * q[5], quiet = 0.0})
+	for one in 3: # and termite mounds
+		var m: Array = plants.get("mound_%d" % one, {}).get("s", [])
+		for i in range(0, m.size(), 4): grow({x = float(m[i]), z = float(m[i + 1]), y = ground(m[i], m[i + 1]) - .1, s = [2.3, 1.5, 1.9][one] * m[i + 3], k = SPECIES.size() - 1, tr = .6 * m[i + 3], quiet = 0.0})
 	_forget()
 	loaded = true
 

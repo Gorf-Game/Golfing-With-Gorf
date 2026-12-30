@@ -31,14 +31,15 @@ func _ready() -> void:
 	var shore := [] # from the last green to the nearest water, where there is a sea to drive into
 	if Course.seas and Course.relief:
 		var last: Dictionary = Course.holes[17]
-		for k in 2400:
-			var p := Vector2(last.gx, last.gz) + Vector2.from_angle(k % 24 * TAU / 24) * (20 + k / 24 * 4)
+		for k in 2400 * 18: # or from another green, where the last lies far inland
+			last = Course.holes[17 - k / 2400]
+			var p := Vector2(last.gx, last.gz) + Vector2.from_angle(k % 24 * TAU / 24) * (20 + k % 2400 / 24 * 4)
 			if Course.d_sea(p.x, p.y) < -3: shore = [p.x, p.y]; break
 		var to := Vector2(shore[0] - last.gx, shore[1] - last.gz).normalized()
 		shore = [last.gx + to.x * (last.r + 6), last.gz + to.y * (last.r + 6), atan2(to.x, -to.y)]
 	if not shore and not l and Course.streams and not Course.lakes: # the broadest stream will do
 		var pool: Dictionary = Course.streams[-1]; var mid: Vector2 = pool.pts[pool.pts.size() / 2]; shore = [mid.x, mid.y - pool.half[pool.pts.size() / 2] - 12, PI]
-	for q: Array in [["green", run.gx - run.ex * 35, run.gz - run.ez * 35, atan2(run.ex, -run.ez)], ["lake", shore[0], shore[1], shore[2]] if shore else ["lake", l[0] - 70 if l else Course.X1 - 180, l[1] if l else 600.0, PI / 2], ["clubhouse", at_house.x, at_house.y - 27, PI], ["edge", 0, maxf(-540, Course.Z0 + 30), 0.0]] if on else [["green", 45, -300, 0.0], ["lake", 20, -205, PI / 2], ["clubhouse", -22, 45, PI], ["edge", 0, -540, 0.0]]: # straight at it for ten seconds
+	for q: Array in [["green", run.gx - run.ex * 35, run.gz - run.ez * 35, atan2(run.ex, -run.ez)], ["lake", shore[0], shore[1], shore[2]] if shore else ["lake", l[0] - 70 if l else Course.X1 - 180, l[1] if l else 600.0, PI / 2], ["clubhouse", at_house.x, at_house.y - 27, PI], ["edge", 0, maxf(-540, Course.Z0 + 30), 0.0] if not Course.is_wet(0, maxf(-540, Course.Z0 + 30)) else ["edge", 0, Course.Z1 - 30, PI]] if on else [["green", 45, -300, 0.0], ["lake", 20, -205, PI / 2], ["clubhouse", -22, 45, PI], ["edge", 0, -540, 0.0]]: # straight at it for ten seconds
 		b.x = q[1]; b.z = q[2]; b.yaw = q[3]; b.halt(); b.snap = true; b.pose(0, false)
 		for i in 600: step(b, 1, 0)
 		fail(Course.d_green(b.x, b.z) > 0 and not Course.is_wet(b.x, b.z) and Course.d_house(b.x, b.z) > 0 and not Course.is_out(b.x, b.z), "stopped by the " + q[0])

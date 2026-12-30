@@ -70,7 +70,7 @@ func _ready() -> void:
 # ---------- who is about ----------
 func _names(kind: String) -> Array:
 	match kind:
-		"squirrel": return ["squirrel_grey" if Course.about.season in ["spring", "south", "desert"] else "squirrel"]
+		"squirrel": return ["squirrel_grey" if Course.about.season in ["spring", "south", "desert", "savanna"] else "squirrel"]
 		"robin": return ["robin", "robin_fly"]
 		"crow": return ["crow", "crow_fly"]
 		"hawk": return ["hawk_fly"]
@@ -138,7 +138,7 @@ static func _tree_by(x: float, z: float, r: float) -> Dictionary:
 	var best := {}
 	for t: Dictionary in Course.trees_near(x, z):
 		var d := Vector2(t.x - x, t.z - z).length()
-		if d < r and t.k != 5 and not Course.SPECIES[t.k].cone:
+		if d < r and t.k != 5 and t.k != 7 and not Course.SPECIES[t.k].cone:
 			r = d
 			best = t
 	return best

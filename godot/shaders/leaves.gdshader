@@ -4,6 +4,7 @@ uniform sampler2D tex : source_color, filter_linear_mipmap;
 uniform vec3 sun_dir;
 uniform float turned = 0.0; // 1 where the leaves have changed colour: they take the tree's own
 uniform float bloom = 0.0; // 1 where the bush is all flowers, 2 for a tree in blossom
+uniform float edge = 0.0; // squares seen this much from the side are left out, where one would notice them
 uniform float frost = 0.0;
 instance uniform float gone = 1e6; // from this far on a simpler tree stands in its place (World._plants)
 varying vec3 ww;
@@ -28,12 +29,13 @@ void fragment() {
 	if (turned > 0.0) ALBEDO = COLOR.rgb * clamp(0.30 + dot(t.rgb, vec3(0.3, 0.6, 0.1)) * 5.0, 0.3, 1.5) * (1.0 + vec3(1.1, 0.7, 0.2) * pow(max(dot(view, sun_dir), 0.0), 3.0));
 	if (bloom > 0.0) { // flowers in the tree's own colour, with some leaves between them
 		float l = dot(t.rgb, vec3(0.3, 0.6, 0.1));
-		float leafy = step(0.80, fract(sin(dot(floor(own * 5.0), vec3(12.98, 78.23, 37.7))) * 43758.5));
+		float leafy = step(bloom < 0.9 ? 0.50 : 0.80, fract(sin(dot(floor(own * 5.0), vec3(12.98, 78.23, 37.7))) * 43758.5));
 		ALBEDO = mix(COLOR.rgb * clamp(0.45 + l * 3.5, 0.45, 1.25), vec3(0.09, 0.17, 0.05) * clamp(0.4 + l * 4.0, 0.4, 1.4), leafy);
 	}
 	if (frost > 0.0) ALBEDO = mix(ALBEDO, vec3(0.44, 0.49, 0.53), frost * clamp((INV_VIEW_MATRIX * vec4(vn, 0.0)).y * 0.40 + 0.18, 0.0, 0.6));
 	BACKLIGHT = ALBEDO * 0.35;
 	ALPHA = t.a * (1.0 + lod * 0.2);
+	if (edge > 0.0) ALPHA *= smoothstep(edge * 0.5, edge, abs(dot(normalize(cross(dFdx(ww), dFdy(ww))), view)));
 	ALPHA_SCISSOR_THRESHOLD = 0.42;
 	NORMAL = normalize(vn);
 	ROUGHNESS = 1.0;

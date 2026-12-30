@@ -13,8 +13,13 @@ uniform float lush = 0.0; // 1 for watered, deep green grass
 uniform float dry = 0.0; // 1 on links by the sea: long grass gone to straw, and pale, thirsty turf
 uniform float rocky = 0.0; // 1 where steep ground is bare rock
 uniform float alp = 0.0; // 1 for a mountain valley: dark forest floor beyond the holes, and where the trees stop on the way up, bare rock and snow
+uniform float chalk = 0.0; // 1 for white cliffs
+uniform float polar = 0.0; // 1 for the far north: bare fells with snow in their gullies, and moss and berries turned red
 uniform float jungle = 0.0; // 1 for rainforest: leaf mould under the trees, and green cliffs
 uniform float arid = 0.0; // 1 where the ground beyond the watered grass is desert
+uniform float veld = 0.0; // 1 where red earth shows through dry, golden grass
+uniform float petals = 0.0; // 1 where cherry blossom has come down under the trees
+uniform float heath = 0.0; // 1 where the long grass gives way to heather
 uniform vec3 stone_c = vec3(1.0); // what the rocks are tinted with
 uniform float first = 13.0; // how far the shorter rough reaches
 uniform sampler2D woods : filter_linear, repeat_disable; // how much of the ground is under trees
@@ -45,7 +50,9 @@ vec3 rock(vec3 w, vec3 n, sampler2D grain) {
 	vec3 g = texture(grain, u / 2.9).rgb, h = texture(grain, u.yx / 11.0).rgb;
 	vec3 c = mix(vec3(0.120, 0.096, 0.070), vec3(0.250, 0.205, 0.150), band * 0.6 + 0.4 * ns(u * vec2(0.5, 1.3)));
 	c *= 0.30 + 0.80 * dot(g, vec3(1.0)) + 0.60 * dot(h, vec3(1.0));
-	return c * stone_c * (0.62 + 0.38 * smoothstep(0.03, 0.22, abs(fract(layer * 0.8) - 0.5))); // cracks between the layers
+	c *= stone_c * (0.62 + 0.38 * smoothstep(0.03, 0.22, abs(fract(layer * 0.8) - 0.5))); // cracks between the layers
+	if (chalk > 0.0) c = mix(c, vec3(0.70, 0.67, 0.59) * (0.72 + 0.20 * band + 0.55 * dot(g, vec3(0.33))) * mix(1.0, 0.80, smoothstep(0.55, 0.75, ns(vec2(u.x / 9.0, w.y / 60.0)))), 0.86 * chalk); // hardly layered, streaked by the rain
+	return c;
 }
 // A cliff overgrown with green, cut into flutes by the rain.
 vec3 pali(vec3 w) {
@@ -54,13 +61,30 @@ vec3 pali(vec3 w) {
 	vec3 c = mix(vec3(0.060, 0.098, 0.034), vec3(0.030, 0.056, 0.022), ns(vec2(u / 14.0, w.y / 40.0))) * (0.30 + 0.62 * smoothstep(0.0, 0.8, flute) + 0.38 * smoothstep(0.0, 0.7, fine)) * (0.72 + 0.56 * ns(vec2(u, w.y) * 0.7));
 	return mix(c, vec3(0.070, 0.056, 0.044), 0.55 * smoothstep(0.70, 0.86, ns(vec2(u / 33.0, w.y / 21.0)))); // bare rock here and there
 }
+// Berries and dwarf birch, red in autumn, in the long grass of the north. c: the grass.
+vec3 berried(vec3 c, vec2 q, float long_) {
+	float a = ns(q * 0.047 + 9.0) * 0.6 + ns(q * 0.21 + 3.0) * 0.4, l = dot(c, vec3(0.3, 0.6, 0.1));
+	c = mix(c, vec3(1.42, 1.10, 0.50) * l, mix(0.42, 0.75, long_)); // yellower throughout: the light is blue enough
+	return mix(c, mix(vec3(1.9, 0.72, 0.36), vec3(1.7, 0.95, 0.38), ns(q * 0.6)) * l, smoothstep(0.50, 0.62, a) * 0.85 * long_);
+}
 // The desert floor: baked earth and grit, paler where water has run.
 vec3 dirt(vec2 q, sampler2D grain) {
 	float l = dot(texture(grain, q / 2.3).rgb, vec3(0.33)), far_ = dot(texture(grain, q.yx / 9.7).rgb, vec3(0.33));
 	vec3 c = mix(vec3(0.215, 0.122, 0.070), vec3(0.300, 0.190, 0.118), smoothstep(0.25, 0.75, ns(q * 0.045) * 0.7 + ns(q * 0.31) * 0.3));
 	return c * (0.42 + 2.6 * l + 1.5 * far_);
 }
-float under(vec2 q) { return autumn + straw > 0.0 ? textureLod(woods, (q - CORNER) / (CELL * CELLS), 0.0).r : 0.0; }
+// Where the grass of the veld is trodden and grazed away.
+float bald(vec2 q, float out_) { return veld * smoothstep(0.52, 0.64, ns(q * 0.052 + 13.0) * 0.6 + ns(q * 0.27 + 2.0) * 0.4) * smoothstep(first + 1.0, first + 7.0, out_); }
+// How much of the ground here is heather, this far from the fairway. tools/bake.gd plants its clumps by the same rule.
+float heather(vec2 q, float out_) { return heath * smoothstep(0.485, 0.565, ns(q * 0.041 + 21.0) * 0.62 + ns(q * 0.19 + 4.0) * 0.38) * smoothstep(first - 4.0, first + 1.0, out_); }
+// Its colour: dark twigs and green, under flowers from pink to purple.
+vec3 purple(vec2 q, float near) {
+	float f = mix(0.50, ns(q * 7.0) * 0.5 + ns(q * 23.0) * 0.5, near), tuft = ns(q * 0.9) * 0.6 + ns(q * 2.3) * 0.4; // it grows in cushions, some past their best
+	vec3 bloom = mix(vec3(0.150, 0.058, 0.128), vec3(0.215, 0.098, 0.185), ns(q * 0.09 + 3.0));
+	bloom = mix(bloom, vec3(0.115, 0.078, 0.050), 0.75 * smoothstep(0.50, 0.75, ns(q * 0.17 + 8.0)));
+	return mix(vec3(0.050, 0.050, 0.022), bloom, smoothstep(0.26, 0.70, f * 0.6 + tuft * 0.4)) * (0.55 + 0.80 * tuft);
+}
+float under(vec2 q) { return autumn + straw + petals > 0.0 ? textureLod(woods, (q - CORNER) / (CELL * CELLS), 0.0).r : 0.0; }
 // Watered grass: greener, and most of all where it would be dry and yellow.
 vec3 greener(vec3 c, float long_) { return mix(c, mix(c, vec3(0.54, 1.0, 0.33) * dot(c, vec3(0.3, 0.6, 0.1)) * 0.98, mix(0.45, 0.80, long_)), lush); }
 // Links turf: a duller, yellower green where it is short, golden where it is long.
