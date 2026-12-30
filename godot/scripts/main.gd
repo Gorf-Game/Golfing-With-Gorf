@@ -2577,7 +2577,7 @@ func _show(dt: float) -> void:
 	hud.goal = Vector2.INF
 	hud.row.visible = not walking and not held.card_up
 	if held.card_up: hud.gauge.modulate.a = 0
-	if walking and not near_ball() and not held.card_up:
+	if walking and not near_ball() and not held.card_up and not party.sides.mate_hits(): # not where a partner is hitting your ball from, or has just hit it
 		var start := Vector2(here().tx, here().tz) if not Course.mats else Course.mats[mat]
 		var to := Vector3(start.x, 0, start.y) if in_hand else ball.pos()
 		to.y = Course.ground(to.x, to.z) + (Ball.RADIUS if held.looking() else .4) # through the glass you see how far above the ball that is
