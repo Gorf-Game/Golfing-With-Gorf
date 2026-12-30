@@ -247,6 +247,14 @@ void fragment() {
 		c = mix(c, purple(q, exp(-ds * 0.05)), grown * 0.94);
 		bump *= 1.0 + 0.6 * grown;
 	}
+	if (bells > 0.0) { // the floor of a wood, and further off the blue of the bells that stand there (tools/bake.gd)
+		float shade = smoothstep(0.25, 0.85, under(q) + (ns(q * 0.5) - 0.5) * 0.4) * lng * turfy;
+		if (shade > 0.0) {
+			c = mix(c, vec3(0.075, 0.085, 0.034) * (0.6 + 0.8 * ns(q * 2.1)), shade * 0.35);
+			float blue = smoothstep(0.46, 0.53, ns(q * 0.045 + 31.0) * 0.7 + ns(q * 0.21) * 0.3) * shade;
+			c = mix(c, vec3(0.105, 0.115, 0.360) * (0.7 + 0.6 * ns(q * 1.3)), blue * mix(0.62, 0.05, exp(-ds * 0.018)));
+		}
+	}
 	if (petals > 0.0) { // cherry blossom, each petal to be seen near by
 		float lots = petals * clamp(under(q) * 1.25 * (0.55 + 0.9 * ns(q * 0.8)), 0.0, 1.0) * mix(1.0, 0.35, shorty) * mix(1.0, 0.15, isG);
 		if (lots > 0.0) {

@@ -64,6 +64,10 @@ SPEC = {
     # bite: the sea is brought in to where the land is this high, so that the cliffs drop straight into it
     "shearwater": dict(at=(-39.653, 177.045), turn=-.7, land=(-672, -1248, 640, 1664), course="Cape Kidnappers Golf Course", number=15, calm=range(1, 19), up=1.0, round=8000, skip=[(-120, 244)], bite=80.0, homes=(6.0, 4.4), swell=2.4, tidy=True,
         mine=lambda t, inside: True, clubhouse="(none)", near=130, floors=(1, 1), sandy=True, fairways=95, tracks=("cartpath", "path"), coast=[(-14400, -14000), (16000, -14000), (16000, 16858)]),
+    # after Darlington Golf Club, County Durham: the map has only its outline, three greens and a bunker. The rest was traced from Sentinel-2 satellite pictures and descriptions of the holes (README)
+    "skerneside": dict(at=(54.5525, -1.5270), turn=0.0, land=(-672, -392, 896, 512), course="Darlington Golf Course", number=16, up=1.0, round=8000, lakes=True, swell=.8, homes=(9.5, 5.0), skip=[(-168, 132)], wooded=True,
+        town=dict(area=[(345, 262), (470, 225), (590, 235), (660, 180), (900, 180), (900, 560), (130, 560), (130, 340), (285, 300)], at=(500, 400), turn=.22, thin=700, spires=[]),
+        mine=lambda t, inside: True, clubhouse="(none)", near=130, floors=(2, 2), sandy=True, fairways=400, tracks=("cartpath", "path")),
 }
 
 def heights(name, s):
@@ -232,7 +236,7 @@ def main(name):
         m = p.minimum_rotated_rectangle.centroid; k = math.sqrt(max(p.area / p.minimum_rotated_rectangle.area, .6))
         houses.append([round(m.x, 1), round(m.y, 1), round(float(np.hypot(*u)) / 2 * k, 1), round(float(np.hypot(*v)) / 2 * k, 1), round(-math.atan2(u[1], u[0]), 3), float(t.get("building:levels", s.get("floors", (3, 2))[p.area < 250])), t.get("name", "")])
     if "town" in s: # the rest of the town, made up: rows of houses further back, fewer the further out
-        rng = np.random.default_rng(4); water = unary_union([Polygon(q) for q in s["sea"]]); t = s["town"]; c1, s1 = math.cos(t["turn"]), math.sin(t["turn"])
+        rng = np.random.default_rng(4); water = unary_union([Polygon(q) for q in s.get("sea", [])]); t = s["town"]; c1, s1 = math.cos(t["turn"]), math.sin(t["turn"])
         area = Polygon(t["area"]).difference(water.buffer(60)).difference(course.buffer(75)); taken = unary_union([Point(h[0], h[1]).buffer(max(h[2], h[3]) + 9) for h in houses])
         a = np.arange(-900, 900, 1.0)
         for v in np.arange(-900, 900, 27):
@@ -274,6 +278,8 @@ def main(name):
     if ponds: text += f"const PONDS := {[[[round(v, 1) for v in q] for q in list(p.exterior.coords)[:-1]] for p in ponds]}\n"
     if s.get("islets"): text += f"const ISLETS := {s['islets']}\n"
     if "up" in s: relief(name, s, place, sea, east, ponds, [at for _, at, _ in holes], unary_union([fair, mown]), paths)
+    if "wooded" in s: # where trees stand: the rings of each wood, the first its edge and the others clearings
+        woods = [shape(e) for e in data if tag(e).get("natural") == "wood" and tag(e).get("source") == "sentinel-2"]; text += f"const WOODS := {[[[[round(v, 1) for v in q] for q in list(r.coords)[:-1]] for r in [p.exterior, *p.interiors]] for w in woods for p in getattr(w, 'geoms', [w])]}\n"
     text += "## Beside the course: middle, half width, half depth, turn, floors, and 2 for a church spire.\nconst HOUSES := " + rows(houses) + "\n"
     (HERE.parent / f"scripts/{name}.gd").write_text(text)
     print(len(pots), "bunkers,", len(streams), "streams,", len(paths), "paths,", len(houses), "houses, scrub", round(scrub.area), "m2; par", sum(h[0] for h in holes))

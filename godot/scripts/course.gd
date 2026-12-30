@@ -39,7 +39,7 @@ static func share(lie: String, loft: float) -> float:
 	return LIE[lie]
 
 ## Trees. tr: trunk radius, th: height of bare trunk the ball can hit, y0 and y1: canopy, cr: canopy radius.
-const SPRIGS := {heather = 95.0, marram = 120.0, mound = 450.0} ## small plants made in Blender, and how far off they are drawn
+const SPRIGS := {heather = 95.0, marram = 120.0, mound = 450.0, bluebell = 80.0} ## small plants made in Blender, and how far off they are drawn
 const SPECIES := [
 	{n = "pine", tr = .23, th = 9.0, y0 = 6.8, y1 = 13.8, cr = 3.0, cone = false, cy = 10.3},
 	{n = "spruce", tr = .2, th = 2.5, y0 = 1.2, y1 = 14.5, cr = 2.7, cone = true, cy = 4.6},
@@ -54,7 +54,7 @@ const SPECIES := [
 	{n = "post", tr = 1.0, th = 1.0, y0 = 0.0, y1 = .01, cr = 0.0, cone = true, cy = 0.0}] # part of a gate and the like, as high as its size
 
 ## Made in Blender, on the land one plays on: how far to the side the solid parts of each stand, how thick they are and how high.
-const PIECES := {torii = [[-3.1, .36, 6.4], [3.1, .36, 6.4]], pagoda = [[0.0, 5.7, 30.0]], lantern = [[0.0, .36, 2.4]], pump = [[0.0, .7, 9.0]], lighthouse = [[0.0, 3.2, 18.0]], cabin_0 = [[-2.4, 3.0, 9.0], [2.4, 3.0, 9.0]], cabin_1 = [[-1.9, 2.8, 9.0], [1.9, 2.8, 9.0]], cabin_2 = [[-3.2, 3.0, 9.0], [0.0, 3.0, 9.0], [3.2, 3.0, 9.0]], baobab_0 = [[0.0, 2.1, 6.4]], baobab_1 = [[0.0, 2.4, 5.4]]}
+const PIECES := {phone = [[0.0, .65, 2.6]], torii = [[-3.1, .36, 6.4], [3.1, .36, 6.4]], pagoda = [[0.0, 5.7, 30.0]], lantern = [[0.0, .36, 2.4]], pump = [[0.0, .7, 9.0]], lighthouse = [[0.0, 3.2, 18.0]], cabin_0 = [[-2.4, 3.0, 9.0], [2.4, 3.0, 9.0]], cabin_1 = [[-1.9, 2.8, 9.0], [1.9, 2.8, 9.0]], cabin_2 = [[-3.2, 3.0, 9.0], [0.0, 3.0, 9.0], [3.2, 3.0, 9.0]], baobab_0 = [[0.0, 2.1, 6.4]], baobab_1 = [[0.0, 2.4, 5.4]]}
 
 ## Where they stand: name, x, z, which way they look, how far they are sunk, and their size. A lantern beside each tee, where the course has them.
 func pieces() -> Array:

@@ -18,6 +18,7 @@ uniform float polar = 0.0; // 1 for the far north: bare fells with snow in their
 uniform float jungle = 0.0; // 1 for rainforest: leaf mould under the trees, and green cliffs
 uniform float arid = 0.0; // 1 where the ground beyond the watered grass is desert
 uniform float veld = 0.0; // 1 where red earth shows through dry, golden grass
+uniform float bells = 0.0; // 1 where bluebells grow under the trees
 uniform float petals = 0.0; // 1 where cherry blossom has come down under the trees
 uniform float heath = 0.0; // 1 where the long grass gives way to heather
 uniform vec3 stone_c = vec3(1.0); // what the rocks are tinted with
@@ -84,7 +85,7 @@ vec3 purple(vec2 q, float near) {
 	bloom = mix(bloom, vec3(0.115, 0.078, 0.050), 0.75 * smoothstep(0.50, 0.75, ns(q * 0.17 + 8.0)));
 	return mix(vec3(0.050, 0.050, 0.022), bloom, smoothstep(0.26, 0.70, f * 0.6 + tuft * 0.4)) * (0.55 + 0.80 * tuft);
 }
-float under(vec2 q) { return autumn + straw + petals > 0.0 ? textureLod(woods, (q - CORNER) / (CELL * CELLS), 0.0).r : 0.0; }
+float under(vec2 q) { return autumn + straw + petals + bells > 0.0 ? textureLod(woods, (q - CORNER) / (CELL * CELLS), 0.0).r : 0.0; }
 // Watered grass: greener, and most of all where it would be dry and yellow.
 vec3 greener(vec3 c, float long_) { return mix(c, mix(c, vec3(0.54, 1.0, 0.33) * dot(c, vec3(0.3, 0.6, 0.1)) * 0.98, mix(0.45, 0.80, long_)), lush); }
 // Links turf: a duller, yellower green where it is short, golden where it is long.
