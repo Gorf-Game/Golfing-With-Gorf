@@ -24,8 +24,8 @@ func _ready() -> void:
 					if now > n: led.append(t); n = now
 				var gap: float = hit - led[0] if led.size() == 1 else -1.0
 				check("%s, back %.1f, down in %.2f s, %d fps: the swing sound starts %.0f ms before the hit, and is %.0f ms long" % [kind, q[0], q[1], fps, gap * 1000, Sfx.LEAD[kind] * 1000], led.size() == 1 and absf(gap - Sfx.LEAD[kind]) < .035)
-		Sfx.strike(clubs[0], 1, "fairway", 0); check(kind + " hits", playing("hit" + kind).size() == 1 and playing("perfect").is_empty())
-		Sfx.strike(clubs[0], 1, "fairway", 0, 1.0, true); check("  and a perfect one has more to it", playing("hit" + kind).size() == 2 and playing("perfect").size() == 1)
+		Sfx.strike(clubs[0], 1, "fairway", 0); check(kind + " hits", playing("hit" + kind).size() == 1 and playing("clack").is_empty() and playing("snap").is_empty())
+		Sfx.strike(clubs[0], 1, "fairway", 0, 1.0, true); check("  and a perfect one has more to it", playing("hit" + kind).size() == 2 and playing("snap" if kind == "iron" else "clack").size() == 1 and playing("clack" if kind == "iron" else "snap").is_empty())
 		for p in Sfx.get_children(): if p is AudioStreamPlayer and not p in Sfx._run.values(): p.free()
 		for q: Array in [[1.0, 0.0, true], [.95, 0.0, true], [1.05, 0.0, true], [.9, 0.0, false], [1.1, 0.0, false], [1.0, .05, false], [1.0, -.05, false]]: # speed, how far off line
 			var s := Swing.new(); s.club = clubs[0]; s.reset(); s.top = s.max_back(); s.rate = q[0]; s.off = q[1]

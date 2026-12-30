@@ -108,6 +108,8 @@ var _spot := Vector3.ZERO
 var _spot_for := []
 var _trail: MeshInstance3D
 var _path: PackedVector3Array = []
+var _glow: MeshInstance3D ## round the line of a perfect shot
+var _flawless := false ## the shot in the air was a perfect one
 
 func _ready() -> void:
 	_load()
@@ -366,6 +368,8 @@ func _props() -> void:
 	_risk = put.call(null, rm)
 	for o: MeshInstance3D in [_ring, _ghost_ring, _risk]: o.layers = 4 # not in the lakes, nor in the small picture from above
 	_trail = put.call(null, lm)
+	_glow = put.call(null, World.shader_mat("tracer"))
+	_glow.sorting_offset = -1 # behind the line itself
 
 # ---------- settings ----------
 func _load() -> void:
@@ -1097,6 +1101,7 @@ func setup() -> void:
 	ball.y = Course.ground(ball.x, ball.z) + Ball.RADIUS
 	_path.clear()
 	_trail.mesh = null
+	_glow.mesh = null
 	if lined and lined.x == ball.x and lined.z == ball.z:
 		aim = lined.aim
 		club = lined.club
@@ -1394,8 +1399,9 @@ func _impact() -> void:
 	career.struck(c, lie, r)
 	shot = "normal"
 	_path.clear()
+	_flawless = r.perfect or r.pure
 	shake = 0.0 if c.putt else eff
-	Sfx.strike(c, eff, "fairway" if peg else lie, r.u, 1.0, r.perfect or r.pure)
+	Sfx.strike(c, eff, "fairway" if peg else lie, r.u, 1.0, _flawless)
 	if c.putt: return
 	if lie == "sand": # the club thumps down into it
 		shake = maxf(shake, .5 + eff * .7)
@@ -2649,7 +2655,10 @@ func _spin(dt: float) -> void:
 func _draw_trail() -> void:
 	if _path.size() < 2:
 		_trail.mesh = null
+		_glow.mesh = null
 		return
+	if _flawless: _draw_glow()
+	else: _glow.mesh = null
 	var st := SurfaceTool.new()
 	st.begin(Mesh.PRIMITIVE_TRIANGLE_STRIP)
 	for i in range(0, _path.size(), 2 if _path.size() > 60 else 1):
@@ -2660,6 +2669,36 @@ func _draw_trail() -> void:
 		st.add_vertex(p - side)
 		st.add_vertex(p + side)
 	_trail.mesh = st.commit()
+
+const GLOW := .30 ## how strong the blue round a perfect shot's line is, 0 to 1. George asked for very faint
+const STARS := 4.0 ## metres from one star on it to the next
+
+func _draw_glow() -> void:
+	var at: PackedVector3Array = []; var uv: PackedVector2Array = []; var kind: PackedVector2Array = []; var colour: PackedColorArray = []
+	var eye_at := cam.position; var thin := .0011 * fov / 62; var gone := 0.0; var next := STARS; var k := 0; var last := PackedVector3Array()
+	for i in range(0, _path.size(), 2):
+		var p := _path[i]
+		var d := _path[mini(i + 1, _path.size() - 1)] - _path[maxi(i - 1, 0)]
+		var to := p - eye_at
+		var side := d.cross(to).normalized() * to.length() * thin * 11
+		if last:
+			for q: Array in [[last[0], -1], [last[1], 1], [p - side, -1], [last[1], 1], [p + side, 1], [p - side, -1]]:
+				at.append(q[0]); uv.append(Vector2(0, q[1])); kind.append(Vector2.ZERO); colour.append(Color(1, 1, 1, GLOW))
+			gone += p.distance_to(_path[i - 2])
+		last = [p - side, p + side]
+		if gone < next: continue
+		next += STARS; k += 1
+		var luck := fposmod(sin(k * 12.9898) * 43758.5453, 1); var more := fposmod(sin(k * 78.233) * 12543.123, 1)
+		var lit := pow(.5 + .5 * sin(time * (3.0 + luck * 4) + more * TAU), 6) # each at its own pace, and dark for most of it
+		if lit < .03: continue
+		var big := to.length() * thin * (16 + 14 * luck) * (.6 + .4 * lit)
+		var r := cam.global_basis.x * big; var u := cam.global_basis.y * big
+		var c := p + side * (more - .5)
+		for q: Vector2 in [Vector2(-1, -1), Vector2(1, -1), Vector2(1, 1), Vector2(-1, -1), Vector2(1, 1), Vector2(-1, 1)]:
+			at.append(c + r * q.x + u * q.y); uv.append(q); kind.append(Vector2(1, 0)); colour.append(Color(1, 1, 1, .85 * lit))
+	if at.is_empty(): _glow.mesh = null; return
+	var all := []; all.resize(Mesh.ARRAY_MAX); all[Mesh.ARRAY_VERTEX] = at; all[Mesh.ARRAY_TEX_UV] = uv; all[Mesh.ARRAY_TEX_UV2] = kind; all[Mesh.ARRAY_COLOR] = colour
+	var m := ArrayMesh.new(); m.add_surface_from_arrays(Mesh.PRIMITIVE_TRIANGLES, all); _glow.mesh = m
 
 ## Lays the net that shows the slopes over the green you are at: along the line from your ball to the hole, or the way the hole is played.
 ## It never turns while you can see it: the old one fades first. False until it has.

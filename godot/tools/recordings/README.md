@@ -18,3 +18,8 @@ The birds and the ball's splash, also picked by George (2026-12-29), are short p
 - `great-tit-2.ogg`: https://freesound.org/people/straget/sounds/418102/
 - `wood-pigeon.ogg`: https://freesound.org/people/D4XX/sounds/607224/
 - `rock-*.ogg`, rocks thrown into water: https://freesound.org/people/Kraftaggregat/sounds/737644/
+
+The cracks that a perfect shot has on top of the club's own sound, picked by George (2026-12-30), also in the public domain (CC0 1.0):
+
+- `finger-snap.mp3`, for the irons and wedges: https://freesound.org/people/Lumineve/sounds/158615/
+- `snooker.mp3`, two balls meeting, for the driver and the woods: https://freesound.org/people/Za-Games/sounds/539854/

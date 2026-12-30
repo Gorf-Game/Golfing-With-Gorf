@@ -1,5 +1,5 @@
 extends Node
-## Plays the sounds in assets/sounds, which tools/sounds.py makes or, for the clubs, the birds and the ball's splash, cuts from recordings. Most have a few versions, and no two plays are at quite the same pitch.
+## Plays the sounds in assets/sounds, which tools/sounds.py makes or, for the clubs, the crack of a perfect shot, the birds and the ball's splash, cuts from recordings. Most have a few versions, and no two plays are at quite the same pitch.
 const LONG := ["wind", "trees", "brook", "motor", "tyres"]
 ## Each kind of sound has a volume of its own. Anything not named here counts as a shot.
 const KINDS := ["Master", "Nature", "Shots", "Buggy", "Steps"]
@@ -96,7 +96,7 @@ func kind_of(club: Dictionary) -> String:
 
 func _hard(power: float) -> float: return pow(clampf(.12 + .88 * power, 0, 1), .9) * LOUD
 
-## Club on ball. power runs from 0 to about 1, miss from 0 for the middle of the face to 1 for its edge. A perfect shot, the right speed and dead straight, has a sound of its own on top.
+## Club on ball. power runs from 0 to about 1, miss from 0 for the middle of the face to 1 for its edge. A perfect shot, the right speed and dead straight, has a crack of its own on top: snooker balls with a driver or a wood, a finger snap with the rest.
 func strike(club: Dictionary, power: float, lie: String, miss: float, vol := 1.0, perfect := false) -> void:
 	if club.putt:
 		play("hitputt", (.35 + 1.2 * power) * vol, .97 + power * .06)
@@ -105,7 +105,9 @@ func strike(club: Dictionary, power: float, lie: String, miss: float, vol := 1.0
 	var deadened: float = {"rough": .75, "deep": .45, "sand": .25, "desert": .85}.get(lie, 1.0) # grass or sand gets between the club and the ball
 	var kind := kind_of(club)
 	play("hit" + kind, hard * deadened * (1 - miss * .55), (.93 + .09 * power) * (1 - miss * .05))
-	if perfect: play("perfect", hard * deadened * (1.0 if kind in ["driver", "wood"] else SOFTER))
+	if perfect:
+		if kind in ["driver", "wood"]: play("clack", hard * deadened)
+		else: play("snap", hard * deadened * SOFTER)
 	hard *= QUIET
 	if miss > .3: play("thin", hard * deadened * miss * .7)
 	if lie == "sand": play("sand", hard)
