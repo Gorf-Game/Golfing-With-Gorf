@@ -42,7 +42,7 @@ var _look := 0.0
 var _hole := -1
 var main: Node3D
 var sides := Sides.new(self) ## teams that share a ball
-var fleet := Fleet.new(self) ## buggies that everyone shares, in free play
+var fleet := Fleet.new(self) ## buggies that are shared: in free play, and by the partners in alternate shot
 
 func _ready() -> void: add_child(fleet)
 

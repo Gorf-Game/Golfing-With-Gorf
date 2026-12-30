@@ -44,6 +44,12 @@ func is_mate(id: String) -> bool:
 func teams() -> Array:
 	return [0, 1].filter(func(t: int) -> bool: return not members(t).is_empty())
 
+## The colour of a team is that of its first player, as a number of Other.COL. -1 if nobody is in it.
+func colour(t: int) -> int:
+	var ids := members(t)
+	if not ids: return -1
+	return p.slot if ids[0] == p.net.me else p.players[ids[0]].slot if p.players.has(ids[0]) else p._colour(p.g.pl.find(ids[0]))
+
 ## The players of a team, by name.
 func called(t: int, and_ := " and ") -> String:
 	var out := []
@@ -299,6 +305,5 @@ func lines(next: String, r: Dictionary) -> Array:
 		var text := "finished" if b.o.size() >= 18 else "hole %d, %d stroke%s" % [b.o.size() + 1, b.s, "" if b.s == 1 else "s"]
 		if next in ids: text += ", %s to play" % ("you" if next == p.net.me else p.named(next))
 		elif mode >= SCRAMBLE and due(t, b).is_empty() and b.o.size() < 18: text += ", choosing a ball"
-		var one: int = p.slot if ids[0] == p.net.me else p.players[ids[0]].slot if p.players.has(ids[0]) else p.g.pl.find(ids[0])
-		out.append([Other.COL[one], "  ".join([all[k].full, how, text].filter(func(s: String) -> bool: return s != ""))])
+		out.append([Other.COL[colour(t)], "  ".join([all[k].full, how, text].filter(func(s: String) -> bool: return s != ""))])
 	return out

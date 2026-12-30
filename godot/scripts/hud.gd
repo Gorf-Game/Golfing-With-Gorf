@@ -446,7 +446,7 @@ func show_group(lines: Array, team := false) -> void:
 	_list(_group, lines, 15)
 	_group_box.reset_size()
 
-const GAMES := ["", "Alternate shot: partners share a ball and take turns to hit it. The first in each team tees off on the odd holes.\n", "Scramble: everyone hits, the team picks the best ball, and all play on from there.\n", "Scramble: you are all one team against par. Everyone hits, you pick the best ball, and all play on from there.\n", "Free play for up to eight: everyone plays their own ball and hits whenever they like. Four buggies are there for anyone to drive, and the next tee opens once everybody has finished the hole.\n"]
+const GAMES := ["", "Alternate shot: partners share a ball and take turns to hit it. The first in each team tees off on the odd holes. Each team has one buggy, which either of you can drive.\n", "Scramble: everyone hits, the team picks the best ball, and all play on from there.\n", "Scramble: you are all one team against par. Everyone hits, you pick the best ball, and all play on from there.\n", "Free play for up to eight: everyone plays their own ball and hits whenever they like. Four buggies are there for anyone to drive, and the next tee opens once everybody has finished the hole.\n"]
 func lobby(p: Party) -> void:
 	var inside := p.net != null
 	_page(inside, inside and p.host)
