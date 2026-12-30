@@ -74,12 +74,13 @@ void fragment() {
 	}
 	if (rocky > 0.0 && jungle == 0.0) {
 		vec3 lie = normalize((INV_VIEW_MATRIX * vec4(NORMAL, 0.0)).xyz);
-		if (chalk > 0.0) { // the cliffs drop so far from one corner to the next that their corners do not say which way they face
-			vec3 face = normalize(cross(dFdx(w), dFdy(w)));
-			lie = normalize(mix(lie, face * sign(face.y + 1e-4), smoothstep(0.85, 0.65, abs(face.y))));
+		if (chalk > 0.0) { // the rain has cut flutes into the cliffs
+			vec2 along = vec2(-lie.z, lie.x) / max(length(lie.xz), 0.01);
+			float u = dot(q, along);
+			lie = normalize(lie + vec3(along.x, 0.0, along.y) * (ns(vec2(u / 9.0, w.y / 60.0)) - 0.5) * 1.1 * smoothstep(0.90, 0.60, lie.y));
 			NORMAL = normalize((VIEW_MATRIX * vec4(lie, 0.0)).xyz);
 		}
-		c = mix(c, rock(w, lie, stones), rocky * max(smoothstep(0.86 + 0.10 * arid + 0.07 * chalk, 0.72 + 0.12 * arid + 0.11 * chalk, lie.y + (ns(q * 0.05) - 0.5) * 0.10 * chalk), (1.0 - smoothstep(1.5, 4.0, w.y - WATER)) * (1.0 - arid)));
+		c = mix(c, rock(w, lie, stones), rocky * max(smoothstep(0.86 + 0.10 * arid + 0.07 * chalk, 0.72 + 0.12 * arid + 0.11 * chalk, lie.y + ((ns(q * 0.05) - 0.5) * 0.16 + (ns(q * 0.31) - 0.5) * 0.12) * chalk), (1.0 - smoothstep(1.5, 4.0, w.y - WATER)) * (1.0 - arid)));
 	}
 	if (alp > 0.0) {
 		vec3 lie = normalize((INV_VIEW_MATRIX * vec4(NORMAL, 0.0)).xyz);

@@ -44,6 +44,7 @@ func _country() -> ArrayMesh:
 			var d := Course.d_beach(x, z) if Course.seas and Course.shore.get("sand", 0) and in_ < .1 else 99.0
 			tint.append(Color(clampf(d / 100 + .5, 0, 1), clampf(-in_ / 200, 0, 1), 0))
 	var nrm := PackedVector3Array()
+	var chalk := _chalk() # white cliffs are lit by the way they face
 	nrm.resize(pts.size())
 	var idx := PackedInt32Array()
 	for j in zs.size():
@@ -53,14 +54,14 @@ func _country() -> ArrayMesh:
 			var r := pts[mini(i + 1, w - 1) + j * w]
 			var u := pts[maxi(j - 1, 0) * w + i]
 			var d := pts[mini(j + 1, zs.size() - 1) * w + i]
-			nrm[k] = Vector3(-(r.y - l.y) / (r.x - l.x), 1, -(d.y - u.y) / (d.z - u.z)).normalized() if absf(r.y - l.y) + absf(d.y - u.y) < 30 else Vector3.UP
+			nrm[k] = Vector3(-(r.y - l.y) / (r.x - l.x), 1, -(d.y - u.y) / (d.z - u.z)).normalized() if absf(r.y - l.y) + absf(d.y - u.y) < 30 or chalk else Vector3.UP
 			if i == w - 1 or j == zs.size() - 1: continue
 			var x := (xs[i] + xs[i + 1]) / 2
 			var z := (zs[j] + zs[j + 1]) / 2
 			if x > Course.X0 and x < Course.X1 and z > Course.Z0 and z < Course.Z1: continue
 			if maxf(maxf(pts[k].y, pts[k + 1].y), maxf(pts[k + w].y, pts[k + w + 1].y)) < Course.WATER - 4: continue # deep under the sea
 			idx.append_array([k, k + 1, k + w, k + 1, k + w + 1, k + w])
-	for k in nrm.size(): if nrm[k].y < .4: nrm[k] = Vector3.UP
+	if not chalk: for k in nrm.size(): if nrm[k].y < .4: nrm[k] = Vector3.UP
 	if Course.relief: # a hem hanging from the inner edge: the land has finer steps than this ring, and the sky would show between
 		var x0 := xs.find(Course.X0)
 		var x1 := xs.find(Course.X1)
@@ -86,13 +87,15 @@ func _country() -> ArrayMesh:
 	m.add_surface_from_arrays(Mesh.PRIMITIVE_TRIANGLES, arr)
 	return m
 
+static func _chalk() -> bool: return Courses.LOOKS[Course.about.season].get("chalk", 0.0) > 0
+
 ## Where the lines of the ring run: close together by the land, and exactly along its edges.
 func _steps(from: float, to: float) -> PackedFloat32Array:
 	var o := PackedFloat32Array()
 	var out := OUT
 	while out > 1:
 		o.append(from - out)
-		out -= clampf(out * .13, 9, 60 if not Course.relief else 100 if Course.about.season == "mountain" else 150)
+		out -= clampf(out * .055, 9, 60) if _chalk() else clampf(out * .13, 9, 60 if not Course.relief else 100 if Course.about.season == "mountain" else 150)
 	var n := roundi((to - from) / 24)
 	for i in n + 1: o.append(lerpf(from, to, float(i) / n))
 	var back := o.duplicate()
