@@ -2213,9 +2213,8 @@ func _where() -> void:
 ## One that you can drive.
 func new_buggy() -> Buggy:
 	var b := Buggy.new()
-	b.keep_off.connect(func() -> void: hud.say("", "Keep the buggy off the green", 1.5))
-	b.bumped.connect(func(v: float) -> void: shake = maxf(shake, v))
-	b.stepped_out.connect(_step_out)
+	b.keep_off.connect(func() -> void: if not b.loose: hud.say("", "Keep the buggy off the green", 1.5))
+	b.bumped.connect(func(v: float) -> void: if not b.loose: shake = maxf(shake, v))
 	return b
 
 var _tooting := false
@@ -2247,36 +2246,67 @@ func _tell_dash() -> void:
 	k.tally = party.standing().t if not Course.mats and party.match_play() else {}
 	k.range_words.assign(["Balls hit: %d" % hits, "Longest: " + (Course.dist_text(longest) if longest > 0 else "none yet")] if Course.mats else [])
 
+## How much further off you can catch a buggy that moves this fast, in metres.
+static func reach_for(v: float) -> float:
+	return minf(absf(v) * .12, 2)
+
+## The buggy whose wheel you can take from where you stand, or null. It may be rolling.
+func _in_reach() -> Buggy:
+	var best: Buggy = null
+	var d := 4.0
+	for c: Buggy in [buggy] + party.fleet.vacant():
+		var q := c.gap(P.x, P.z) - reach_for(c.v if c.loose else party.fleet.pace(c))
+		if q < d: best = c; d = q
+	return best
+
+## Whose buggy you could sit in from here, if it is nearer than one to drive.
+func _lift_here() -> String:
+	var c := _in_reach()
+	return party.lift_near(P, minf(4.5, c.gap(P.x, P.z)) if c else 4.5) if party.on else ""
+
+## Whether the buggy in reach is a moving one.
+func _comes_past() -> bool:
+	if _lift: return party.players[_lift].pace > JUMP
+	var c := _in_reach()
+	return absf(c.v) > JUMP and c.loose or party.fleet.pace(c) > JUMP
+
+var _grab := -1.0 ## until when a buggy that comes past still counts for an early press
 func ride() -> void:
 	if phase == "roam":
-		var lift_with := party.lift_near(P, minf(4.5, buggy.gap(P.x, P.z))) if party.on else ""
-		if lift_with:
-			held.card_up = false
-			_land()
-			aboard = lift_with
-			_sat = cart()
-			phase = "drive"
-			_cart_yaw = cart().yaw
-			_cart_at = Vector2(cart().x, cart().z)
-			hud.say("", Keys.fill("Riding with %s. Press {ride} to get out" % party.named(aboard)), 2.4)
-			return
-		if buggy.gap(P.x, P.z) > 4:
+		var lift_with := _lift_here()
+		var c := _in_reach()
+		if not lift_with and not c:
+			if time > _grab: _grab = time + .35
 			hud.say("", Keys.fill("Press {call} to call the buggy over"), 1.6)
 			return
+		_grab = -1
 		held.card_up = false
 		_land()
 		phase = "drive"
+		if lift_with:
+			if party.fleet.on and buggy.loose: buggy.halt() # your own news now says whom you ride with
+			aboard = lift_with
+			_sat = cart()
+			_cart_yaw = _sat.yaw
+			_cart_at = Vector2(_sat.x, _sat.z)
+			_cart_go = Vector2(sin(_cart_yaw), -cos(_cart_yaw)) * party.players[aboard].pace
+			_cart_v = _cart_go.length()
+			hud.say("", Keys.fill("Riding with %s. Press {ride} to get out" % party.named(aboard)), 2.4)
+			return
+		var v := c.v if c.loose else party.fleet.pace(c)
+		var mv := c.mv if c.loose else c.yaw
+		buggy = c
 		buggy.halt()
-	elif aboard:
-		if _cart_v > 4: hud.say("", "Wait until the buggy slows down", 1.6)
-		else: _get_off()
-	elif phase == "drive":
-		if absf(buggy.v) > 1.5 or buggy.air: buggy.stopping = true # brakes first
-		else: _step_out()
+		buggy.v = v # one that rolls keeps rolling
+		buggy.mv = mv
+		buggy.heard = 1
+	elif aboard: _get_off()
+	elif phase == "drive": _step_out()
 
 var _cart_yaw := 0.0
 var _sat: Buggy ## the shared one you are a passenger in
 var _cart_at := Vector2.ZERO
+var _cart_go := Vector2.ZERO ## which way and how fast it takes you
 var _cart_v := 0.0
 
 ## Sits beside whoever drives. The view turns with the buggy, and you look round as you like.
@@ -2290,6 +2320,8 @@ func _passenger(dt: float) -> void:
 			aboard = ""
 			_cart_v = 0
 			buggy.halt()
+			buggy.v = _cart_go.dot(Vector2(sin(buggy.yaw), -cos(buggy.yaw))) # they may have jumped out of it at speed
+			buggy.heard = 1
 			hud.say("", "%s got out. You have the wheel" % who, 2.4)
 			return
 	if not party.seat_kept(aboard): # they left, or two of you sat down at once
@@ -2300,46 +2332,57 @@ func _passenger(dt: float) -> void:
 	if at.distance_to(_cart_at) > 12: # it was called away, or taken to the next tee
 		_get_off(_cart_at)
 		return
-	_cart_v = lerpf(_cart_v, at.distance_to(_cart_at) / maxf(dt, .001), 1 - exp(-dt * 6))
+	_cart_go = _cart_go.lerp((at - _cart_at) / maxf(dt, .001), 1 - exp(-dt * 6))
+	_cart_v = _cart_go.length()
 	yaw += Buggy.turned(c.yaw - _cart_yaw)
 	_cart_yaw = c.yaw
 	_cart_at = at
 	P.x = at.x
 	P.z = at.y
 
+var _wheel_here := false ## whether you could take the wheel of one from where you stand
 var _lift := "" ## who you could ride with from where you stand
 
 func _get_off(at := Vector2.INF) -> void:
+	var go := _cart_go if at == Vector2.INF else Vector2.ZERO
 	var c := cart()
 	if at == Vector2.INF: at = Vector2(c.x, c.z) if party.cart_of(aboard) else _cart_at
-	var side := Vector2(cos(_cart_yaw), sin(_cart_yaw)) * 1.35
-	for s: float in [1, -1]: # on your own side, unless there is water or a wall
-		var to := at + side * s
+	_alight(at, _cart_yaw, 1, go)
+
+func _step_out() -> void:
+	if phase != "drive": return
+	var go := Vector2(sin(buggy.mv), -cos(buggy.mv)) * buggy.v
+	if absf(buggy.v) > JUMP or buggy.air: buggy.let_go()
+	else: buggy.halt()
+	_alight(Vector2(buggy.x, buggy.z), buggy.yaw, -1, go)
+
+## Somebody else was at the wheel first.
+func leave_wheel() -> void:
+	_alight(Vector2(buggy.x, buggy.z), buggy.yaw, -1, Vector2.ZERO)
+
+const JUMP := 1.5 ## faster than this, metres a second, you jump out and keep the speed of the buggy
+## Puts you on your feet beside a buggy, on your own side (-1 left, 1 right) unless there is water or a wall. go is how it moves.
+func _alight(at: Vector2, facing: float, own_side: float, go: Vector2) -> void:
+	var side := Vector2(cos(facing), sin(facing)) * own_side
+	for s: float in [1, -1]:
+		var to := at + side * s * 1.35
 		P = Vector3(to.x, eye.y, to.y)
+		if s < 0: side = -side
 		if not Course.is_wet(to.x, to.y) and Course.d_house(to.x, to.y) > .4 and (not Course.decks or Course.railed(at, to, .3).is_equal_approx(to)): break
 	if Course.decks:
 		var on := Course.railed(at, Vector2(P.x, P.z), .3)
 		P.x = on.x; P.z = on.y
 	aboard = ""
 	_cart_v = 0
+	_cart_go = Vector2.ZERO
 	vel = Vector2.ZERO
 	_land()
 	phase = "roam"
-
-func _step_out() -> void:
-	if phase != "drive": return
-	buggy.halt()
-	P = Vector3(buggy.x - cos(buggy.yaw) * 1.35, eye.y, buggy.z - sin(buggy.yaw) * 1.35)
-	vel = Vector2.ZERO
-	_land()
-	phase = "roam"
-
-## Somebody else was at the wheel first.
-func leave_wheel() -> void:
-	P = Vector3(buggy.x - cos(buggy.yaw) * 1.35, eye.y, buggy.z - sin(buggy.yaw) * 1.35)
-	vel = Vector2.ZERO
-	_land()
-	phase = "roam"
+	if go.length() <= JUMP: return
+	vel = (go + side * 1.6).limit_length(FASTEST) # a little away from it, so that it does not catch you
+	airborne = true
+	feet = maxf(Course.tread(P.x, P.z), eye.y - 1.66)
+	rise = 2.6
 
 func call_buggy() -> void:
 	if phase != "roam": return
@@ -2428,8 +2471,13 @@ func tick(dt: float) -> void:
 	elif phase == "drive" and aboard: _passenger(dt)
 	elif phase == "drive": _drive(dt)
 	if phase != "drive": aboard = ""
-	_lift = party.lift_near(P, minf(4.5, buggy.gap(P.x, P.z))) if phase == "roam" and party.on else ""
-	buggy.pose(dt, phase == "drive" and not aboard)
+	_lift = _lift_here() if phase == "roam" else ""
+	_wheel_here = phase == "roam" and _in_reach() != null
+	if phase == "roam" and time < _grab and (_lift or _wheel_here) and _comes_past(): ride()
+	if buggy.loose:
+		buggy.heard = 1 / (1 + buggy.gap(cam.position.x, cam.position.z) / 10)
+		buggy.drive(dt, 0, 0, false)
+	buggy.pose(dt, buggy.loose or phase == "drive" and not aboard)
 	if ball.moving:
 		if not ball.rolling and not Ball.CLUBS[club].putt and _path.size() < 900: _path.append(ball.pos())
 	fx.tick(dt)
@@ -2654,7 +2702,7 @@ func _show(dt: float) -> void:
 		hud.gauge.text = ("Let go for a big boost" if b.charge > Buggy.BOOST[1] else "Let go to boost" if b.charge > Buggy.BOOST[0] else "Drifting") if b.drift else Keys.fill("{walk} to drive, {horn} for the horn, {ride} to get out") if absf(b.v) < .5 else "%d mph" % roundi(absf(b.v) * 2.237)
 	elif walking and (airborne or vel.length() > 7.6): hud.gauge.text = "%d mph" % roundi(vel.length() * 2.237)
 	elif walking and party.sides.have_hit() and party.open(hole): hud.gauge.text = party.wait_words()
-	elif walking: hud.gauge.text = (("Click to hit balls" if Course.mats else "Click to tee off" if party.open(hole) else "Waiting for the others") if in_hand else "Click to line up") if near_ball() and party.my_turn() else party.wait_words() if near_ball() else Keys.fill("{ride} to ride with ") + party.named(_lift) if _lift else Keys.fill("{ride} to drive") if buggy.gap(P.x, P.z) < 4 else (Keys.fill("{go} to go to %s, {call} for the buggy") % ("your mat" if Course.mats else "the tee" if in_hand else "your ball") if party.may_jump() else Keys.fill("Go to %s, {call} for the buggy") % ("your mat" if Course.mats else "the tee" if in_hand else "your ball"))
+	elif walking: hud.gauge.text = (("Click to hit balls" if Course.mats else "Click to tee off" if party.open(hole) else "Waiting for the others") if in_hand else "Click to line up") if near_ball() and party.my_turn() else party.wait_words() if near_ball() else Keys.fill("{ride} to ride with ") + party.named(_lift) if _lift else Keys.fill("{ride} to drive") if _wheel_here else (Keys.fill("{go} to go to %s, {call} for the buggy") % ("your mat" if Course.mats else "the tee" if in_hand else "your ball") if party.may_jump() else Keys.fill("Go to %s, {call} for the buggy") % ("your mat" if Course.mats else "the tee" if in_hand else "your ball"))
 	elif swinging: hud.gauge.text = "About " + Course.dist_text(metres(top), putt and on_green()) + (" from a clean lie" if grassy() and not putt else "") if top > .03 else "Take the club back"
 	elif phase == "aim": hud.gauge.text = ("Full stroke rolls about %s here" % Course.dist_text(bat().d, on_green()) if bat().has("shot") else "Lines run downhill, red is steep") if putt else risk_words() if risks() else ("From a clean lie a full swing lands about %s away" if grassy() else "Full swing lands about %s away") % Course.dist_text(Course.hyp(landing().x - ball.x, landing().z - ball.z))
 	if held.card_up and party.on and fmod(time, 1) < dt: # the others play on while you read it

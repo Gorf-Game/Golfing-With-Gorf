@@ -41,7 +41,7 @@ func begin(yes: bool, for_teams := false) -> void:
 	carts = _all.slice(0, many)
 	_colours = carts.map(func(_c: Buggy) -> int: return -2)
 	_paint()
-	own.x = 999; own.z = 999; own.others = []
+	own.halt(); own.x = 999; own.z = 999; own.others = []
 	say.clear()
 	var h: Dictionary = Course.holes[0]
 	for i in carts.size():
@@ -83,10 +83,35 @@ static func check(x: Variant, round_: int, many := MANY) -> Array:
 	return out
 
 static func newer(a: Array, b: Array) -> bool:
-	return a[0] > b[0] if a[0] != b[0] else a[1] < b[1]
+	return a[0] > b[0] if a[0] != b[0] else a[5] > b[5] if a[5] != b[5] else a[1] < b[1] # sitting down goes before leaving it
 
-## Who drives this one, or empty.
+## Who drives this one, or empty. Nobody does while it rolls on without its driver.
 func driver(i: int) -> String:
+	return "" if rolling(i) else mover(i)
+
+## Whether whoever drove it jumped out and it has not stopped yet. Until then their news still says where it is, and anybody who may drive it can jump in.
+func rolling(i: int) -> bool:
+	if mine == i: return carts[i].loose
+	var id := mover(i)
+	var n: Dictionary = party.players[id].news if id else {}
+	return n and n.r == party._round and n.w == i + 1 and (n.h != 3 or n.q != "")
+
+## The one that rolls on after this friend jumped out, or null.
+func rolled_by(id: String) -> Buggy:
+	for i in carts.size(): if mine != i and mover(i) == id and rolling(i): return carts[i]
+	return null
+
+## How fast this one rolls with nobody at the wheel.
+func pace(c: Buggy) -> float:
+	var i := carts.find(c)
+	return party.players[mover(i)].pace if on and i >= 0 and mine != i and rolling(i) else 0.0
+
+## Those you may take the wheel of.
+func vacant() -> Array:
+	return range(carts.size()).filter(func(i: int) -> bool: return may(i) and driver(i) == "").map(func(i: int) -> Buggy: return carts[i]) if on else []
+
+## Whose news says where this one is, or empty.
+func mover(i: int) -> String:
 	if mine == i: return party.net.me
 	return say[i][1] if say[i][5] == 1 and party.players.has(say[i][1]) else ""
 
@@ -97,7 +122,7 @@ func _wheel(id: String) -> int:
 
 ## The one this player drives, or null.
 func of(id: String) -> Buggy:
-	var i := mine if id == party.net.me else _wheel(id)
+	var i := (mine if mine < 0 or not carts[mine].loose else -1) if id == party.net.me else _wheel(id)
 	return carts[i] if on and i >= 0 else null
 
 func _put(i: int, by: String, at_wheel := false) -> void:
@@ -123,25 +148,30 @@ func tick(dt: float) -> void:
 			say[i] = a[i]
 			if mine == i: # they sat down before you
 				mine = -1
-				if m.phase == "drive" and not m.aboard: m.leave_wheel()
-				m.hud.say("", "%s has this buggy" % party.named(a[i][1]), 2)
-			if driver(i) == "":
+				c.loose = false
+				if m.phase == "drive" and not m.aboard:
+					m.leave_wheel()
+					m.hud.say("", "%s has this buggy" % party.named(a[i][1]), 2)
+			if mover(i) == "":
 				c.snap = Vector2(c.x - a[i][2], c.z - a[i][3]).length() > 1
 				c.x = a[i][2]; c.z = a[i][3]; c.yaw = a[i][4]
 				c.halt()
 	var driving: bool = m.phase == "drive" and not m.aboard
-	if mine >= 0 and (not driving or m.buggy != carts[mine]):
-		var i := mine
-		mine = -1
-		carts[i].halt()
-		_put(i, party.net.me)
+	if mine >= 0 and (m.buggy != carts[mine] if driving else not carts[mine].loose): _leave()
 	if driving and mine < 0 and m.buggy in carts:
 		mine = carts.find(m.buggy)
 		_put(mine, party.net.me, true)
 	for i in carts.size():
-		if driver(i): say[i][2] = carts[i].x; say[i][3] = carts[i].z; say[i][4] = carts[i].yaw # for whoever joins, and if the driver drops out
-	if not driving: m.buggy = _nearest(m.P if m.phase in ["roam", "drive"] else m.eye)
-	for i in carts.size(): if carts[i] != m.buggy and driver(i) == "": carts[i].pose(dt, false)
+		if mover(i): say[i][2] = carts[i].x; say[i][3] = carts[i].z; say[i][4] = carts[i].yaw # for whoever joins, and if the driver drops out
+	if not driving and mine < 0: m.buggy = _nearest(m.P if m.phase in ["roam", "drive"] else m.eye)
+	for i in carts.size(): if carts[i] != m.buggy and mover(i) == "": carts[i].pose(dt, false)
+
+## You are done with the one you drove, and it stands where it is.
+func _leave() -> void:
+	var i := mine
+	mine = -1
+	carts[i].halt()
+	_put(i, party.net.me)
 
 ## The nearest that you may drive and nobody does.
 func _nearest(p: Vector3) -> Buggy:
@@ -167,6 +197,7 @@ func refusal() -> String:
 
 ## You went straight to your ball or the next tee. Your team's buggy comes too, unless your partner has it.
 func follow(p: Vector3, yaw: float) -> void:
+	if mine >= 0 and carts[mine].loose: _leave()
 	if teams and party.on and mine < 0 and carts[party.sides.mine()].gap(p.x, p.z) > FAR: call_over(p, yaw, 0)
 
 ## Brings the nearest one that you may drive and nobody is using. False if there is none.

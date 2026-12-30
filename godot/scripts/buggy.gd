@@ -4,7 +4,6 @@ class_name Buggy extends Node3D
 
 signal keep_off ## you tried to drive on a green
 signal bumped(v: float)
-signal stepped_out
 
 const TOP := {"path": 16.5, "fairway": 14.8, "rough": 13.0, "deep": 10.5, "desert": 11.5, "sand": 6.5} ## metres a second. Running is 7.2.
 const BOOST := [.6, 1.5] ## seconds of drift for a small and a big boost
@@ -22,7 +21,9 @@ var idle := 0.0
 var drift := 0.0
 var charge := 0.0
 var boost := 0.0
-var stopping := false ## braking so you can step out
+const ALONE := 2.8 ## how much harder it brakes by itself, metres a second each second: from full speed it stops within about 20 m
+var loose := false ## rolling on with nobody at the wheel, after its driver jumped out
+var heard := 1.0 ## how loud its knocks are, less when it runs away from you
 var snap := true
 var lean := Vector3.UP
 var others: Array = [] ## other people's buggies, as positions
@@ -85,7 +86,11 @@ static func turned(a: float) -> float:
 	return atan2(sin(a), cos(a))
 
 func halt() -> void:
-	v = 0; steer = 0; drift = 0; charge = 0; boost = 0; air = false; vy = 0; stopping = false; idle = 0; mv = yaw
+	v = 0; steer = 0; drift = 0; charge = 0; boost = 0; air = false; vy = 0; loose = false; idle = 0; mv = yaw
+
+## Its driver jumps out, and it rolls on for a little.
+func let_go() -> void:
+	drift = 0; charge = 0; boost = 0; loose = true
 
 func gap(px: float, pz: float) -> float:
 	return Course.hyp(px - x, pz - z)
@@ -116,14 +121,9 @@ func drive(dt: float, th: float, st: float, space: bool) -> void:
 	var n := sin(yaw)
 	var k := cos(yaw)
 	var sl := Course.slope(x, z)
-	if stopping:
-		th = 0
-		boost = 0
-		v -= signf(v) * minf(absf(v), 24 * dt)
-		if absf(v) < .5 and not air:
-			stopping = false
-			stepped_out.emit()
-			return
+	if loose and not air:
+		v -= signf(v) * minf(absf(v), ALONE * dt)
+		if absf(v) < .3: halt(); return
 	# hold Space in a turn to drift
 	if space and drift == 0 and absf(st) > .3 and v > 6: drift = signf(st)
 	if drift:
@@ -180,7 +180,7 @@ func drive(dt: float, th: float, st: float, space: bool) -> void:
 		if d < 1.95 and d < Course.hyp(x - o.x, z - o.z): stop = true
 	if stop:
 		if absf(v) > 1.2:
-			Sfx.play("bump", clampf(absf(v) * .07, .1, .8))
+			Sfx.play("bump", clampf(absf(v) * .07, .1, .8) * heard)
 			bumped.emit(clampf(absf(v) * .08, 0, 1))
 		v *= -.35
 		drift = 0
@@ -215,7 +215,7 @@ func pose(dt: float, driving: bool) -> void:
 			air = to > gy + .06
 		else:
 			if air and ny < -2.2:
-				Sfx.play("bump", clampf(-ny * .08, .1, .6), .85)
+				Sfx.play("bump", clampf(-ny * .08, .1, .6) * heard, .85)
 				bumped.emit(clampf(-ny * .09, 0, .9))
 			var up := clampf((gy - y) / dt, -6, 5.5)
 			y = gy
