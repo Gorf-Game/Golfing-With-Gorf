@@ -9,9 +9,13 @@ func _ready() -> void:
 	var back := ColorRect.new(); back.color = Color("20281f"); back.size = size; add_child(back)
 	for sheet: Vector2 in [size, Vector2(1920, 1080), Vector2(1280, 720), Vector2(1440, 1080)]:
 		var m := CourseMap.new(); m.big = true; add_child(m)
-		m.position = sheet * .018; m.size = sheet - m.position * 2
 		for c in Courses.ALL.size():
 			Course.use(c); m.show_course()
+			m.size = CourseMap.sheet(sheet - Vector2(80, 50)); m.position = (sheet - m.size) / 2
+			var free := (sheet - Vector2(80, 50) - m.size).max(Vector2.ZERO); var used := CourseMap.land().size
+			if m.size.x > sheet.x or m.size.y > sheet.y or minf(free.x, free.y) > 1: bad += 1; print("FAIL ", Course.about.name, " does not fill the screen: ", m.size, " of ", sheet)
+			m._fit(); var drawn := used * m._zoom; if m._turn: drawn = Vector2(drawn.y, drawn.x)
+			if (m.size - Vector2(0, CourseMap.BAR * 2) - drawn).length() > 2: bad += 1; print("FAIL ", Course.about.name, " leaves its sheet empty: ", drawn, " in ", m.size)
 			for k: int in [0] if Course.mats else [0, 8, 17]:
 				var h: Dictionary = Course.holes[k]
 				m.hole = k; m.me = Vector2(h.tx, h.tz); m.target = Vector2(h.gx, h.gz); m._fit()

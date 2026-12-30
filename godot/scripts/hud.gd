@@ -854,9 +854,9 @@ func _process(dt: float) -> void:
 	if _msg_t <= 0: _msg.modulate.a = move_toward(_msg.modulate.a, 0, dt * 3)
 	arrow.queue_redraw()
 	map.position = Vector2(play.size.x - 212, 62)
-	var k := minf((play.size.x - 80) / Course.NX, (play.size.y - 50 - CourseMap.BAR * 2) / Course.NZ)
-	big_map.size = Vector2(Course.NX, Course.NZ) * k + Vector2(0, CourseMap.BAR * 2)
-	big_map.position = (play.size - big_map.size) / 2
+	if chart.visible:
+		big_map.size = CourseMap.sheet(play.size - Vector2(80, 50))
+		big_map.position = (play.size - big_map.size) / 2
 	if scope.visible: scope.queue_redraw()
 	# bottom right, lifted above the club names when the window is narrow
 	feedback.position = play.size - Feedback.SIZE - Vector2(22, 22 if play.size.x > 1300 else 100)
