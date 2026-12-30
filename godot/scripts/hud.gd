@@ -446,7 +446,7 @@ func show_group(lines: Array, team := false) -> void:
 	_list(_group, lines, 15)
 	_group_box.reset_size()
 
-const GAMES := ["", "Alternate shot: partners share a ball and take turns to hit it. The first in each team tees off on the odd holes.\n", "Scramble: everyone hits, the team picks the best ball, and all play on from there.\n", "Scramble: you are all one team against par. Everyone hits, you pick the best ball, and all play on from there.\n"]
+const GAMES := ["", "Alternate shot: partners share a ball and take turns to hit it. The first in each team tees off on the odd holes.\n", "Scramble: everyone hits, the team picks the best ball, and all play on from there.\n", "Scramble: you are all one team against par. Everyone hits, you pick the best ball, and all play on from there.\n", "Free play for up to eight: everyone plays their own ball and hits whenever they like. Four buggies are there for anyone to drive, and the next tee opens once everybody has finished the hole.\n"]
 func lobby(p: Party) -> void:
 	var inside := p.net != null
 	_page(inside, inside and p.host)
@@ -460,9 +460,9 @@ func lobby(p: Party) -> void:
 	for t in 2:
 		var lines := []
 		if teams: lines.append([Color.TRANSPARENT, "Team %d" % (t + 1)])
-		for i in p.g.pl.size() if ready and (teams or t == 0) else 0:
+		for i in p.g.pl.size() if ready else 0:
 			var id: String = p.g.pl[i]
-			if teams and p.g.get("tm", {}).get(id, 0) != t: continue
+			if teams and p.g.get("tm", {}).get(id, 0) != t or not teams and i / 4 != t: continue # more than four in two columns
 			var q := [Other.COL[i], p.named(id) + (" (you)" if id == p.net.me else "")]
 			if teams and p.host and p.g.st != "play": q.append_array([id, "To team %d" % (2 - t)])
 			lines.append(q)
@@ -854,9 +854,9 @@ func _process(dt: float) -> void:
 	if _msg_t <= 0: _msg.modulate.a = move_toward(_msg.modulate.a, 0, dt * 3)
 	arrow.queue_redraw()
 	map.position = Vector2(play.size.x - 212, 62)
-	var k := minf((play.size.x - 80) / Course.NX, (play.size.y - 50 - CourseMap.BAR * 2) / Course.NZ)
-	big_map.size = Vector2(Course.NX, Course.NZ) * k + Vector2(0, CourseMap.BAR * 2)
-	big_map.position = (play.size - big_map.size) / 2
+	if chart.visible:
+		big_map.size = CourseMap.sheet(play.size - Vector2(80, 50))
+		big_map.position = (play.size - big_map.size) / 2
 	if scope.visible: scope.queue_redraw()
 	# bottom right, lifted above the club names when the window is narrow
 	feedback.position = play.size - Feedback.SIZE - Vector2(22, 22 if play.size.x > 1300 else 100)

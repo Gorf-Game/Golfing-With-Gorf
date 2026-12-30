@@ -35,7 +35,15 @@ func _ready() -> void:
 	var silly := Look.new(); silly.v.merge({costume = 2, hat = 9, top_p = 5, legs_2 = 4, top_c = 6}, true); var there := silly.pack(); seen = there.slice(0, 33)
 	fail(Look.from(JSON.parse_string(JSON.stringify(there))).v == silly.v, "a banana with a propeller cap arrives as it is")
 	var plain := Look.from(seen); fail(plain.v.hat in [5, 1, 4] and plain.v.top_p == 2 and plain.v.costume == 0 and plain.v.legs_2 == 6 and seen[3] < 14, "an older game shows a hat and a pattern that it knows instead: hat %d, pattern %d" % [plain.v.hat, plain.v.top_p])
-	for k: String in Look.LATER: fail(Look.LATER[k][0] + Look.LATER[k][1].size() == she.many(k) and Look.LATER[k][1].all(func(i: int) -> bool: return i < Look.LATER[k][0]), "every new %s has a stand-in" % k)
+	for k: String in Look.LATER: fail(Look.LATER[k][0] + Look.LATER[k][1].size() == (she.many(k) if k not in Look.LATEST else Look.LATEST[k][0]) and Look.LATER[k][1].all(func(i: int) -> bool: return i < Look.LATER[k][0]), "every new %s has a stand-in" % k)
+	for k: String in Look.LATEST: fail(Look.LATEST[k][0] + Look.LATEST[k][1].size() == she.many(k) and Look.LATEST[k][1].all(func(i: int) -> bool: return i < Look.LATEST[k][0]), "every latest %s has a stand-in" % k)
+	for s in 2:
+		for i in she.many("hair"):
+			var l := Look.new(); l.v.merge({sex = s, hair = i, glasses = 5, ears = 2, neck = 3, wrist = 1, extra_c = 7, glasses_c = 9, legs_2 = 3}, true); var list := l.pack(); var known := list.slice(0, 37) # what the build before it reads
+			if Look.from(JSON.parse_string(JSON.stringify(list))).v != l.v: fail(false, "style %d with accessories does not arrive as it is" % i)
+			if known[3] > 7 or known[6] != 2 or known[30] > 12 or known[33] != 0 or known[34] != 3: fail(false, "style %d is not understood by an older build: %s" % [i, known])
+			if not l.style() in l.styles() or known[30] != l.older("hair"): fail(false, "style %d has no counterpart" % i)
+	fail(she.pack().size() == 44 and Look.from(she.pack().slice(0, 37)).v == she.v, "a look saved by the build before is kept")
 	for i in 40:
 		var l := Look.new(); l.shuffle(); f.wear(l)
 		if Look.from(JSON.parse_string(JSON.stringify(l.pack()))).v != l.v: fail(false, "a look survives being sent")
@@ -118,6 +126,7 @@ func _ready() -> void:
 	w._tabs.Body.pressed.emit()
 	var pick := func(k: String, i: int) -> void:
 		for b: Button in buttons(w): if b.get_meta("spot") == [k, i]: b.pressed.emit(); break
+	w._tabs.Hair.pressed.emit(); fail(buttons(w).filter(func(b: Button) -> bool: return b.get_meta("spot")[0] == "hair").size() == 19 and not buttons(w).any(func(b: Button) -> bool: return b.get_meta("spot") == ["hair", 20]), "he has the styles for him and for both"); w._tabs.Body.pressed.emit()
 	w.look.v.beard = 4; w.look.v.hair = 4; w._changed(); pick.call("sex", 1)
 	fail(w.look.woman() and w.figure.woman and w.look.v.face in Look.WOMEN and w.look.v.beard == 0 and w.look.v.height == 12, "a woman has a face, hair and height of her own")
 	w._tabs.Face.pressed.emit(); fail(buttons(w).filter(func(b: Button) -> bool: return b.get_meta("spot")[0] == "face").size() == 10, "with ten faces to choose from")

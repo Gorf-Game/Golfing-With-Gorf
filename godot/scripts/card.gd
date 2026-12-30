@@ -27,6 +27,14 @@ func _cell(text: String, r: Rect2, f: Font, px: int, col := INK, left := false) 
 ## Birdies are ringed and bogeys boxed, as on a real card.
 func _score(n: int, par: int, r: Rect2) -> void:
 	var c := r.get_center()
+	if r.size.y < 46: # a row of a large group
+		var half := r.size.y / 2 - 2
+		_cell(str(n), r, _b, int(half * 1.6), PENCIL)
+		for i in mini(2, absi(n - par)):
+			var q := half - i * 3
+			if n < par: draw_arc(c, q, 0, TAU, 32, PENCIL, 1.6, true)
+			else: draw_rect(Rect2(c - Vector2(q, q), Vector2(q, q) * 2), PENCIL, false, 1.6)
+		return
 	_cell(str(n), r, _b, 27, PENCIL)
 	var d := n - par
 	if d < 0: draw_arc(c, 19, 0, TAU, 32, PENCIL, 2, true)
@@ -34,10 +42,20 @@ func _score(n: int, par: int, r: Rect2) -> void:
 	if d > 0: draw_rect(Rect2(c - Vector2(18, 18), Vector2(36, 36)), PENCIL, false, 2)
 	if d > 1: draw_rect(Rect2(c - Vector2(23, 23), Vector2(46, 46)), PENCIL, false, 2)
 
+## The rows above the players: a large group leaves no room for the yards.
+func _heads() -> Array:
+	return ["Hole", "Yards", "Par"] if players.size() <= Party.FEW else ["Hole", "Par"]
+
+## How tall those rows are, and those of the players.
+func _tall() -> float:
+	return 43.0 if players.size() < 3 else 36.0 if players.size() <= Party.FEW else 30.0
+
+func _deep() -> float:
+	return 62.0 if players.size() < 3 else minf(46.0, 232.0 / players.size())
+
 ## How tall a card with these players and lines is, with nothing left over.
 func needs() -> float:
-	var many := players.size() > 2
-	return minf(SIZE.y, 92 + 2 * (3 * (36.0 if many else 43.0) + players.size() * (46.0 if many else 62.0) + 14) + shots.size() * 28 + 46)
+	return minf(SIZE.y, 92 + 2 * (_heads().size() * _tall() + players.size() * _deep() + 14) + shots.size() * 28 + 46)
 
 func _draw() -> void:
 	if Course.mats: return # nothing to keep score of
@@ -49,66 +67,68 @@ func _draw() -> void:
 	var top := "Par %d    %d yd" % [Course.holes.reduce(func(n: int, h: Dictionary) -> int: return n + h.par, 0), total]
 	draw_string(_t, Vector2(SIZE.x - SIDE - _t.get_string_size(top, HORIZONTAL_ALIGNMENT_LEFT, -1, 24).x, 48), top, HORIZONTAL_ALIGNMENT_LEFT, -1, 24, Color("f5f0e1"))
 	var y := 92.0
-	var many := players.size() > 2
+	var rows := _heads()
+	var top_rows := rows.size()
 	for nine in 2:
-		var tall := 36.0 if many else 43.0
+		var tall := _tall()
 		var wide := 88.0
 		var x0 := SIDE
 		var label := 190.0
-		var rows := ["Hole", "Yards", "Par"]
 		for i in rows.size() + players.size():
-			var deep := tall if i < 3 else (46.0 if many else 62.0)
+			var deep := tall if i < top_rows else _deep()
+			var what: String = rows[i] if i < top_rows else ""
+			var who: int = i - top_rows
 			if i == 0: draw_rect(Rect2(x0, y, label + wide * 11, deep), Color("dfe5cc"))
 			draw_line(Vector2(x0, y), Vector2(x0 + label + wide * 11, y), LINE, 1.5)
-			_cell(rows[i] if i < 3 else players[i - 3].n, Rect2(x0, y, label, deep), _b if i != 1 else _t, 22, INK if i < 3 else PENCIL, true)
+			_cell(what if what else players[who].n, Rect2(x0, y, label, deep), _b if what != "Yards" else _t, 22, INK if what else PENCIL, true)
 			var sum := 0
 			var played := 0
 			for k in 9:
 				var h: Dictionary = Course.holes[nine * 9 + k]
 				var r := Rect2(x0 + label + k * wide, y, wide, deep)
 				if h.n - 1 == hole: draw_rect(r, Color("f1cf6b", .55))
-				match i:
-					0: _cell(str(h.n), r, _b, 24)
-					1:
+				match what:
+					"Hole": _cell(str(h.n), r, _b, 24)
+					"Yards":
 						_cell(str(Course.yards(h.n - 1)), r, _t, 21)
 						sum += Course.yards(h.n - 1)
-					2:
+					"Par":
 						_cell(str(h.par), r, _t, 23)
 						sum += h.par
 					_:
-						var s: Array = players[i - 3].s
-						if tally and h.n - 1 < tally.by.size() and tally.by[h.n - 1] == i - 3: draw_rect(r.grow(-3), Color("9fc487", .75))
+						var s: Array = players[who].s
+						if tally and h.n - 1 < tally.by.size() and tally.by[h.n - 1] == who: draw_rect(r.grow(-3), Color("9fc487", .75))
 						if h.n - 1 < s.size() and s[h.n - 1] < 0: _cell("conceded" if s[h.n - 1] == Tally.GAVE else "given", r, _t, 16, PENCIL)
 						if h.n - 1 < s.size() and s[h.n - 1] > 0:
 							_score(s[h.n - 1], h.par, r)
 							sum += s[h.n - 1]
 							played += 1
-						elif h.n - 1 == s.size() and players[i - 3].now > 0: _cell("%d…" % players[i - 3].now, r, _t, 24, Color(PENCIL, .7))
+						elif h.n - 1 == s.size() and players[who].now > 0: _cell("%d…" % players[who].now, r, _t, 24, Color(PENCIL, .7))
 			var a := Rect2(x0 + label + 9 * wide, y, wide, deep)
 			var b := Rect2(x0 + label + 10 * wide, y, wide, deep)
 			if i == 0:
 				_cell("Out" if nine == 0 else "In", a, _b, 22)
 				if nine: _cell(("Match" if tally.won.size() == 2 else "Holes") if tally else "Total", b, _b, 22)
-			elif i < 3:
+			elif what:
 				_cell(str(sum), a, _b, 22)
-				if nine: _cell("72" if i == 2 else str(total), b, _b, 22)
+				if nine: _cell("72" if what == "Par" else str(total), b, _b, 22)
 			else:
 				if played: _cell(str(sum), a, _b, 26, PENCIL)
 				if nine and tally: 
-					var say := Tally.short(tally, i - 3)
+					var say := Tally.short(tally, who)
 					_cell(say, b, _b, 22 if say.length() < 8 else 16, PENCIL)
-				elif nine and players[i - 3].s:
+				elif nine and players[who].s:
 					var all := 0
 					var par := 0
-					for k in players[i - 3].s.size():
-						if players[i - 3].s[k] <= 0: continue
-						all += players[i - 3].s[k]
+					for k in players[who].s.size():
+						if players[who].s[k] <= 0: continue
+						all += players[who].s[k]
 						par += Course.holes[k].par
 					var sum_up := "%d (%s)" % [all, Card.over(all - par)]
 					_cell(sum_up, b, _b, 21 if sum_up.length() < 9 else 17, PENCIL)
 			y += deep
 		draw_line(Vector2(x0, y), Vector2(x0 + label + wide * 11, y), LINE, 1.5)
-		var from := y - tall * 3 - players.size() * (46.0 if many else 62.0)
+		var from := y - tall * top_rows - players.size() * _deep()
 		for k in 12: draw_line(Vector2(x0 + label + k * wide, from), Vector2(x0 + label + k * wide, y), LINE, 1.2)
 		y += 14
 	var px := 20 if players.size() > 3 else 22

@@ -7,7 +7,7 @@ const PICKS := {
 	chase = ["Camera after a shot", ["Stays with you", "Follows the ball"]],
 	pace = ["Swipe for full power", ["Gentle", "Normal", "Fast"]],
 	jumps = ["Teleport to your ball", ["Off", "On"]],
-	format = ["Game", ["Own ball", "Alternate shot", "Scramble, teams", "Scramble, all"]],
+	format = ["Game", ["Own ball", "Alternate shot", "Scramble, teams", "Scramble, all", "Free play"]],
 	scoring = ["Scoring", ["Stroke play", "Match play"]],
 	quality = ["Quality", ["Low", "Medium", "High"]],
 	fine = ["Resolution", ["67%", "80%", "Full"]],
@@ -52,8 +52,8 @@ func _init(hud: Hud) -> void:
 	keys = hud._button("See and change the keys"); keys.pressed.connect(hud.pressed.emit.bind("keys")); r.add_child(keys)
 	_pages.Controls.add_child(hud._cheat)
 	_pages["How to play"].add_child(hud._how)
-	var thanks := hud._label(15, 500, Hud.PALE); thanks.modulate.a = .75; thanks.autowrap_mode = TextServer.AUTOWRAP_WORD_SMART
-	thanks.text = "Club sounds from Freesound: driver, woods and irons by zolopher (CC0). \"Golf Putt.wav\" by Gareth_H, background noise removed (CC BY-NC 3.0, creativecommons.org/licenses/by-nc/3.0). Birds by richwise, Sacha.Julien, D4XX and straget, splashes by Kraftaggregat (all CC0). Auldmarram, Saltcliff, Emberrock, Greyspire and Jadefall are laid out from map data © OpenStreetMap contributors, under the Open Database License (openstreetmap.org/copyright). Heights of the land from the Terrain Tiles by Mapzen: 3DEP and SRTM courtesy of the U.S. Geological Survey, and CDEM, which contains information licensed under the Open Government Licence – Canada."
+	var thanks := hud._label(12, 500, Hud.PALE); thanks.modulate.a = .75; thanks.autowrap_mode = TextServer.AUTOWRAP_WORD_SMART
+	thanks.text = "Club sounds from Freesound: driver, woods and irons by zolopher (CC0). \"Golf Putt.wav\" by Gareth_H, background noise removed (CC BY-NC 3.0, creativecommons.org/licenses/by-nc/3.0). Birds by richwise, Sacha.Julien, D4XX and straget, splashes by Kraftaggregat (all CC0). Auldmarram and all courses after it are laid out from map data © OpenStreetMap contributors, under the Open Database License (openstreetmap.org/copyright). Heights from Terrain Tiles by Mapzen: 3DEP and SRTM courtesy of the U.S. Geological Survey, and CDEM, which contains information licensed under the Open Government Licence – Canada; © Environment Agency copyright and/or database right 2015; © Kartverket; LINZ data (CC BY 4.0); EU-DEM, made with Copernicus data funded by the European Union. Skerneside contains modified Copernicus Sentinel data 2025-2026."
 	_pages["How to play"].add_child(thanks)
 	var done := hud._button("Done", Hud.MAIN); done.size_flags_horizontal = Control.SIZE_SHRINK_END; done.custom_minimum_size.x = 150
 	done.pressed.connect(close); v.add_child(done)

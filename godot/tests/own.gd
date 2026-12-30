@@ -2,7 +2,8 @@ extends Node
 ## Your own view on the range, through the real controls: the step up to the ball, the address, and a swing.
 ## godot tests/own.tscn -- <folder> <who,who...> [width x height] [step+address+swing]
 const WHO := {"man": {sex = 0, glove = 2, glove_c = 3, skin = 5}, "woman": {sex = 1, face = 12, glove = 2, glove_c = 1, skin = 5}, "lefty": {sex = 0, lefty = 1, glove = 1}, "bare": {sex = 0, glove = 0, skin = 2}, "one": {sex = 0, glove = 1, skin = 2}, "long": {sex = 0, top = 5, glove = 2, glove_c = 3}, "sleeveless": {sex = 1, top = 6, glove = 1}, "frog": {sex = 0, costume = 3},
-	"big": {sex = 0, height = 46, weight = 20, glove = 2, glove_c = 1}, "small": {sex = 1, height = 0, weight = 0, glove = 1, lefty = 1}}
+	"big": {sex = 0, height = 46, weight = 20, glove = 2, glove_c = 1}, "watch": {sex = 0, wrist = 1, glove = 1, skin = 2}, "bands": {sex = 1, face = 12, wrist = 2, glove = 1, top = 6}, "beads": {sex = 0, wrist = 3, glove = 0, top = 1, lefty = 1},
+	"small": {sex = 1, height = 0, weight = 0, glove = 1, lefty = 1}}
 var g: Node3D
 var a := OS.get_cmdline_user_args()
 var who := ""

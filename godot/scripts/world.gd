@@ -93,7 +93,7 @@ func _ready() -> void:
 	var f := Image.create_from_data(Course.NX + 1, Course.NZ + 1, false, Image.FORMAT_RGBAF, Course.field.to_byte_array())
 	f.convert(Image.FORMAT_RGBAH) # every graphics card can blend between these
 	_field = ImageTexture.create_from_image(f)
-	if look.autumn > 0 or look.get("straw", 0) or look.get("petals", 0): _woods = _under_trees()
+	if look.autumn > 0 or look.get("straw", 0) or look.get("petals", 0) or look.get("bells", 0): _woods = _under_trees()
 	_light()
 	Loading.part(.22, .6)
 	_ground()
@@ -129,6 +129,7 @@ func _ready() -> void:
 		m.set_shader_parameter("straw", look.get("straw", 0.0))
 		m.set_shader_parameter("lush", look.get("lush", 0.0))
 		m.set_shader_parameter("dry", look.get("dry", 0.0))
+		m.set_shader_parameter("bells", look.get("bells", 0.0))
 		m.set_shader_parameter("petals", look.get("petals", 0.0))
 		m.set_shader_parameter("veld", look.get("veld", 0.0))
 		m.set_shader_parameter("heath", look.get("heath", 0.0))
@@ -152,7 +153,7 @@ func _under_trees() -> ImageTexture:
 	a.resize(w * h)
 	for t: Dictionary in Course.trees:
 		var r: float = Course.SPECIES[t.k].cr * t.s
-		var much: float = float(t.k == 6) if look.get("petals", 0) else (1.0 if t.k == 0 else .35) if look.get("straw", 0) else .2 if t.k < 2 or t.k > 3 else 1.0 # evergreens drop little
+		var much: float = float(t.k == 6) if look.get("petals", 0) else 1.0 if look.get("bells", 0) else (1.0 if t.k == 0 else .35) if look.get("straw", 0) else .2 if t.k < 2 or t.k > 3 else 1.0 # evergreens drop little
 		var x: float = (t.x - Course.X0) / D - .5
 		var z: float = (t.z - Course.Z0) / D - .5
 		var far := (r + 5) / D
@@ -215,6 +216,7 @@ func _light() -> void:
 	env.fog_light_color = look.haze.linear_to_srgb()
 	env.fog_density = look.fog
 	env.fog_sky_affect = 0.0
+	if look.has("low_mist"): env.fog_height = Course.WATER + look.low_mist[0]; env.fog_height_density = look.low_mist[1] # it lies in the hollows
 	env.fog_aerial_perspective = .5
 	env.fog_sun_scatter = .25
 	# no shading of nooks (SSAO): it showed next to nothing here, and has everything drawn twice

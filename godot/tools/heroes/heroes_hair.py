@@ -178,16 +178,16 @@ def flowing(name, end, thick, wave): # loose hair, down to a height, open round 
     for k in range(1, R1 + 1):
         t = k / R1; row = []
         for i in range(N):
-            a = i * math.tau / N - PI; hl = hairline(a) if abs(a) < EDGE else hairline(EDGE) + (-.25 - hairline(EDGE)) * smooth(EDGE, 1.5, abs(a)); e = PI / 2 + (hl - PI / 2) * t; d = ang(a, e); ed = 1 - smooth(EDGE - .04, EDGE + .30, abs(a))
+            a = i * math.tau / N - PI; hl = hairline(a) if abs(a) < EDGE else hairline(EDGE) + (-.25 - hairline(EDGE)) * smooth(EDGE, EDGE + .36, abs(a)); e = PI / 2 + (hl - PI / 2) * t; d = ang(a, e); ed = 1 - smooth(EDGE - .04, EDGE + .30, abs(a))
             h = (thick * (.55 + .45 * smooth(1.3, .3, e)) + strand(a, e, 11, .0022) - pt(a, e) + wave * .55 * math.sin(e * 16 + abs(a) * 3) * smooth(.8, .2, e)) * math.sqrt(max(.02, 1 - ed * max(0, (t - .80) / .20) ** 2.2))
-            s = skull(a, e); row.append(C + d * (s + max(0, look_up(ears, a, e) - s) * smooth(1.18, 1.45, abs(a)) + h))
+            s = skull(a, e); row.append(C + d * (s + max(0, look_up(ears, a, e) - s) * smooth(EDGE + .04, EDGE + .31, abs(a)) + h))
         rows.append(row)
     base = rows[-1]; cols = [i for i in range(N) if abs(i * math.tau / N - PI) >= EDGE]; cols = sorted(cols, key=lambda i: (i * math.tau / N) % math.tau); cols = [i for i in cols if i >= N // 2] + [i for i in cols if i < N // 2]
     stop = []
     for i in cols: # down to its length, or until it lies on the shoulder
         a = i * math.tau / N - PI; lim = .118 + .10 * smooth(1.9, 2.6, abs(a)); z = base[i].z
         while z > end and at_outline(OUT_, a, z - ES) < lim: z -= ES
-        z = max(z, COLLAR + .012 + .040 * smooth(1.75, EDGE, abs(a))) if abs(a) < 1.75 else z
+        z = max(z, COLLAR + .012 + .040 * smooth(1.75, min(EDGE, 1.7), abs(a))) if abs(a) < 1.75 else z
         stop.append(z + .007 * math.cos(a * 9) * (1 if z <= end + ES else .3))
     for _ in range(10): stop = [stop[0]] + [max((stop[q - 1] + stop[q + 1]) / 2, stop[q]) * .5 + stop[q] * .5 for q in range(1, len(stop) - 1)] + [stop[-1]]
     R = []

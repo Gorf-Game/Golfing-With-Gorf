@@ -62,6 +62,7 @@ void vertex() {
 		hgt *= ed * (0.6 + 0.8 * ins.w);
 		if (autumn > 0.0) hgt *= 1.0 - 0.82 * under(root); // pressed down by the fallen leaves
 		if (veld > 0.0) hgt *= (1.0 + 0.45 * dp) * (1.0 - 0.95 * smoothstep(0.15, 0.7, bald(root, m.y)));
+		if (bells > 0.0) hgt *= 1.0 - 0.55 * smoothstep(0.15, 0.6, under(root)); // thin in the shade, so that the bluebells show
 		if (petals > 0.0) hgt *= 1.0 - 0.55 * under(root);
 		if (straw > 0.0) hgt *= 1.0 - 0.97 * smoothstep(0.10, 0.45, under(root) + (ns(root * 0.6) - 0.5) * 0.35);
 		if (decks[0] != decks[1]) for (int i = 0; i < 2; i++) {

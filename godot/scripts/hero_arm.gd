@@ -122,6 +122,8 @@ static func arm(to: Node3D, l: Look, left: bool) -> void:
 	var el: Vector3 = m._at["lowerarm_" + Hero.SIDE[i]]; var sh: Vector3 = m._at["upperarm_" + Hero.SIDE[i]]
 	var low := func(p: Vector3) -> float: return -INF if p.x * e > absf(el.x) - .04 else lerpf(el.y, sh.y, clampf((absf(el.x) - p.x * e) / (absf(el.x) - absf(sh.x)), 0, 1)) - .085 # below this it is no longer arm, but chest
 	var sleeve: float = 9.0 if l.v.costume or l.mesh("top") in ["sleeveless", "dress"] else maxf(from, m._edge("top_" + l.mesh("top")) - .05) # no skin where the sleeve hides it
+	var on_wrist: String = "wrist_" + Hero.ON_WRIST[l.v.wrist]
+	if on_wrist in m._parts and m._parts[on_wrist].visible: _put(to, m._parts[on_wrist], m, move, func(_s: int, p: Vector3) -> bool: return p.x * e > 0)
 	for n: String in ["skin_arm", "top_" + l.mesh("top"), "costume_" + Hero.COSTUMES[l.v.costume]]:
 		if not n in m._parts or not m._parts[n].visible or n in ["top_sleeveless", "top_dress"]: continue
 		var part: MeshInstance3D = m._parts[n]

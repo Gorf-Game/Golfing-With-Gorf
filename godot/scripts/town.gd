@@ -103,7 +103,7 @@ func _init(world: World, houses: Array) -> void:
 		if i % 20 == 0: Loading.of(i, houses.size())
 		var h: Array = houses[i]
 		_house(h, int(h[6]) if h.size() > 6 else HOUSE)
-	_club(world)
+	if not Course.about.get("models", []).any(func(q: Array) -> bool: return q[0] == "club"): _club(world) # a course may bring its own
 	world.put(st.commit(), world.on_land("town", {stone = 1.0 if walls == WALLS else 0.0}), Vector3.ZERO)
 
 ## A flat face from four corners going round it, seen from outside. size: metres across and up, for the windows.

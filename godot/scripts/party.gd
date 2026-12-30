@@ -1,5 +1,6 @@
 class_name Party extends Node3D
 ## Playing with other people. Everyone plays the same hole at the same time, and the next tee opens when the whole group has finished.
+## Four take turns, or up to eight play freely: see at_will().
 ## The host keeps the group: e counts its changes, r is the round, st is lobby or play, h the hole the host is on, c the course, w what the wind comes from (see Main.blow), and
 ## tp and mp what the host has set, f how the next round is played and rf this one (see Sides), tm the team of each player, pl the players in order, and
 ## sk whose turn was passed over: [id, hole, strokes] each. If the host leaves, the next player in the list takes over.
@@ -17,6 +18,7 @@ const SAY := {
 	"blocked": "Found the game, but could not connect to the other players. A firewall or a strict network may be in the way.",
 	"addon": "The part of the game that connects players could not start. Your antivirus may have blocked it.",
 }
+const FEW := 4 ## players in a game with turns or teams
 const PATIENCE := 90.0 ## seconds you wait for somebody before you are offered to play on without them
 var net: Net
 var g: Dictionary = {}
@@ -40,6 +42,9 @@ var _look := 0.0
 var _hole := -1
 var main: Node3D
 var sides := Sides.new(self) ## teams that share a ball
+var fleet := Fleet.new(self) ## buggies that everyone shares, in free play
+
+func _ready() -> void: add_child(fleet)
 
 static func tidy(s: Variant) -> String:
 	if not s is String: return ""
@@ -105,13 +110,13 @@ static func _good(x: Variant) -> Dictionary:
 	var c: Variant = x.get("c", 0)
 	var tm := {}
 	if x.get("tm") is Dictionary:
-		for id: Variant in x.tm: if Net.ok_id(id) and tm.size() < 8: tm[id] = 1 if x.tm[id] is float and x.tm[id] == 1.0 else 0
+		for id: Variant in x.tm: if Net.ok_id(id) and tm.size() < Net.MAX: tm[id] = 1 if x.tm[id] is float and x.tm[id] == 1.0 else 0
 	var sk := []
-	if x.get("sk") is Array: sk = x.sk.map(_passing).filter(func(q: Array) -> bool: return not q.is_empty()).slice(0, 8)
-	return {sk = sk, f = _format(x.get("f")), rf = _format(x.get("rf")), tm = tm, c = clampi(int(c), 0, Courses.ALL.size() - 1) if c is float or c is int else 0, e = int(x.e), r = int(x.r), h = clampi(int(x.h), 0, 17), w = int(x.w), tp = x.get("tp") != false, mp = x.get("mp") == true, st = "play" if x.get("st") == "play" else "lobby", pl = x.pl.filter(Net.ok_id).slice(0, 4)}
+	if x.get("sk") is Array: sk = x.sk.map(_passing).filter(func(q: Array) -> bool: return not q.is_empty()).slice(0, Net.MAX)
+	return {sk = sk, f = _format(x.get("f")), rf = _format(x.get("rf")), tm = tm, c = clampi(int(c), 0, Courses.ALL.size() - 1) if c is float or c is int else 0, e = int(x.e), r = int(x.r), h = clampi(int(x.h), 0, 17), w = int(x.w), tp = x.get("tp") != false, mp = x.get("mp") == true, st = "play" if x.get("st") == "play" else "lobby", pl = x.pl.filter(Net.ok_id).slice(0, Net.MAX)}
 
 static func _format(x: Variant) -> int:
-	return clampi(int(x), 0, Sides.TOGETHER) if x is float and is_finite(x) else 0
+	return clampi(int(x), 0, Sides.FREE) if x is float and is_finite(x) else 0
 
 ## One entry of sk, or empty if it is not one.
 static func _passing(q: Variant) -> Array:
@@ -174,15 +179,25 @@ func move(id: String) -> void:
 	_put(_with({tm = tm}))
 	_sync()
 
+## Nobody waits for a turn in this round: everyone hits whenever they like, and only the next tee is waited for.
+func at_will() -> bool:
+	return on and sides.mode == Sides.FREE
+
+## How many the group has room for: the round being played, or the one the host is setting up. On the range nobody waits for anybody either.
+func room() -> int:
+	if not g: return FEW
+	return Net.MAX if Courses.ALL[g.c].has("mats") or g.get("rf" if g.st == "play" else "f", 0) == Sides.FREE else FEW
+
 ## What keeps the round from starting, or empty.
 func not_yet() -> String:
+	if g.pl.size() > FEW and g.get("f", 0) != Sides.FREE and not Courses.ALL[g.c].has("mats"): return "This game is for four players at most. Choose Free play for up to eight."
 	if g.get("f", 0) == Sides.ALTERNATE and not Courses.ALL[g.c].has("mats"):
 		for t in 2: if g.pl.filter(func(id: String) -> bool: return g.get("tm", {}).get(id, 0) == t).size() > Sides.MOST: return "Alternate shot is for two in a team at most. Move somebody to the other team."
 	return ""
 
 ## Starts the first round, or a new one.
 func play() -> void:
-	if not host: return
+	if not host or not_yet(): return
 	_put(_with({r = g.r + 1, rf = g.get("f", 0), sk = [], st = "play", h = 0, c = Course.id, w = randi() % 1_000_000}))
 	_sync()
 
@@ -226,10 +241,11 @@ func _sync() -> void:
 		elif not _last and gone > 8:
 			_leave(SAY.no_game)
 			return
+	net.room = room()
 	if host:
 		var pl: Array = g.pl.filter(func(id: String) -> bool: return id == net.me or net.known.has(id) or _t - _seen.get(id, -99.0) < 5)
 		for id: String in net.known:
-			if not id in pl and pl.size() < 4 and _names.has(id): pl.append(id)
+			if not id in pl and pl.size() < room() and _names.has(id): pl.append(id)
 		var tm := Sides.share_out(pl, g.get("tm", {}))
 		if pl != g.pl or tm != g.get("tm", {}) or g.st == "play" and on and _round == g.r and g.h != main.hole: _put(_with({pl = pl, tm = tm, h = main.hole if on else g.h}))
 	if g:
@@ -301,7 +317,7 @@ func open(hole: int) -> bool:
 ## Those we have heard nothing from in this round, on the first tee: their game is still putting up the course. Nobody plays before they are there.
 func missing() -> Array[String]:
 	var out: Array[String] = []
-	if not on or main.hole > 0 or main.strokes > 0 or Course.mats: return out
+	if not on or main.hole > 0 or main.strokes > 0 or Course.mats or at_will(): return out
 	for id: String in g.get("pl", []):
 		if id == net.me: continue
 		var o: Other = players.get(id)
@@ -385,7 +401,7 @@ func _dawdles(p: Dictionary) -> bool:
 ## Whose shot it is on your hole: everyone tees off, then the furthest from the pin plays, those off the green before those on it. Empty if nobody plays.
 ## Every game works this out from the same news, so they agree. A ball only moves when it is played, so nobody is up before the one before them has hit.
 func turn() -> Dictionary:
-	if not on or Course.mats: return {}
+	if not on or Course.mats or at_will(): return {}
 	var all := _playing()
 	if not all: return {}
 	all.sort_custom(func(a: Dictionary, b: Dictionary) -> bool:
@@ -399,7 +415,7 @@ func turn() -> Dictionary:
 	return all[0]
 
 func my_turn() -> bool:
-	if not on or Course.mats: return true
+	if not on or Course.mats or at_will(): return true
 	if missing(): return false
 	var t := turn()
 	if sides.on() and (not t or not sides.fresh()): return false
@@ -422,7 +438,13 @@ func others() -> String:
 	return _all(g.get("pl", []).filter(func(id: String) -> bool: return id != net.me)) if net else ""
 
 func _all(ids: Array) -> String:
-	return " and ".join(ids.map(named))
+	return listed(ids.map(named))
+
+## Names as you would say them, and of a large group only the first two.
+static func listed(names: Array) -> String:
+	if names.size() < 2: return "".join(names)
+	if names.size() > 3: return "%s, %s and %d others" % [names[0], names[1], names.size() - 2]
+	return ", ".join(names.slice(0, -1)) + " and " + names[-1]
 
 ## Who keeps you from playing: [id, hole, strokes] each.
 func _holding() -> Array:
@@ -453,7 +475,7 @@ func _request(pass_: int, who: Array) -> void:
 func _grant(q: Array) -> void:
 	var sk: Array = g.get("sk", []).filter(func(x: Array) -> bool: return not x in q)
 	if q[1] == 1: sk.append_array(q.slice(2))
-	if sk != g.get("sk", []): _put(_with({sk = sk.slice(-8)}))
+	if sk != g.get("sk", []): _put(_with({sk = sk.slice(-Net.MAX)}))
 
 func _watch(dt: float) -> void:
 	if host:
@@ -517,12 +539,17 @@ func _is_mine(r: Dictionary) -> bool:
 func given() -> String:
 	if not contest(): return ""
 	var h: int = main.hole
-	var by := ""
+	var by := []
 	for r: Dictionary in rows():
 		if _is_mine(r): continue
 		if r.s.size() <= h or r.s[h] > 0 or r.s[h] == Tally.GIVEN: return ""
-		if r.s[h] == Tally.GAVE: by += (" and " if by else "") + gave_by(r.id)
-	return by
+		if r.s[h] == Tally.GAVE: by.append(gave_by(r.id))
+	return listed(by)
+
+## The buggy this friend has: their own, or the shared one they drive. Null if they are not in one of those.
+func cart_of(id: String) -> Buggy:
+	if fleet.on: return fleet.of(id)
+	return players[id].buggy if players.has(id) else null
 
 ## Whose buggy you could get into from here, within this far: the nearest with nobody in the other seat. Empty if there is none.
 func lift_near(p: Vector3, reach: float) -> String:
@@ -530,7 +557,8 @@ func lift_near(p: Vector3, reach: float) -> String:
 	for id: String in players:
 		var o: Other = players[id]
 		if not o.visible or not o.v or not o.news or o.news.r != _round or o.news.q or _riding(id) or o.pace > 4: continue
-		var d := o.buggy.gap(p.x, p.z)
+		if fleet.on and not o.steers: continue
+		var d := cart_of(id).gap(p.x, p.z)
 		if d < reach: reach = d; best = id
 	return best
 
@@ -543,11 +571,12 @@ func at_mat(m: Vector2) -> bool:
 
 ## Whether a ball can be teed up here: no friend's ball lies so near that you would stand in each other's way, and no buggy of theirs is there.
 func clear(p: Vector2) -> bool:
+	if fleet.gap(p.x, p.y) < 1.8: return false
 	for id: String in players:
 		var o: Other = players[id]
 		if not o.news or o.news.r != _round: continue
 		if not o.news.hand and Vector2(o.news.v[Other.BX], o.news.v[Other.BZ]).distance_to(p) < 1.2 or Vector2(o.news.v[Other.OX], o.news.v[Other.OZ]).distance_to(p) < 1.2 and o.news.h < 2: return false
-		if o.visible and o.buggy.gap(p.x, p.y) < 1.8: return false
+		if not fleet.on and o.visible and o.buggy.gap(p.x, p.y) < 1.8: return false
 	return true
 
 ## Who sits beside this player, other than you.
@@ -583,7 +612,14 @@ func _tell() -> void:
 	var o: Vector2 = m.stance(m.from if b.moving or m.phase in ["wait", "done"] else Vector2(b.x, b.z))
 	var at: Vector3 = m.P if walking else m.eye
 	var v := [at.x, -m.duck if m.duck > 0 else m.lift(), at.z, m.yaw if walking else m.aim, m.tilt if walking else m.pitch, b.x, -50.0 if m.drop > 0 else b.y, b.z, m.buggy.x, m.buggy.y, m.buggy.z, m.buggy.yaw, m.buggy.steer, m.sw.a, m.sw.hand, m.step, m.aim, m.sw.off, o.x, o.y]
-	net.tell({"p": {"r": _round, "h": how, "c": m.club, "s": m.strokes, "q": m.aboard, "y": roundf(m.longest * Course.YD), "d": 1 if m.phase == "done" else 0, "hl": m.hole, "t": 1 if m.in_hand and how >= 2 else 0, "b": 1 if _busy() else 0, "k": hit.map(_short), "o": m.scores, "x": _ask, "v": v.map(_short)}})
+	net.tell({"p": {"r": _round, "h": how, "c": m.club, "s": m.strokes, "q": m.aboard, "w": fleet.mine + 1, "y": roundf(m.longest * Course.YD), "d": 1 if m.phase == "done" else 0, "hl": m.hole, "t": 1 if m.in_hand and how >= 2 else 0, "b": 1 if _busy() else 0, "k": hit.map(_short), "o": m.scores, "x": _ask, "v": v.map(_short)}})
+
+## The colour of their place in the group, unless somebody who came before them has it.
+func _colour(place: int) -> int:
+	var used := [slot] + players.values().map(func(q: Other) -> int: return q.slot)
+	if not place in used: return place
+	for i in Other.COL.size(): if not i in used: return i
+	return place
 
 static func _short(x: float) -> float:
 	return snappedf(x, .001)
@@ -601,6 +637,7 @@ func _process(dt: float) -> void:
 	if _send > .066:
 		_send = 0
 		_tell()
+	fleet.tick(dt)
 	var spots: Array = []
 	var dots: Array = []
 	for id: String in g.pl:
@@ -614,7 +651,7 @@ func _process(dt: float) -> void:
 			o.queue_free()
 			o = null
 		if not o:
-			o = Other.new(g.pl.find(id), named(id))
+			o = Other.new(_colour(g.pl.find(id)), named(id))
 			players[id] = o
 			add_child(o)
 		o.dress(net.known[id].pres.get("l"))
@@ -623,7 +660,9 @@ func _process(dt: float) -> void:
 			o.raw = raw
 			_note(o, p)
 			o.hear(p)
-		o.cart = (main.buggy if p.q == net.me else players[p.q].buggy if players.has(p.q) else null) if p.q else null
+		o.shared = fleet.on
+		o.cart = (main.buggy if p.q == net.me and not fleet.on else cart_of(p.q)) if p.q else fleet.of(id)
+		o.steers = o.cart != null and not p.q and fleet.on and fleet.driver(p.w - 1) == id
 		if p.h == 3 and p.q == net.me and not o.rode: main.hud.say("", "%s got in" % o.title, 1.8)
 		o.rode = p.h == 3 and p.q == net.me
 		o.tick(dt, main.cam, not main.held.looking() and not main.held.card_up)
@@ -634,7 +673,7 @@ func _process(dt: float) -> void:
 		o.sunk = under
 		spots.append(Vector3(o.buggy.x, o.buggy.y, o.buggy.z))
 		dots.append([Vector2(o.v[Other.X], o.v[Other.Z]), Other.COL[o.slot], o.title])
-	main.buggy.others = spots
+	main.buggy.others = fleet.spots(main.buggy) if fleet.on else spots
 	sides.tick()
 	_watch(dt)
 	main.hud.map.others = dots
@@ -646,7 +685,7 @@ func _note(o: Other, p: Dictionary) -> void:
 	if p.k:
 		if o.hits >= 0 and int(p.k[0]) > o.hits: main.others_shot(p.k[1], p.k[2], p.k[3], clampi(int(p.k[4]), 0, Ball.PUTTER), clampf(p.k[5], 0, 1.2))
 		o.hits = int(p.k[0])
-	if o.news and o.news.r == p.r and p.o.size() > o.news.o.size() and p.o:
+	if o.news and o.news.r == p.r and p.o.size() > o.news.o.size() and p.o and not (at_will() and main.phase in ["swing", "back"]): # not while you hit, as others now come in at any time
 		var i: int = p.o.size() - 1
 		var id: String = players.find_key(o)
 		var team := sides.on()

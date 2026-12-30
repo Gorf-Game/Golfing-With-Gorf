@@ -2,16 +2,18 @@ class_name Wardrobe extends ColorRect
 ## The character screen: choices on the left, your golfer on the right. Drag to turn, scroll to come closer.
 signal done(look: Look)
 const TABS := {
-	"Body": ["height", .95, 2.35], "Face": ["face", 1.70, .56], "Hair": ["hair", 1.67, .66], "Hats": ["hat", 1.76, .80], "Top": ["top", 1.22, 1.45], "Legs": ["legs", .62, 1.75], "Gloves": ["glove", .98, 1.05], "Shoes": ["shoes", .16, .85], "Costumes": ["costume", 1.08, 2.75]}
+	"Body": ["height", .95, 2.35], "Face": ["face", 1.70, .56], "Hair": ["hair", 1.67, .66], "Hats": ["hat", 1.76, .80], "Top": ["top", 1.22, 1.45], "Legs": ["legs", .62, 1.75], "Gloves": ["glove", .98, 1.05], "Shoes": ["shoes", .16, .85], "Glasses": ["glasses", 1.70, .52], "Extras": ["ears", 1.48, 1.10], "Costumes": ["costume", 1.08, 2.75]}
 const ROWS := {
 	"Body": [["sex", "Golfer"], ["height", "Height"], ["weight", "Weight"], ["lefty", "Swing"]],
-	"Face": [["face", "Person"], ["skin", "Skin"], ["eyes", "Eyes"], ["beard", "Beard"], ["glasses", "Glasses"]],
+	"Face": [["face", "Person"], ["skin", "Skin"], ["eyes", "Eyes"], ["beard", "Beard"]],
 	"Hair": [["hair", "Style"], ["hair_c", "Colour"]],
 	"Hats": [["hat", "Style"], ["hat_c", "Colour"], ["hat_2", "Second colour"], ["hat_b", "Brand"]],
 	"Top": [["top", "Style"], ["top_c", "Colour"], ["top_p", "Pattern"], ["top_2", "Second colour"], ["top_b", "Brand"]],
 	"Legs": [["legs", "Style"], ["legs_c", "Colour"], ["legs_2", "Stripe"]],
 	"Gloves": [["glove", "Wear"], ["glove_c", "Colour"], ["glove_b", "Brand"]],
 	"Shoes": [["shoes", "Style"], ["shoes_c", "Colour"], ["shoes_2", "Second colour"], ["shoes_b", "Brand"]],
+	"Glasses": [["glasses", "Style"], ["glasses_c", "Frame"]],
+	"Extras": [["ears", "Ears"], ["neck", "Neck"], ["wrist", "Wrists"], ["extra_c", "Colour"]],
 	"Costumes": [["costume", "Dress up"]]}
 var look := Look.new()
 var figure: Figure = Hero.new()
@@ -193,6 +195,7 @@ func open_tab(n: String) -> void:
 			say.text = "The golf dress has its own shorts"
 			_rows.add_child(say)
 			break
+		if k == "glasses_c" and not look.v.glasses in [1, 2, 6, 7, 8] or k == "extra_c" and not (look.v.neck > 1 or look.v.wrist): continue
 		if k == "hat_2" and not look.v.hat in [1, 2, 3, 4, 5] or k in ["hat_c", "hat_b"] and (not look.v.hat or look.v.hat > 6) or k == "legs_2" and look.v.legs in [1, 3] or k in ["glove_c", "glove_b"] and not look.v.glove: continue # nothing to colour
 		var l := _hud._label(16, 600, Hud.PALE)
 		l.text = r[1]
@@ -204,7 +207,11 @@ func open_tab(n: String) -> void:
 		f.add_theme_constant_override("h_separation", 5)
 		f.add_theme_constant_override("v_separation", 6)
 		_rows.add_child(f)
-		var some: Array = look.faces() if k == "face" else range(look.many(k))
+		if k == "wrist" and look.v.wrist and look.long() and not look.v.costume or k == "neck" and look.v.costume and (look.v.neck or look.v.wrist) or k == "ears" and look.v.ears and look.v.costume > 1:
+			var hid := _hud._label(16, 500, Hud.PALE)
+			hid.text = "Covered by your sleeves" if k == "wrist" else "Covered by your costume"
+			_rows.add_child(hid)
+		var some: Array = look.faces() if k == "face" else look.styles() if k == "hair" else range(look.many(k))
 		for i: int in some:
 			var pick := func() -> void:
 				if k == "sex" and look.v.sex != i:

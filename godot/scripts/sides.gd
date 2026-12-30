@@ -5,8 +5,8 @@ class_name Sides extends RefCounted
 ## Whoever settles where the team's ball lies tells the others (net key "b"), and each of them takes over the newest: see newer(). In a scramble everyone also
 ## tells how their own shot of this round went (key "a").
 
-enum {OWN, ALTERNATE, SCRAMBLE, TOGETHER} ## how a group plays. TOGETHER is a scramble with everyone in one team
-const NAMES := ["Own ball", "Alternate shot", "Scramble in teams", "Scramble together"]
+enum {OWN, ALTERNATE, SCRAMBLE, TOGETHER, FREE} ## how a group plays. TOGETHER is a scramble with everyone in one team, FREE is everyone their own ball without turns
+const NAMES := ["Own ball", "Alternate shot", "Scramble in teams", "Scramble together", "Free play"]
 const MOST := 2 ## players in a team in alternate shot
 var p: Party
 var mode := OWN ## of this round
@@ -18,7 +18,7 @@ func _init(party: Party) -> void:
 	p = party
 
 func on() -> bool:
-	return p.on and mode != OWN and not Course.mats
+	return p.on and mode in [ALTERNATE, SCRAMBLE, TOGETHER] and not Course.mats
 
 # ---------- who is in which team ----------
 ## The team of everyone in the list, where the host has not put them in one: the smaller.

@@ -42,7 +42,11 @@ const HAT_PARTS := ["", "cap", "back", "visor", "bucket", "beanie", "flat", "fro
 const COSTUMES := ["", "ball", "banana", "frog"]
 const BEARDS := ["", "", "moustache", "goatee", "beard"]
 const FIXED := {"gold": Color("e0ad42"), "metal": Color("9aa3ab"), "horn": Color("efe4c8"), "green": Color("69a848"), "pale": Color("d3e2a4"), "white": Color("f7f4ec"), "ball": Color("f7f4ec"), "black": Color("17181a"), "dark": Color("33502a"), "pink": Color("ef9d9d"),
-	"orange": Color("ee6a20"), "yellow": Color("f3c92f"), "cream": Color("f3e8bd"), "red": Color("d8402f"), "blue": Color("3a6fc0"), "brown": Color("5d4022"), "belt": Color("5a3420"), "sole": Color("efece4"), "sock": Color("f2efe6"), "frame": Color("232427"), "shade": Color("121416")}
+	"orange": Color("ee6a20"), "yellow": Color("f3c92f"), "cream": Color("f3e8bd"), "red": Color("d8402f"), "blue": Color("3a6fc0"), "brown": Color("5d4022"), "belt": Color("5a3420"), "sole": Color("efece4"), "sock": Color("f2efe6"), "frame": Color("232427"), "shade": Color("121416"), "amber": Color("5b3a20"), "mirror": Color("2f74b8"), "rose": Color("c8385c")}
+const GLASSES := ["", "clear", "sun", "round", "roundsun", "aviator", "wrap", "cat", "heart"]
+const EAR_PARTS := ["", "studs", "hoops", "pencil"]
+const ROUND_NECK := ["", "chain", "medal", "scarf"]
+const ON_WRIST := ["", "watch", "bands", "beads"]
 ## Each face, as how much of each change to the common one: jaw, chin, nose, lips, eyes, brow, cheeks, smile, length.
 const SHAPES := ["jaw", "chin", "nose", "lips", "eyes", "brow", "cheek", "smile", "long"]
 const FACES := [[0, 0, 0, 0, 0, 0, 0, 0, 0], [.7, .8, .5, -.4, -.3, 1, 0, -.5, .2], [-.6, .3, .9, 0, .1, .3, -.7, .2, 1.1], [0, 0, 0, 0, 0, 0, 0, 0, 0], [1.1, -.3, .8, .5, 0, .4, 1.1, .6, -.6], [-.4, -.5, -.4, .3, .8, -.6, .4, .8, -.3],
@@ -101,7 +105,10 @@ func wear(l: Look) -> void:
 	if hat: on.append("hat_" + hat)
 	if l.mesh("hair") and not hood: on.append("hair_" + l.mesh("hair"))
 	if BEARDS[l.v.beard]: on.append("beard_" + BEARDS[l.v.beard])
-	if l.v.glasses: on.append("glasses_" + ("clear" if l.v.glasses == 1 else "sun"))
+	if l.v.glasses: on.append("glasses_" + GLASSES[l.v.glasses])
+	if l.v.ears and not hood: on.append("ears_" + EAR_PARTS[l.v.ears])
+	if l.v.neck and not costume: on.append("neck_" + ROUND_NECK[l.v.neck])
+	if l.v.wrist and not costume and not l.long(): on.append("wrist_" + ON_WRIST[l.v.wrist]) # a long sleeve covers it
 	for n: String in _parts: _parts[n].visible = n in on
 	_spin.visible = hat == "propeller"
 	var where: Dictionary = HeroMarks.WOMAN if woman else HeroMarks.MAN
@@ -116,6 +123,9 @@ func wear(l: Look) -> void:
 		h.set_blend_shape_value(h.find_blend_shape_by_name("visor"), 1.0 if hat == "visor" else 0.0)
 		var into := h.find_blend_shape_by_name("hood") # long hair goes into the hood of a hoodie
 		if into >= 0: h.set_blend_shape_value(into, 1.0 if top == "hoodie" and not costume else 0.0)
+	if l.v.neck: # it lies on each top in its own way
+		var q: MeshInstance3D = _parts["neck_" + ROUND_NECK[l.v.neck]]
+		for i in q.get_blend_shape_count(): q.set_blend_shape_value(i, 1.0 if q.mesh.get_blend_shape_name(i) == top else 0.0)
 	_sole = _parts["shoes_" + l.mesh("shoes")].get_aabb().position.y
 	if _last: _lay()
 
@@ -165,6 +175,8 @@ func _stuff(part: String, m: BaseMaterial3D, l: Look, where: Dictionary) -> Mate
 		"hat": c = l.shade("hat_c")
 		"hat2": c = l.shade("hat_2")
 		"hair": c = l.shade("hair_c")
+		"frame": c = l.shade("glasses_c")
+		"extra": c = l.shade("extra_c")
 		_: c = FIXED.get(n, Color.MAGENTA)
 	if part == "top_vest" and n == "trim": c = l.shade("top_c").darkened(.22)
 	o.set_shader_parameter("main", soft(c)); o.set_shader_parameter("second", soft(l.shade("top_2")))
@@ -172,6 +184,7 @@ func _stuff(part: String, m: BaseMaterial3D, l: Look, where: Dictionary) -> Mate
 	if part == "costume_banana" and n == "cream": o.set_shader_parameter("tuck", .026); o.set_shader_parameter("hem", .82); o.set_shader_parameter("inside", .155 if woman else .205)
 	if n == "hair": o.set_shader_parameter("rough", .62); o.set_shader_parameter("rim", .2)
 	elif n in ["gold", "metal"]: o.set_shader_parameter("rough", .38); o.set_shader_parameter("metal", .65)
+	elif n in ["mirror", "amber", "rose"]: o.set_shader_parameter("rough", .16); o.set_shader_parameter("metal", .35 if n == "mirror" else .1)
 	elif n in ["shade", "frame", "ball"]: o.set_shader_parameter("rough", .25 if n != "ball" else .45)
 	if n == "main":
 		o.set_shader_parameter("pattern", l.v.top_p); o.set_shader_parameter("body", Vector3(.140, .115, 8) if woman else Vector3(.180, .130, 10))
