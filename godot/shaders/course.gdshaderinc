@@ -15,6 +15,7 @@ uniform float rocky = 0.0; // 1 where steep ground is bare rock
 uniform float alp = 0.0; // 1 for a mountain valley: dark forest floor beyond the holes, and where the trees stop on the way up, bare rock and snow
 uniform float jungle = 0.0; // 1 for rainforest: leaf mould under the trees, and green cliffs
 uniform float arid = 0.0; // 1 where the ground beyond the watered grass is desert
+uniform float heath = 0.0; // 1 where the long grass gives way to heather
 uniform vec3 stone_c = vec3(1.0); // what the rocks are tinted with
 uniform float first = 13.0; // how far the shorter rough reaches
 uniform sampler2D woods : filter_linear, repeat_disable; // how much of the ground is under trees
@@ -59,6 +60,15 @@ vec3 dirt(vec2 q, sampler2D grain) {
 	float l = dot(texture(grain, q / 2.3).rgb, vec3(0.33)), far_ = dot(texture(grain, q.yx / 9.7).rgb, vec3(0.33));
 	vec3 c = mix(vec3(0.215, 0.122, 0.070), vec3(0.300, 0.190, 0.118), smoothstep(0.25, 0.75, ns(q * 0.045) * 0.7 + ns(q * 0.31) * 0.3));
 	return c * (0.42 + 2.6 * l + 1.5 * far_);
+}
+// How much of the ground here is heather, this far from the fairway. tools/bake.gd plants its clumps by the same rule.
+float heather(vec2 q, float out_) { return heath * smoothstep(0.485, 0.565, ns(q * 0.041 + 21.0) * 0.62 + ns(q * 0.19 + 4.0) * 0.38) * smoothstep(first - 4.0, first + 1.0, out_); }
+// Its colour: dark twigs and green, under flowers from pink to purple.
+vec3 purple(vec2 q, float near) {
+	float f = mix(0.50, ns(q * 7.0) * 0.5 + ns(q * 23.0) * 0.5, near), tuft = ns(q * 0.9) * 0.6 + ns(q * 2.3) * 0.4; // it grows in cushions, some past their best
+	vec3 bloom = mix(vec3(0.150, 0.058, 0.128), vec3(0.215, 0.098, 0.185), ns(q * 0.09 + 3.0));
+	bloom = mix(bloom, vec3(0.115, 0.078, 0.050), 0.75 * smoothstep(0.50, 0.75, ns(q * 0.17 + 8.0)));
+	return mix(vec3(0.050, 0.050, 0.022), bloom, smoothstep(0.26, 0.70, f * 0.6 + tuft * 0.4)) * (0.55 + 0.80 * tuft);
 }
 float under(vec2 q) { return autumn + straw > 0.0 ? textureLod(woods, (q - CORNER) / (CELL * CELLS), 0.0).r : 0.0; }
 // Watered grass: greener, and most of all where it would be dry and yellow.

@@ -28,7 +28,7 @@ void fragment() {
 	if (turned > 0.0) ALBEDO = COLOR.rgb * clamp(0.30 + dot(t.rgb, vec3(0.3, 0.6, 0.1)) * 5.0, 0.3, 1.5) * (1.0 + vec3(1.1, 0.7, 0.2) * pow(max(dot(view, sun_dir), 0.0), 3.0));
 	if (bloom > 0.0) { // flowers in the tree's own colour, with some leaves between them
 		float l = dot(t.rgb, vec3(0.3, 0.6, 0.1));
-		float leafy = step(0.80, fract(sin(dot(floor(own * 5.0), vec3(12.98, 78.23, 37.7))) * 43758.5));
+		float leafy = step(bloom < 0.9 ? 0.50 : 0.80, fract(sin(dot(floor(own * 5.0), vec3(12.98, 78.23, 37.7))) * 43758.5));
 		ALBEDO = mix(COLOR.rgb * clamp(0.45 + l * 3.5, 0.45, 1.25), vec3(0.09, 0.17, 0.05) * clamp(0.4 + l * 4.0, 0.4, 1.4), leafy);
 	}
 	if (frost > 0.0) ALBEDO = mix(ALBEDO, vec3(0.44, 0.49, 0.53), frost * clamp((INV_VIEW_MATRIX * vec4(vn, 0.0)).y * 0.40 + 0.18, 0.0, 0.6));

@@ -236,6 +236,11 @@ void fragment() {
 		bump = mix(bump, exp(-ds * 0.10) * 0.7 * (vec2(texture(stones, q / 1.2 + vec2(px, 0.0)).a, texture(stones, q / 1.2 + vec2(0.0, px)).a) - st.a), wild_);
 	}
 	if (dry > 0.0) c = mix(c, paler(c, lng * smoothstep(first - 6.0, first + 5.0, min(F, G)) * 0.85 + lng * 0.15, q), turfy);
+	if (heath > 0.0) {
+		float grown = heather(q, min(F, G) + (ns(q * 1.1) - 0.5) * 2.0) * lng * turfy * smoothstep(1.0, 3.0, B);
+		c = mix(c, purple(q, exp(-ds * 0.05)), grown * 0.94);
+		bump *= 1.0 + 0.6 * grown;
+	}
 	if (straw > 0.0) { // needles, lying every way
 		float lots = straw * smoothstep(0.12, 0.60, under(q) + (ns(q * 0.6) - 0.5) * 0.35 + (ns(q * 3.0) - 0.5) * 0.2) * lng * turfy;
 		if (lots > 0.0) {

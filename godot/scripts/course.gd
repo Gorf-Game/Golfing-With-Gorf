@@ -39,6 +39,7 @@ static func share(lie: String, loft: float) -> float:
 	return LIE[lie]
 
 ## Trees. tr: trunk radius, th: height of bare trunk the ball can hit, y0 and y1: canopy, cr: canopy radius.
+const SPRIGS := {heather = 95.0, marram = 120.0} ## small plants made in Blender, and how far off they are drawn
 const SPECIES := [
 	{n = "pine", tr = .23, th = 9.0, y0 = 6.8, y1 = 13.8, cr = 3.0, cone = false, cy = 10.3},
 	{n = "spruce", tr = .2, th = 2.5, y0 = 1.2, y1 = 14.5, cr = 2.7, cone = true, cy = 4.6},

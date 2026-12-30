@@ -109,6 +109,7 @@ func _ready() -> void:
 		add_child(banks)
 	Loading.part(.95, 1)
 	_plants()
+	_models()
 	Loading.of(1, 3)
 	_grass()
 	Loading.of(2, 3)
@@ -127,6 +128,7 @@ func _ready() -> void:
 		m.set_shader_parameter("straw", look.get("straw", 0.0))
 		m.set_shader_parameter("lush", look.get("lush", 0.0))
 		m.set_shader_parameter("dry", look.get("dry", 0.0))
+		m.set_shader_parameter("heath", look.get("heath", 0.0))
 		m.set_shader_parameter("rocky", look.get("rocky", 0.0))
 		m.set_shader_parameter("arid", look.get("arid", 0.0))
 		m.set_shader_parameter("alp", look.get("alp", 0.0))
@@ -629,6 +631,9 @@ func _plants() -> void:
 	for name: String in Course.plants:
 		var d: Dictionary = Course.plants[name]
 		var kind := name.get_slice("_", 0)
+		if d.has("s"):
+			_sprigs(name, d.s)
+			continue
 		var squares := {}
 		for i in d.m.size() / 16:
 			squares.get_or_add(Vector2i(floori(d.m[i * 16 + 12] / SQUARE), floori(d.m[i * 16 + 14] / SQUARE)), []).append(i)
@@ -639,7 +644,7 @@ func _plants() -> void:
 			var mat := shader_mat("bark", {tex = tex("bark_" + (kind if kind != "fern" else "palm"))}) if not kind in ["saguaro", "pear"] else on_land("cactus")
 			if part == "leaf":
 				if bare: mat = shader_mat("twigs", {tex = tex("twigs"), frost = look.frost})
-				else: mat = shader_mat("leaves", {tex = tex("leaf_" + (kind if kind != "fern" else "palm")), sun_dir = sun_dir, turned = 1.0 if changes and look.autumn > 0 else 0.0, bloom = 1.0 if kind in look.get("blooms", []) else 0.0, frost = look.frost})
+				else: mat = shader_mat("leaves", {tex = tex("leaf_" + (kind if kind != "fern" else "palm")), sun_dir = sun_dir, turned = 1.0 if changes and look.autumn > 0 else 0.0, bloom = look.get("bloom", 1.0) if kind in look.get("blooms", []) else 0.0, frost = look.frost})
 			var mesh: ArrayMesh = load("res://assets/meshes/%s_%s.res" % ["bare_" + name if bare and kind != "gorse" else name, part])
 			if part == "wood": mesh = _plain_far(mesh)
 			elif kind == "palm" and look.get("jungle", 0.0): mesh = _fewer(mesh)
@@ -697,6 +702,38 @@ func _plants() -> void:
 								Far.only(far, stand, [ROUND_TOP, 480.0][plain_], [480.0, 0.0][plain_])
 								add_child(far)
 				add_child(o)
+
+## Small plants made in Blender: only drawn near by, where the colour of the ground does not do for them, and without shadows.
+func _sprigs(name: String, all: Array) -> void: # x, z, how far it is turned, its size
+	const SQUARE := 48.0
+	var mesh: ArrayMesh = load("res://assets/meshes/%s_leaf.res" % name)
+	var till: float = Course.SPRIGS[name.get_slice("_", 0)]
+	var mat := on_land("sprig", {till = till})
+	var squares := {}
+	for i in all.size() / 4: squares.get_or_add(Vector2i(floori(all[i * 4] / SQUARE), floori(all[i * 4 + 1] / SQUARE)), []).append(i * 4)
+	for sq: Vector2i in squares:
+		var mm := MultiMesh.new()
+		mm.transform_format = MultiMesh.TRANSFORM_3D
+		mm.mesh = mesh
+		mm.instance_count = squares[sq].size()
+		var mid := Vector3((sq.x + .5) * SQUARE, 0, (sq.y + .5) * SQUARE)
+		mid.y = Course.ground(mid.x, mid.z)
+		for n in mm.instance_count:
+			var i: int = squares[sq][n]
+			mm.set_instance_transform(n, Transform3D(Basis(Vector3.UP, all[i + 2]).scaled(Vector3.ONE * float(all[i + 3])), Vector3(all[i], Course.ground(all[i], all[i + 1]) - .03, all[i + 1]) - mid))
+		var o := MultiMeshInstance3D.new()
+		o.multimesh = mm
+		o.material_override = mat
+		o.position = mid
+		o.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
+		o.visibility_range_end = till + SQUARE * .75
+		add_child(o)
+
+## Buildings made in Blender, beyond the land one plays on: name, x, z, which way they look, and how far they are sunk.
+func _models() -> void:
+	for q: Array in Course.about.get("models", []):
+		var o := put(load("res://assets/meshes/%s.res" % q[0]), shader_mat("model", {}), Vector3(q[1], Course.beyond(q[1], q[2]) - q[4], q[2]), true)
+		o.rotation.y = q[3]
 
 ## The same leaves, with fewer and larger squares of them for trees further off: half at 70 m, a quarter at 150 m, an eighth at 300 m.
 ## later: how many times further off for a tree whose outline is made by a few of them.

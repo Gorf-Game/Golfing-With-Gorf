@@ -161,6 +161,10 @@ const LOOKS := {
 		wall = Color("b9a98a"), roof = Color("5a5f66"), flag = Vector3(.72, .56, .04),
 		sky = {low = Vector3(.72, .74, .73), mid = Vector3(.32, .50, .70), top = Vector3(.09, .24, .48), glow = Vector3(.44, .32, .17), shaded = Vector3(.34, .38, .43), sunlit = Vector3(.86, .78, .64), earth = Vector3(.30, .32, .27), clouds = .60}},
 
+	"heath": {sun = Vector3(-.70, .40, -.34), colour = Color(1.0, .88, .69), energy = 2.6, ambient = .74, haze = Color(.50, .59, .69), fog = .00012, rich = 1.12, hills = [Color("939a88"), Color("aab0ab")], high = 0.0,
+		autumn = 0.0, bare = false, frost = 0.0, leaves = 0, falling = [Color("7f8a3a")], dry = .50, lush = .45, heath = 1.0, plots = 1.0, sand = Vector3(.76, .70, .56), blooms = ["gorse"], bloom = .6, map = ["7a5f60", "6f5a54", "87904f"],
+		wall = Color("e6e0d2"), roof = Color("4c5158"), flag = Vector3(.72, .06, .05),
+		sky = {low = Vector3(.70, .76, .80), mid = Vector3(.25, .48, .76), top = Vector3(.05, .20, .50), glow = Vector3(.44, .32, .17), shaded = Vector3(.36, .41, .48), sunlit = Vector3(.90, .80, .64), earth = Vector3(.28, .30, .24), clouds = .66}},
 	"coast": {sun = Vector3(.58, .47, .52), colour = Color(1.0, .90, .74), energy = 2.5, ambient = .74, haze = Color(.56, .64, .70), fog = .00022, rich = 1.06, hills = [Color("7d8a86"), Color("9aa7a8")], high = 0.0,
 		autumn = 0.0, bare = false, frost = 0.0, leaves = 0, falling = [Color("7f8a3a")], lush = .6, sand = Vector3(.74, .69, .58), rocky = 1.0, forest = .8, blooms = [],
 		wall = Color("e2dac8"), roof = Color("5b544c"), walls = [Color("b9a78a"), Color("d8cfbd"), Color("8d7a62"), Color("a59882"), Color("e4ddcf")], roofs = [Color("5f564c"), Color("4b4844"), Color("6d5a48"), Color("8a5a44")], pitch = .5, flag = Vector3(.72, .56, .04),
@@ -218,4 +222,6 @@ const ALL := [
 		streams = [{at = Jadefall.BURNS[0], wide = 4.8, bank = .9, deep = .55, reach = 11.0, pace = 1.2, step = 3.2}, {at = Jadefall.BURNS[1], wide = 5.4, bank = .9, deep = .55, reach = 11.0, pace = 1.2, step = 3.6}, {at = Jadefall.BURNS[2], wide = 4.4, bank = .9, deep = .55, reach = 11.0, pace = 1.2, step = 2.8}, {at = Jadefall.BURNS[3], wide = 5.6, bank = .9, deep = .55, reach = 11.0, pace = 1.2, step = 3.4}, {at = Jadefall.BURNS[4], wide = 4.4, bank = .9, deep = .55, reach = 11.0, pace = 1.2, step = 2.6}, {at = Jadefall.BURNS[5], wide = 6.4, bank = .9, deep = .55, reach = 11.0, pace = 1.2, step = 2.4}, {at = Jadefall.BURNS[6], wide = 5.0, bank = .9, deep = .55, reach = 11.0, pace = 1.2, step = 2.0}, 
 			{at = Jadefall.POOL, wide = 2.0, broad = Jadefall.BROAD, flat = 57.0, bank = .8, deep = .8, reach = 34.0, pace = .12, vary = 0.0}],
 		house = [610.0, 372.0, 13.0, 6.0, 0.0, 8.6], threads = [[-700.0, 640.0, 5.0, 330.0], [-560.0, 760.0, 4.0, 300.0], [-250.0, 900.0, 5.0, 380.0], [150.0, 1050.0, 4.0, 320.0]], at = Vector2(-2270, 3080), rolls = .35, hills = .5, trees = 5000, woods = 1.7, bushes = 3600, rough = 11},
+	{name = "Heatherdune", time = "In the heather", season = "heath", models = [["hotel", 65.0, 990.0, 3.75, 1.0]], plan = Heatherdune.PLAN, twins = [], land = Heatherdune.LAND, relief = true, sandy = true, sea = Heatherdune.SEA, roads = Heatherdune.PATHS, houses = Heatherdune.HOUSES, lakes = [], shore = {sand = 58.0, rise = 40.0, dunes = 3.2, bed = .05},
+		seen = 7000.0, house = [44.0, 826.0, 13.0, 6.0, 1.2, 8.6], at = Vector2(1330, 3260), rolls = .55, hills = .3, trees = 0, bushes = 2600, heather = 12000, marram = 2200, rough = 9},
 ]

@@ -28,6 +28,13 @@ void fragment() {
 		crop = mix(vec3(0.055, 0.075, 0.035), crop, smoothstep(2.0, 4.5, side + ns(q * 0.3) * 2.0));
 		c = mix(c, crop, plots * smoothstep(0.30, 0.55, COLOR.g + (ns(q * 0.01) - 0.5) * 0.3) * smoothstep(60.0, 100.0, beach + 60.0));
 	}
+	if (heath > 0.0) { // heather between the grass, and moor and bare granite higher up
+		float high_ = w.y - WATER + (ns(q / 130.0) - 0.5) * 120.0, moor = smoothstep(60.0, 230.0, high_), patch_ = smoothstep(0.44, 0.60, ns(q * 0.041 + 21.0) * 0.45 + ns(q / 85.0) * 0.55);
+		c = mix(c, purple(q, 0.0) * 0.85, max(patch_ * (1.0 - 0.85 * smoothstep(0.35, 0.6, COLOR.g)), moor * patch_ * 0.75) * smoothstep(20.0, 40.0, beach));
+		c = mix(c, mix(vec3(0.105, 0.115, 0.050), vec3(0.16, 0.12, 0.07), ns(q / 60.0)), moor * (1.0 - patch_) * 0.8);
+		vec3 lie = normalize((INV_VIEW_MATRIX * vec4(NORMAL, 0.0)).xyz);
+		c = mix(c, vec3(0.21, 0.20, 0.19) * (0.7 + 0.6 * ns(q / 14.0)), smoothstep(330.0, 620.0, high_ + 700.0 * (0.86 - lie.y) + 260.0 * (ns(q / 45.0) - 0.5)) * 0.85);
+	}
 	if (forest > 0.0) { // the tops of trees, seen from afar
 		float much = smoothstep(0.62, 0.40, ns(q / 210.0) * 0.6 + ns(q / 70.0) * 0.4 - forest * 0.22), top = ns(q / 9.0) * 0.6 + ns(q / 4.0) * 0.4;
 		c = mix(c, mix(vec3(0.030, 0.045, 0.026), vec3(0.085, 0.115, 0.055), top) * (0.85 + 0.3 * ns(q / 120.0)), much * smoothstep(0.02, 0.2, COLOR.g) * smoothstep(1.5, 8.0, w.y - WATER));
