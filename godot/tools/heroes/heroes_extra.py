@@ -14,27 +14,45 @@ def lock(dirs, outs, rads, n=14, flat=.8): # a lock of hair over the head: which
 def spike(d, tip, r, out=.004): # one tuft, from the head at d towards tip
     d = Vector(d).normalized(); a, e = math.atan2(d.x, -d.y), math.asin(d.z); p = C + d * (skull(a, e) + out); t = Vector(tip); bend = Vector((0, 0, .10 * t.length))
     return new('k', tube([p, p + t * .33 + bend * .5, p + t * .7 + bend, p + t], [r, r * .88, r * .50, r * .10], 9), ['hair'], 'Head')
-sides = lambda a, e, t: .008 + .004 * smooth(-.2, .7, e) + strand(a, e, 15, .0010)
+def outside(o): # nowhere inside the skull
+    for v in o.data.vertices:
+        a, e, q = polar(v.co); lim = skull(a, e) + .004
+        if q < lim and e > hairline(a) + .02: v.co = C + ang(a, e) * lim
+    return o
+def tufts(n, low, make): # tufts all over the head, right down to the hairline: make(d, a, e, up) with up from 0 at the hairline to 1 well above it
+    out = []
+    for i in range(n):
+        z = 1 - (i + .5) / n * (1 - low); e = math.asin(z); a = (i * 2.399963) % math.tau - PI; m_ = e - hairline(a)
+        if m_ > .035: out.append(make(ang(a, e), a, e, smooth(.03, .55, m_)))
+    return [o for o in out if o]
 def spiky():
-    random.seed(7); parts = [cap('c', lambda a, e, t: .009 + .010 * smooth(.2, .9, e))]
-    for i in range(170):
-        z = 1 - (i + .5) / 170 * .92; e = math.asin(z); a = (i * 2.399963) % math.tau - PI
-        if e < hairline(a) + .13 or e < .30: continue
-        d = ang(a, e); top = smooth(.30, .95, e); L = (.026 + .034 * top) * random.uniform(.85, 1.15); w = (d * .75 + Vector((d.x * .25, -.30 * smooth(.4, -.9, d.y), .75))).normalized()
-        parts.append(spike(d, w * L, .0135 + .0045 * top))
-    return over(fuse(join('hair_spiky', parts), .0042, 2))
+    random.seed(7); parts = [cap('c', lambda a, e, t: .007 + .012 * smooth(-.2, .9, e) + strand(a, e, 21, .0012))]
+    def one(d, a, e, up):
+        top = smooth(.05, .80, e); L = (.013 + .005 * up + .044 * top * up) * random.uniform(.85, 1.15)
+        lying = Vector((d.x * .45, .62 - .35 * smooth(.2, -.9, d.y), -.42 * (1 - top))) + d * .06 # on the sides it lies back and down, on top it stands
+        stands = d * .75 + Vector((d.x * .25, -.30 * smooth(.4, -.9, d.y), .75)); w = lying.normalized().lerp(stands.normalized(), smooth(.10, .75, e)).normalized()
+        return spike(d, w * L, .0095 + .0025 * up + .0065 * top * up, .002 + .003 * up)
+    return outside(join('hair_spiky', [fuse(join('w', parts + tufts(250, -.62, one)), .0040, 2), cap('c', lambda a, e, t: .0060 + .010 * smooth(-.2, .9, e))]))
 spiky()
+def sides(a, e, t): return .0065 + .0165 * smooth(-.30, .50, e) + strand(a, e, 17, .0012) # thin at the hairline, and as thick as what is over it higher up
+def combed(e_top, first=0): # locks down the sides and the back, from under what is brushed over them to the hairline
+    ls = []
+    for s_ in (1, -1):
+        for k in range(first, 11):
+            a = .92 + 2.15 * k / 10; a1 = min(PI, a + .16); lo = hairline(a1) + .05; hi = max(e_top, lo + .35)
+            ls.append(lock([ang(s_ * max(.62, a - .22), hi), ang(s_ * (a - .10), hi + (lo - hi) * .38), ang(s_ * (a + .06), hi + (lo - hi) * .72), ang(s_ * a1, lo)], [.012, .013, .009, .002], [.0125, .0135, .0120, .0035], 12, .7))
+    return ls
 def swept(name, high, e_side, random_, front, under): # parted on one side, and brushed over to the other
-    random.seed(random_); parts = [cap('c', under)]
+    random.seed(random_); parts = combed(e_side + .12, 0 if MAN else 3)
     for j in range(13):
         t = j / 12; y = -.80 + 1.45 * t; f = 1 - smooth(0, .30, t); x1 = -.93
         a0 = Vector((.50, y * .92, .80)); mid = Vector((-.10, y * 1.04 - .10 * f, .92 - .16 * f)); a1 = Vector((x1, y * .80 - .02 * f, e_side - front * f))
-        parts.append(lock([a0, a0.lerp(mid, .55) + Vector((0, 0, .10)), mid, mid.lerp(a1, .6) + Vector((-.06, 0, .10)), a1], [.004, high * .80, high * (1 + .25 * f), high * .62, .006], [.010, .0165, .0190, .0170, .0055]))
-    return fuse(join(name, parts), .0044, 3)
-over(swept('hair_swept', .024, .34, 3, .02, sides))
+        parts.append(lock([a0, a0.lerp(mid, .55) + Vector((0, 0, .10)), mid, mid.lerp(a1, .6) + Vector((-.06, 0, .10)), a1], [.010, high * .85, high * (1 + .25 * f), high * .75, .010], [.011, .0165, .0190, .0170, .0075]))
+    return join(name, [fuse(join('w', parts), .0044, 3), cap('c', under)]) # the shell is too thin to be melted together with them
+outside(swept('hair_swept', .026, .30, 3, .02, sides))
 def slicked(a, e, t):
     d = ang(a, e); f = max(0, -d.y); return .010 + .013 * smooth(.1, .9, e) + .016 * f ** 1.5 * smooth(.30, .70, e) * smooth(1.35, .85, e) + .0024 * math.sin(d.x * 46 + d.y * 3) * smooth(.05, .35, e) + strand(a, e, 15, .0010) * smooth(.35, .05, e)
-over(cap('hair_slick', slicked, R=40, N=160))
+outside(cap('hair_slick', slicked, R=40, N=160))
 def mohawk():
     random.seed(5); parts = []
     for j in range(17):
@@ -47,17 +65,17 @@ def mullet():
     global EDGE
     EDGE = 1.70; back_ = flowing('b', J['upperarm_l'].z - .005, .016, .0016); EDGE = _flowing_edge
     random.seed(9); parts = [cap('c', lambda a, e, t: .012 + .012 * smooth(.1, .9, e))]
-    for i in range(110): # a rough top
-        z = 1 - (i + .5) / 110 * .85; e = math.asin(z); a = (i * 2.399963) % math.tau - PI
-        if e < hairline(a) + .12 or e < .35: continue
-        d = ang(a, e); w = (d * .55 + Vector((d.x * .3, .45, .35))).normalized(); parts.append(spike(d, w * (.030 + .014 * smooth(.3, .9, e)), .0145))
-    return join('hair_mullet', [back_, fuse(join('t', parts), .0046, 2)])
+    def one(d, a, e, up):
+        if e < -.05 and abs(a) > 1.5: return None # the long hair is there
+        w = (d * (.35 + .20 * up) + Vector((d.x * .3, .50, .35 * up - .25 * (1 - up)))).normalized(); return spike(d, w * (.018 + .012 * up + .014 * up * smooth(.3, .9, e)), .0085 + .0060 * up, .002 + .004 * up)
+    parts += tufts(230, -.3, one)
+    return join('hair_mullet', [back_, fuse(join('t', parts), .0046, 2), cap('c', lambda a, e, t: .0060 + .010 * smooth(-.2, .9, e))])
 if MAN: mullet()
 def pixie():
     o = swept('p', .017, .16, 8, .06, lambda a, e, t: .010 + .013 * smooth(-.35, .7, e) * (.6 + .4 * back(a)) + strand(a, e, 13, .0022)); parts = [o]; wisps = []
     for e_ in (1, -1):
         for k in range(3): wisps.append(lock([ang(e_ * (1.02 + .05 * k), .42), ang(e_ * (1.10 + .05 * k), .12), ang(e_ * (1.13 + .04 * k), -.20 - .05 * k)], [.010, .012, .004], [.010, .0085, .0020], 9))
-    return over(join('hair_pixie', parts + [fuse(join('w', wisps), .0040, 2)]))
+    return outside(join('hair_pixie', parts + [fuse(join('w', wisps), .0040, 2)]))
 def two_tied(name, a_, e_): # parted down the middle, and combed to a tie on each side
     poles = [ang(a_, e_), ang(-a_, e_)]
     def f(a, e, t):
@@ -158,7 +176,18 @@ wrap()
 def lobe(e): # its lowest part
     ps = [v.co for v in body.data.vertices if v.co.x * e > 0 and 1.0 < abs(polar(v.co)[0]) < 2.2 and abs(v.co.z - EZ) < .09 and polar(v.co)[2] > skull(*polar(v.co)[:2]) + .006]
     z = min(p.z for p in ps); q = [p for p in ps if p.z < z + .010]; return Vector((e * max(abs(p.x) for p in q), sum(p.y for p in q) / len(q), z + .006)), max(p.z for p in ps)
-LOBE = {e: lobe(e) for e in (1, -1)}
+def ear_bottom(e): # seen from the side the ear stands out from what is behind it: its lowest part is where that begins
+    ys = [C.y - .034 + .002 * k for k in range(35)]; hit = lambda y, z: (lambda h: h[0].x * e if h[0] else 0)(NB.ray_cast(Vector((e * .3, y, z)), Vector((-e, 0, 0))))
+    def at_(z):
+        xs = [hit(y, z) for y in ys]; r_ = next((k for k in range(len(ys) - 1, 4, -1) if xs[k - 1] - xs[k] > .007), 0)
+        if not r_: return None
+        f_ = r_ - 1
+        while f_ > 0 and xs[f_] - xs[f_ - 1] < .005 and r_ - f_ < 12: f_ -= 1
+        return ys[f_], ys[r_ - 1], xs[(f_ + r_) // 2]
+    z = EZ - .100
+    while not (at_(z) and at_(z + .002)): z += .001
+    z += .0065; a, b, _ = at_(z); y = (a + b) / 2; return Vector((e * hit(y, z), y, z))
+LOBE = {e: (ear_bottom(e), lobe(e)[1]) for e in (1, -1)}
 print('NOTE lobes', LOBE[1], 'line of the eyes', round(EZ, 3))
 join('ears_studs', [new('e', ball(LOBE[e][0] + Vector((e * .0012, -.001, 0)), .0046, 14, 10), ['gold'], 'Head') for e in (1, -1)])
 def hoop(e):
@@ -207,18 +236,38 @@ def medal(tops):
         return new('q', bm, [mm])
     return parts + [disc(.026, .005, 'gold', .002), disc(.0195, .003, 'horn', .0042), new('q', ball(c + m * .006, (.0075, .0075, .0075), 12, 8), ['gold'])]
 on_every_top('neck_medal', medal)
-def scarf(tops):
-    ps, ns = lay(.030 + deeper(tops) * .35, .020, 64, .0085, tops, 1.6); n_ = len(ps)
-    for _ in range(14): ps = [ps[i] * .5 + (ps[i - 1] + ps[(i + 1) % n_]) * .25 for i in range(n_)] # rolled cloth does not follow every fold under it
-    parts = [new('q', tube(ps + ps[:1], [.0115 + .0005 * math.sin(i * 1.3) for i in range(65)], 10, 1, False), ['extra'])]; p, m = ps[0], ns[0]
-    parts.append(new('q', ball(p + m * .006, (.0145, .0115, .0125), 14, 10), ['extra']))
+def scarf(tops): # a folded cloth close round the neck, knotted in front, with its two ends lying on what is below
+    b2 = bmesh.new(); b2.from_mesh(body.data); keep(b2, lambda c: c.z < NECK + .085 and abs(c.x) < .30); bmesh.ops.triangulate(b2, faces=b2.faces); skin_ = BVHTree.FromBMesh(b2)
+    for o in tops: b2.from_mesh(o.data)
+    all_ = BVHTree.FromBMesh(b2); b2.free(); n, J_ = 96, 9; mid_ = []; rad = []
+    for i in range(n): # 0 is in front
+        a = i * math.tau / n; d = Vector((math.sin(a), -math.cos(a), 0)); d = (d - nn * d.dot(nn)).normalized(); b = (1 - math.cos(a)) / 2; row = []
+        wide = .015 + .021 * smooth(0, .22, b); h0 = .026 + .010 * b
+        for j in range(J_):
+            c = npt + nn * (h0 + (j / (J_ - 1) - .5) * wide); s_ = skin_.ray_cast(c + d * .16, -d, .16); r_ = .16 - s_[3] if s_[0] else .055; q = all_.ray_cast(c + d * (r_ + .034), -d, .034); row.append(max(r_, r_ + .034 - q[3]) if q[0] else r_)
+        rad.append(row); mid_.append((d, h0, wide, b))
+    for _ in range(10): rad = [[max(rad[i][j] if _ < 6 else 0, (rad[i - 1][j] + rad[(i + 1) % n][j] + rad[i][max(0, j - 1)] + rad[i][min(J_ - 1, j + 1)]) / 4) for j in range(J_)] for i in range(n)]
+    rows = []
+    for i, (d, h0, wide, b) in enumerate(mid_):
+        row = []; a = i * math.tau / n
+        for j in range(J_):
+            x = (j / (J_ - 1) - .5) * 2; fold = .0017 * math.sin(x * 7.5 + 2.2 * math.sin(a) + 1.1 * math.sin(a * 3)) * (1 - x * x); row.append(npt + nn * (h0 + x * wide / 2) + d * (rad[i][j] + .0038 + .0062 * math.sqrt(max(0, 1 - x * x)) + fold))
+        row.append(npt + nn * (h0 + wide * .38) + d * (rad[i][J_ - 1] - .002)); row.append(npt + nn * (h0 - wide * .38) + d * (rad[i][0] - .002)); rows.append(row)
+    bm = loft(rows + rows[:1]); bmesh.ops.remove_doubles(bm, verts=bm.verts, dist=1e-6); bmesh.ops.recalc_face_normals(bm, faces=bm.faces); parts = [new('q', bm, ['extra'])]
+    k0 = npt + nn * .024 + mid_[0][0] * (rad[0][J_ // 2] + .0085); parts.append(new('q', ball(k0, (.0115, .0095, .0125), 16, 12), ['extra']))
+    front = lambda x, z: (lambda h: h[0].y if h[0] else C.y - .05)(all_.ray_cast(Vector((x, -.5, z)), Vector((0, 1, 0))))
     for e in (1, -1):
+        T, X_ = 13, 7; g = []
+        for i in range(T):
+            t = i / (T - 1); cx = e * (.004 + .030 * t ** .9); cz = k0.z - .004 - .066 * t; w_ = .0055 + .0135 * math.sin(min(1, t * 1.35) * PI / 2) * (1 - smooth(.62, 1.02, t) * .93); up_ = e * .42; g.append([(cx + w_ * x, cz + w_ * x * up_) for x in [(q / (X_ - 1) - .5) * 2 for q in range(X_)]])
+        ys = [[min(front(x, z), front(x + .004, z), front(x - .004, z)) - .0050 for x, z in row] for row in g]; ys[0] = [k0.y - .001] * X_
+        for _ in range(8): ys = [ys[0]] + [[min(ys[i][k], (ys[i - 1][k] + ys[min(T - 1, i + 1)][k] + ys[i][max(0, k - 1)] + ys[i][min(X_ - 1, k + 1)]) / 4) for k in range(X_)] for i in range(1, T)] # it hangs over hollows
         rows = []
-        for j in range(6):
-            t = j / 5; c = p + m * (.006 + .004 * t) + Vector((e * (.006 + .026 * t), 0, -.008 - .046 * t)); w_ = .006 + .013 * math.sin(min(1, t * 1.25) * PI * .62) * (1 - .75 * smooth(.6, 1, t)); s_ = Vector((1, 0, e * .5)).normalized(); rows.append([c + s_ * w_ * x + m * y for x, y in ((-1, 0), (0, .0045), (1, 0), (0, -.002))])
-        parts.append(new('q', loft(rows, True, True), ['extra']))
+        for i in range(T):
+            t = i / (T - 1); top_ = [Vector((x, ys[i][k] - .0022 * math.sin(k * 2.1 + e) * (1 - t * .6) - .0012, z)) for k, (x, z) in enumerate(g[i])]; rows.append(top_ + [p + Vector((0, .0030, 0)) for p in reversed(top_)])
+        bm = loft(rows, True, True); bmesh.ops.recalc_face_normals(bm, faces=bm.faces); parts.append(new('q', bm, ['extra']))
     return parts
-on_every_top('neck_scarf', scarf)
+weigh(on_every_top('neck_scarf', scarf), body) # it goes with the neck it is tied round, not with the shirt
 
 # ---- on the wrists
 def round_arm(x, e, gap, n=28): # the outline of the arm there
