@@ -51,9 +51,10 @@ func _ready() -> void:
 			b.x = 9999; b.park(at.x, at.y, 0); fail(b.x < 9000 and Course.d_green(b.x, b.z) > 0 and not Course.is_wet(b.x, b.z), "parks by hole %d" % (i + 1))
 	# in, along, out, through the real controls
 	g.roam(false); b.park(g.P.x, g.P.z, 0); g.P.x = b.x - 1.5; g.P.z = b.z; g.ride(); fail(g.phase == "drive", "gets in"); b.v = 12
-	g.ride(); fail(b.stopping, "brakes before getting out")
+	g.ride(); fail(g.phase == "roam" and b.loose and b.v > 11, "jumps out at speed, and it rolls on")
 	for i in 120: g.tick(1.0 / 60)
-	fail(g.phase == "roam" and b.gap(g.P.x, g.P.z) < 2, "gets out")
+	g.tick(1.0 / 60)
+	fail(not b.loose and b.v == 0, "it stops by itself")
 	if on: print("problems: ", bad); get_tree().quit(); return
 	# the same full swing from each lie, forty times
 	for c: int in [0, 6, 11]:

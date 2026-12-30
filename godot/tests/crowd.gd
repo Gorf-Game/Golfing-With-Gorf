@@ -52,7 +52,7 @@ func step() -> void:
 		drove = true; var c: Buggy = p.fleet.carts[[0, 0, 1, 1, 2, 3][who]]
 		if p.fleet.driver(p.fleet.carts.find(c)) == "": g.phase = "roam"; g.P = Vector3(c.x - 1, g.P.y, c.z); g.buggy = c; g.ride(); _plan.out = g.time + 4 + who
 	if g.phase == "drive": g.buggy.drive(1.0 / 60, 1, .3, false)
-	if g.phase == "drive" and g.time > _plan.get("out", 0.0): g.buggy.halt(); g._step_out()
+	if g.phase == "drive" and g.time > _plan.get("out", 0.0): g._step_out()
 	if t - _since < 6: return # until everyone has seen that
 	match g.phase:
 		"roam":
