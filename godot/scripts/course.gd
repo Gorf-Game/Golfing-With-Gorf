@@ -54,7 +54,7 @@ const SPECIES := [
 	{n = "post", tr = 1.0, th = 1.0, y0 = 0.0, y1 = .01, cr = 0.0, cone = true, cy = 0.0}] # part of a gate and the like, as high as its size
 
 ## Made in Blender, on the land one plays on: how far to the side the solid parts of each stand, how thick they are and how high.
-const PIECES := {torii = [[-3.1, .36, 6.4], [3.1, .36, 6.4]], pagoda = [[0.0, 5.7, 30.0]], lantern = [[0.0, .36, 2.4]], baobab_0 = [[0.0, 2.1, 6.4]], baobab_1 = [[0.0, 2.4, 5.4]]}
+const PIECES := {torii = [[-3.1, .36, 6.4], [3.1, .36, 6.4]], pagoda = [[0.0, 5.7, 30.0]], lantern = [[0.0, .36, 2.4]], lighthouse = [[0.0, 3.2, 18.0]], cabin_0 = [[-2.4, 3.0, 9.0], [2.4, 3.0, 9.0]], cabin_1 = [[-1.9, 2.8, 9.0], [1.9, 2.8, 9.0]], cabin_2 = [[-3.2, 3.0, 9.0], [0.0, 3.0, 9.0], [3.2, 3.0, 9.0]], baobab_0 = [[0.0, 2.1, 6.4]], baobab_1 = [[0.0, 2.4, 5.4]]}
 
 ## Where they stand: name, x, z, which way they look, how far they are sunk, and their size. A lantern beside each tee, where the course has them.
 func pieces() -> Array:
@@ -62,8 +62,13 @@ func pieces() -> Array:
 	if about.has("lanterns"): for h: Dictionary in holes: all.append(["lantern", h.tx + h.dz * h.side * -5.2 - h.dx * .6, h.tz + h.dx * h.side * 5.2 - h.dz * .6, atan2(h.dx, h.dz), 0.0, 1.0])
 	if about.has("lodge"): for h: Array in about.houses: # and smaller ones for the houses there
 		var turned: bool = h[3] > h[2]
-		all.append(["lodge", h[0], h[1], h[4] + (PI / 2 if turned else 0.0), ground(h[0], h[1]) - Town.base(h) + .3, maxf(h[2], h[3]) / 13])
+		all.append([about.lodge[0], h[0], h[1], h[4] + (PI / 2 if turned else 0.0), ground(h[0], h[1]) - Town.base(h) + .3, maxf(h[2], h[3]) / about.lodge[1]])
 	return all
+
+## How high one of them stands: boats float, and cabins on stilts stay clear of the waves.
+func stands(q: Array) -> float:
+	var y: float = ground(q[1], q[2]) if q[1] > X0 and q[1] < X1 and q[2] > Z0 and q[2] < Z1 else beyond(q[1], q[2])
+	return WATER if q[0].begins_with("boat") else maxf(y, WATER + 1.3) - q[4] if q[0].begins_with("cabin") else y - q[4]
 
 const TILE := 36.0
 var TX := 33
@@ -106,8 +111,14 @@ var shore := {} ## how its edge lies: sand: how wide the beach is, rise: over ho
 var relief: Array[Dictionary] = [] ## how high the real land lies, where a course is made after it: a fine net of the course, and a wide one of the country round it. See tools/maps.py
 var _outside := PackedVector2Array() ## what is out of bounds, besides the end of the land
 
-func _open() -> FileAccess:
-	return FileAccess.open_compressed(file("course", "bin"), FileAccess.READ, FileAccess.COMPRESSION_ZSTD)
+var _kept := {} ## the stored ground, between the two times that it is asked for
+func _ground() -> Dictionary:
+	if not _kept: _kept = Stored.read(file("course", "bin"), NX + 1, NZ + 1)
+	return _kept
+
+func _growing() -> String: # what grows there
+	if FileAccess.file_exists(file("plants", "json")): return FileAccess.get_file_as_string(file("plants", "json"))
+	return FileAccess.open_compressed(file("plants", "bin"), FileAccess.READ, FileAccess.COMPRESSION_ZSTD).get_as_text()
 
 ## Changes to another course. Whoever shows the old one has to be made anew.
 func use(which: int) -> void:
@@ -127,6 +138,7 @@ func use(which: int) -> void:
 	TX = ceili(NX * CELL / TILE) + 1; TZ = ceili(NZ * CELL / TILE)
 	_forget()
 	loaded = false
+	_kept = {}
 	for a: Array in [paths, links, holes, bunkers, trees, _near, pots, streams]: a.clear()
 	drawn = about.has("twins")
 	_outside.clear()
@@ -170,7 +182,7 @@ func use(which: int) -> void:
 			for i: int in n.w * n.h: n.y[i] = raw.decode_s16(i * 2) / 20.0
 			if part: n.sea = f.get_buffer(n.w * n.h)
 			relief.append(n)
-	if drawn: field = shape if shape else _open().get_buffer((NX + 1) * (NZ + 1) * 20).slice((NX + 1) * (NZ + 1) * 4).to_float32_array()
+	if drawn: field = shape if shape else _ground().field
 	_wood.clear()
 	wooded = false
 	decks = []
@@ -697,10 +709,10 @@ func _pin(h: Dictionary) -> Vector2: # a fairly level spot on the green
 	return best
 
 func _load() -> void:
-	var f := _open()
-	var n := (NX + 1) * (NZ + 1)
-	grid = f.get_buffer(n * 4).to_float32_array()
-	field = f.get_buffer(n * 16).to_float32_array()
+	var stored := _ground()
+	_kept = {}
+	grid = stored.grid
+	field = stored.field
 	for q in holes: # the shape of the greens is worked out here, so it can change without storing the ground again
 		var far: float = q.r * 1.2 + 9
 		for j in range(maxi(0, floori((q.gz - far - Z0) / CELL)), mini(NZ, ceili((q.gz + far - Z0) / CELL)) + 1):
@@ -708,9 +720,9 @@ func _load() -> void:
 				var x := X0 + i * CELL
 				var z := Z0 + j * CELL
 				if drawn or blob(x, z, q.gx, q.gz, q.r) < 6: grid[j * (NX + 1) + i] = _raw(x, z)
-	for i in f.get_32(): paths.append(f.get_var())
+	paths.assign(stored.paths)
 	_decks()
-	var d: Dictionary = JSON.parse_string(FileAccess.get_file_as_string(file("plants", "json")))
+	var d: Dictionary = JSON.parse_string(_growing())
 	plants = d.inst
 	for t: Array in d.trees: add_tree({x = float(t[0]), z = float(t[1]), y = float(t[2]), s = float(t[3]), k = int(t[4]), tr = float(t[5]), quiet = 0.0})
 	for q in pieces(): # what a ball, a buggy and a walker run into

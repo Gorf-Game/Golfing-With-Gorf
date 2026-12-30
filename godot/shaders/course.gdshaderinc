@@ -13,6 +13,7 @@ uniform float lush = 0.0; // 1 for watered, deep green grass
 uniform float dry = 0.0; // 1 on links by the sea: long grass gone to straw, and pale, thirsty turf
 uniform float rocky = 0.0; // 1 where steep ground is bare rock
 uniform float alp = 0.0; // 1 for a mountain valley: dark forest floor beyond the holes, and where the trees stop on the way up, bare rock and snow
+uniform float polar = 0.0; // 1 for the far north: bare fells with snow in their gullies, and moss and berries turned red
 uniform float jungle = 0.0; // 1 for rainforest: leaf mould under the trees, and green cliffs
 uniform float arid = 0.0; // 1 where the ground beyond the watered grass is desert
 uniform float veld = 0.0; // 1 where red earth shows through dry, golden grass
@@ -56,6 +57,12 @@ vec3 pali(vec3 w) {
 	float u = dot(q, vec2(0.80, -0.60)) + 26.0 * ns(vec2(w.y / 120.0, 2.0)), flute = abs(fract(u / 74.0 + 0.3 * ns(q / 300.0)) - 0.5) * 2.0, fine = abs(fract(u / 23.0 + 0.5 * ns(vec2(w.y / 60.0, u / 90.0))) - 0.5) * 2.0;
 	vec3 c = mix(vec3(0.060, 0.098, 0.034), vec3(0.030, 0.056, 0.022), ns(vec2(u / 14.0, w.y / 40.0))) * (0.30 + 0.62 * smoothstep(0.0, 0.8, flute) + 0.38 * smoothstep(0.0, 0.7, fine)) * (0.72 + 0.56 * ns(vec2(u, w.y) * 0.7));
 	return mix(c, vec3(0.070, 0.056, 0.044), 0.55 * smoothstep(0.70, 0.86, ns(vec2(u / 33.0, w.y / 21.0)))); // bare rock here and there
+}
+// Berries and dwarf birch, red in autumn, in the long grass of the north. c: the grass.
+vec3 berried(vec3 c, vec2 q, float long_) {
+	float a = ns(q * 0.047 + 9.0) * 0.6 + ns(q * 0.21 + 3.0) * 0.4, l = dot(c, vec3(0.3, 0.6, 0.1));
+	c = mix(c, vec3(1.42, 1.10, 0.50) * l, mix(0.42, 0.75, long_)); // yellower throughout: the light is blue enough
+	return mix(c, mix(vec3(1.9, 0.72, 0.36), vec3(1.7, 0.95, 0.38), ns(q * 0.6)) * l, smoothstep(0.50, 0.62, a) * 0.85 * long_);
 }
 // The desert floor: baked earth and grit, paler where water has run.
 vec3 dirt(vec2 q, sampler2D grain) {

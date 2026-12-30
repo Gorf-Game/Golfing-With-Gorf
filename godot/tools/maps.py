@@ -59,7 +59,7 @@ SPEC = {
         mine=lambda t, inside: t.get("golf:course:name") == "Championship Course", clubhouse="(none)", near=130, floors=(1, 1), sandy=True, fairways=95, tracks=("cartpath", "path"), made=True,
         more=[({"golf": "green"}, OVAL(1031, -749, 14, 11, .4)), ({"golf": "green"}, OVAL(-137, -190, 14, 12, .1))]),
     # isles: islands on the map stay land. shores: other shores of the map, and how they are closed
-    "northlight": dict(at=(68.341, 14.136), turn=0.0, land=(-640, -608, 960, 832), course="Lofoten Golf Links", number=14, calm=range(1, 19), up=1.0, round=8000, skip=[(-295, 62)], isles=True, lakes=True, dunes=5.0, swell=3.0, tidy=True,
+    "northlight": dict(at=(68.341, 14.136), turn=0.0, land=(-640, -608, 960, 832), course="Lofoten Golf Links", number=14, calm=range(1, 19), up=1.0, round=8000, skip=[(-295, 62)], tees={4: (54, -426), 17: (31, -435)}, isles=True, lakes=True, dunes=5.0, swell=3.0, tidy=True,
         mine=lambda t, inside: True, clubhouse="(none)", near=130, floors=(2, 1), sandy=True, fairways=95, tracks=("cartpath", "path"), coast=[(575, 12000), (-12000, 12000), (-12000, -12000), (12000, -12000), (12000, 4559)], shores=[(1, [(-12000, -673), (-12000, 4559)])]),
     # bite: the sea is brought in to where the land is this high, so that the cliffs drop straight into it
     "shearwater": dict(at=(-39.653, 177.045), turn=-.7, land=(-672, -1248, 640, 1664), course="Cape Kidnappers Golf Course", number=15, calm=range(1, 19), up=1.0, round=8000, skip=[(-120, 244)], bite=80.0, swell=2.4, tidy=True,
@@ -125,7 +125,7 @@ def main(name):
     holes, used = [], {}
     for i in range(1, 19):
         e = next(e for e in data if tag(e).get("golf") == "hole" and tag(e).get("ref") == s.get("ref", "{}").format(i) and s["mine"](tag(e), course.distance(Point(line(e)[0])) < 30))
-        at = line(e); at[1:-1] = s.get("round_", {}).get(i, at[1:-1]); g = min(range(len(greens)), key=lambda k: greens[k].distance(Point(at[-1]))); used.setdefault(g, []).append(i); holes.append([s["pars"][i - 1] if "pars" in s else int(tag(e)["par"]), at, g])
+        at = line(e); at[1:-1] = s.get("round_", {}).get(i, at[1:-1]); at[0] = s.get("tees", {}).get(i, at[0]); g = min(range(len(greens)), key=lambda k: greens[k].distance(Point(at[-1]))); used.setdefault(g, []).append(i); holes.append([s["pars"][i - 1] if "pars" in s else int(tag(e)["par"]), at, g])
     out = []
     for i, (par, at, g) in enumerate(holes): # its middle: well inside its own end of the green
         mine = greens[g]; others = [holes[k - 1][1][-1] for k in used[g] if k != i + 1]; end = Point(at[-1])

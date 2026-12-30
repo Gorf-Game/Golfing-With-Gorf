@@ -1,7 +1,5 @@
 Courses that are laid out but not finished: their lines for Courses.ALL, to be added at its end one at a time, with a look of their own (the seasons here are stand-ins).
 With a line in place: python3 tools/maps.py <name>, then godot --headless tools/bake.tscn -- <number>. Their greens are chosen already (Course.ANOTHER).
 
-	{name = "Northlight", time = "Under the northern lights", season = "links", plan = Northlight.PLAN, twins = [], land = Northlight.LAND, relief = true, sandy = true, sea = Northlight.SEA, roads = Northlight.PATHS, houses = Northlight.HOUSES, lakes = [], islets = Northlight.ISLETS, shore = {cliff = 4.0, bed = .2}, ponds = Northlight.PONDS,
-		seen = 7000.0, house = [-295.0, 62.0, 13.0, 6.0, 0.4, 8.6], at = Vector2(-860, -3420), rolls = .4, hills = .4, trees = 0, bushes = 500, rough = 9},
 	{name = "Shearwater", time = "On the ridges", season = "coast", plan = Shearwater.PLAN, twins = [], land = Shearwater.LAND, relief = true, sandy = true, sea = Shearwater.SEA, roads = Shearwater.PATHS, houses = Shearwater.HOUSES, lakes = [], islets = Shearwater.ISLETS, shore = {cliff = 7.0, bed = .22},
 		seen = 7000.0, house = [-120.0, 244.0, 13.0, 6.0, 0.0, 8.6], at = Vector2(880, 4130), rolls = .3, hills = .4, trees = 300, woods = .3, bushes = 400, rough = 11},

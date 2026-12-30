@@ -94,6 +94,7 @@ void vertex() {
 		if (lush > 0.0) gc = greener(gc, 1.0 - cut);
 		if (arid > 0.0) gc = mix(gc, vec3(0.44, 0.35, 0.19) * (0.7 + 0.5 * h), arid * smoothstep(first - 0.4, first + 0.2, m.y));
 		if (dry > 0.0) gc = paler(gc, dp * (1.0 - cut), root);
+		if (polar > 0.0) gc = berried(gc, root, (1.0 - cut) * smoothstep(first - 6.0, first + 5.0, m.y));
 		if (grown > 0.0) gc = mix(gc, purple(root, 1.0) * mix(0.55, 1.45, h) * (0.8 + 0.4 * fract(ins.w * 13.7)), grown * 0.9);
 		if (autumn > 0.0) gc *= mix(vec3(1.0), vec3(1.25, 0.98, 0.62), autumn * mix(0.8, 0.25, cut));
 		if (frost > 0.0) {

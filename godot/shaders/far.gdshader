@@ -68,6 +68,10 @@ void fragment() {
 		float seen = exp(-ds * 0.0012);
 		c = mix(dirt(q, stones), vec3(0.090, 0.100, 0.045), mix(much * 0.42, bush * 0.85, seen));
 	}
+	if (polar > 0.0) { // grass and moss low down, then rock and scree
+		c = mix(c, mix(vec3(0.115, 0.120, 0.052), vec3(0.20, 0.095, 0.045), smoothstep(0.42, 0.62, ns(q / 23.0) * 0.6 + ns(q / 7.0) * 0.4)), 0.8);
+		c = mix(c, vec3(0.085, 0.088, 0.070) * (0.7 + 0.6 * ns(q / 14.0)), smoothstep(90.0, 210.0, up));
+	}
 	if (rocky > 0.0 && jungle == 0.0) {
 		vec3 lie = normalize((INV_VIEW_MATRIX * vec4(NORMAL, 0.0)).xyz);
 		c = mix(c, rock(w, lie, stones), rocky * max(smoothstep(0.86 + 0.10 * arid, 0.72 + 0.12 * arid, lie.y), (1.0 - smoothstep(1.5, 4.0, w.y - WATER)) * (1.0 - arid)));
@@ -78,6 +82,12 @@ void fragment() {
 		vec3 cliff = rock(w / vec3(9.0, 7.0, 9.0), lie, stones) * (0.62 + 0.75 * gully);
 		c = mix(c, cliff, smoothstep(620.0, 740.0, up + 420.0 * (0.80 - lie.y) + 160.0 * (gully - 0.5)));
 		c = mix(c, vec3(0.78, 0.82, 0.88), smoothstep(960.0, 1120.0, up + 230.0 * autumn + 330.0 * (lie.y - 0.72) + 380.0 * (gully - 0.5)));
+	}
+	if (polar > 0.0) {
+		vec3 lie = normalize((INV_VIEW_MATRIX * vec4(NORMAL, 0.0)).xyz);
+		float gully = ns(vec2(dot(q, vec2(0.71, 0.70)) / 46.0, w.y / 260.0)) * 0.6 + ns(vec2(dot(q, vec2(0.71, 0.70)) / 17.0, w.y / 90.0)) * 0.4;
+		c = mix(c, rock(w / vec3(7.0, 5.0, 7.0), lie, stones) * (0.55 + 0.8 * gully), smoothstep(110.0, 260.0, up + 420.0 * (0.80 - lie.y)));
+		c = mix(c, vec3(0.80, 0.85, 0.92), smoothstep(230.0, 330.0, up + 260.0 * (lie.y - 0.80) + 420.0 * (gully - 0.5)));
 	}
 	c = mix(sand_c * 0.92 * (0.9 + 0.2 * ns(q * 0.3)), c, smoothstep(-0.6, 0.6, beach + (ns(q * 0.4) - 0.5) * 6.0));
 	c *= mix(1.0, 0.5, 1.0 - smoothstep(0.02, 0.45, w.y - WATER));

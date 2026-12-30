@@ -236,6 +236,7 @@ void fragment() {
 		bump = mix(bump, exp(-ds * 0.10) * 0.7 * (vec2(texture(stones, q / 1.2 + vec2(px, 0.0)).a, texture(stones, q / 1.2 + vec2(0.0, px)).a) - st.a), wild_);
 	}
 	if (dry > 0.0) c = mix(c, paler(c, lng * smoothstep(first - 6.0, first + 5.0, min(F, G)) * 0.85 + lng * 0.15, q), turfy);
+	if (polar > 0.0) c = mix(c, berried(c, q, lng * smoothstep(first - 6.0, first + 5.0, min(F, G))), turfy);
 	if (veld > 0.0) {
 		float red_ = bald(q, min(F, G + 4.0) + (ns(q * 1.1) - 0.5) * 3.0) * turfy * smoothstep(1.0, 3.0, B);
 		c = mix(c, dirt(q, stones), red_ * 0.9);

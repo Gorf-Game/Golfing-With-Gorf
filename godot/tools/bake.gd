@@ -50,11 +50,13 @@ func _ready() -> void:
 		for i in c.grid.size(): c.grid[i] = snappedf(c.grid[i], 1.0 / (4096 if not c.mats else 1024))
 		for i in c.field.size(): c.field[i] = snappedf(clampf(c.field[i], -20, 60), 1.0 / (128 if not c.mats else 32))
 	print("ground ", Time.get_ticks_msec() - t0, " ms")
-	var f := FileAccess.open_compressed(c.file("course", "bin"), FileAccess.WRITE, FileAccess.COMPRESSION_ZSTD)
-	f.store_buffer(c.grid.to_byte_array()); f.store_buffer(c.field.to_byte_array());
-	f.store_32(c.paths.size())
-	for p in c.paths: f.store_var(p)
-	f.close()
+	if c.id: Stored.write(c.file("course", "bin"), w, h, c.grid, c.field, c.paths)
+	else:
+		var f := FileAccess.open_compressed(c.file("course", "bin"), FileAccess.WRITE, FileAccess.COMPRESSION_ZSTD)
+		f.store_buffer(c.grid.to_byte_array()); f.store_buffer(c.field.to_byte_array())
+		f.store_32(c.paths.size())
+		for p in c.paths: f.store_var(p)
+		f.close()
 	var bush := _plant()
 	_map(bush)
 	_report()
@@ -236,6 +238,7 @@ func _plant() -> Array:
 		if c.about.season == "spring": s = 1.15 + r.randf() * .6 if k == 0 else .42 + r.randf() * .16 if k == 2 else s # tall pines, with small trees in blossom under them
 		if c.about.season == "desert": s = .42 + r.randf() * .24 if k == 3 else .55 + r.randf() * .65
 		if c.about.season == "blossom": s = [0, 0, 0, .78 + r.randf() * .35, 0, 0, .92 + r.randf() * .5, .85 + r.randf() * .55][k]
+		if c.about.season == "arctic": s = .34 + r.randf() * .22 # mountain birches, no higher than the wind lets them
 		if c.about.season == "savanna": s = .52 + r.randf() * .40 if k == 3 else .80 + r.randf() * .45
 		if c.about.season == "tropic": s = 1.05 + r.randf() * .75 if k == 3 else .85 + r.randf() * .75
 		var y: float = c.ground(x, z) - .1
@@ -303,7 +306,7 @@ func _plant() -> Array:
 		if c.first_share(x, z) > .99 or f < 11 or f > 45 or c.d_green(x, z) < 17 or c.d_lake(x, z) < 8 or c.d_path(x, z) < 1.8 or c.d_bunker(x, z) < 3 or c.d_house(x, z) < 7 or not _line_clear(x, z): continue
 		if sin(x * .09) + sin(z * .08 + 1) < (r.randf() * 1.6 - .1 if c.about.season != "spring" else 1.45): continue
 		bush.append([x, z]); add.call("gorse_%d" % (bush.size() % 3), x, c.ground(x, z) - .12, z, .65 + r.randf() * .75)
-	var j := FileAccess.open(c.file("plants", "json"), FileAccess.WRITE); j.store_string(JSON.stringify({trees = list, inst = out})); j.close()
+	var j := FileAccess.open_compressed(c.file("plants", "bin"), FileAccess.WRITE, FileAccess.COMPRESSION_ZSTD) if not FileAccess.file_exists(c.file("plants", "json")) else FileAccess.open(c.file("plants", "json"), FileAccess.WRITE); j.store_string(JSON.stringify({trees = list, inst = out})); j.close()
 	print("trees ", list.size(), " bushes ", bush.size(), " ", Time.get_ticks_msec() - t0, " ms")
 	return bush
 
@@ -367,6 +370,7 @@ func _kind(x: float, z: float, g: float, r: RandomNumberGenerator) -> int:
 	if c.about.season == "south": return 4 if a < (.85 if c.d_lake(x, z) < 34 else .48) else 0 if g < .3 else 3
 	if c.about.season == "desert": return 5 if a < .62 else 3
 	if c.about.season == "coast": return 3 if a < (.85 if c.d_sea(x, z) < 100 else .42) else 0
+	if c.about.season == "arctic": return 2
 	if c.about.season == "savanna": return 9 if c.d_lake(x, z) < 48 and a < .75 else 8 if a < .60 else 3 # fever trees by the water, thorn trees, and bushwillows
 	if c.about.season == "blossom": # black pines by the sea, and drifts of cherries along the holes with fresh green between them
 		if a < c.ss(130, 45, c.d_sea(x, z)) * .8: return 7
@@ -394,6 +398,8 @@ func _colour(kind: String, r: RandomNumberGenerator) -> Color:
 	if kind == "cherry": return Color(1.0, .90 + a * .08, .93 + a * .05) * (.94 + b * .14) if d < .72 else Color(1.0, .74 + a * .10, .82 + a * .08) * (.92 + b * .12) # nearly white, and some of a deeper pink
 	if kind == "acacia": return _hsl(.19 + a * .06, .16 + b * .14, .66 + d * .16)
 	if kind == "fever": return _hsl(.20 + a * .05, .30 + b * .15, .72 + d * .14)
+	if c.about.season == "arctic" and kind == "birch": return ([Color("d6a62c"), Color("e0b840"), Color("c98a2a"), Color("c9c052")][int(a * 4) % 4] as Color).srgb_to_linear()
+	if c.about.season == "arctic" and kind == "gorse": return Color("7a4a2a").lerp(Color("8f3a26"), a).srgb_to_linear() # dwarf birch and bilberry
 	if c.about.season == "savanna": return _hsl(.12 + a * .10, .22 + b * .18, .56 + d * .22)
 	if kind == "kuro": return _hsl(.27 + a * .07, .12 + b * .12, .56 + d * .16)
 	if c.about.season == "blossom" and kind == "gorse": return ([Color("c8235f"), Color("e05a90"), Color("f2ecee"), Color("d8407c")][int(a * 4) % 4] as Color).srgb_to_linear()

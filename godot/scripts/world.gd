@@ -135,6 +135,7 @@ func _ready() -> void:
 		m.set_shader_parameter("rocky", look.get("rocky", 0.0))
 		m.set_shader_parameter("arid", look.get("arid", 0.0))
 		m.set_shader_parameter("alp", look.get("alp", 0.0))
+		m.set_shader_parameter("polar", look.get("polar", 0.0))
 		m.set_shader_parameter("jungle", look.get("jungle", 0.0))
 		if look.has("stone"): m.set_shader_parameter("stone_c", look.stone)
 		m.set_shader_parameter("first", float(Course.about.get("rough", 13)))
@@ -647,7 +648,7 @@ func _plants() -> void:
 			var mat := shader_mat("bark", {tex = tex("bark_" + {fern = "palm", cherry = "oak", kuro = "pine", acacia = "oak", fever = "birch"}.get(kind, kind))}) if not kind in ["saguaro", "pear"] else on_land("cactus")
 			if part == "leaf":
 				if bare: mat = shader_mat("twigs", {tex = tex("twigs"), frost = look.frost})
-				else: mat = shader_mat("leaves", {tex = tex("leaf_" + {fern = "palm", kuro = "pine", fever = "acacia"}.get(kind, kind)), sun_dir = sun_dir, turned = 1.0 if changes and look.autumn > 0 else 0.0, bloom = look.get("bloom", 1.0) if kind in look.get("blooms", []) else 0.0, frost = look.frost, edge = {cherry = .30, kuro = .30, acacia = .14, fever = .25}.get(kind, 0.0)})
+				else: mat = shader_mat("leaves", {tex = tex("leaf_" + {fern = "palm", kuro = "pine", fever = "acacia"}.get(kind, kind)), sun_dir = sun_dir, turned = 1.0 if changes and (look.autumn > 0 or look.has("polar")) else 0.0, bloom = look.get("bloom", 1.0) if kind in look.get("blooms", []) else 0.0, frost = look.frost, edge = {cherry = .30, kuro = .30, acacia = .14, fever = .25}.get(kind, 0.0)})
 			var mesh: ArrayMesh = load("res://assets/meshes/%s_%s.res" % ["bare_" + name if bare and kind != "gorse" else name, part])
 			if part == "wood": mesh = _plain_far(mesh)
 			elif kind == "palm" and look.get("jungle", 0.0): mesh = _fewer(mesh)
@@ -735,11 +736,10 @@ func _sprigs(name: String, all: Array) -> void: # x, z, how far it is turned, it
 
 ## Buildings and the like made in Blender (Course.pieces), and a mountain across the sea: x, z and how high.
 func _models() -> void:
-	var built := shader_mat("model", {})
+	var built := shader_mat("model", {boards = look.get("boards", 0.0)})
 	var grown_ := shader_mat("model", {brick = 0.0})
 	for q: Array in Course.pieces():
-		var inside: bool = q[1] > Course.X0 and q[1] < Course.X1 and q[2] > Course.Z0 and q[2] < Course.Z1
-		var o := put(load("res://assets/meshes/%s.res" % q[0]), built if not q[0].begins_with("baobab") else grown_, Vector3(q[1], (Course.ground(q[1], q[2]) if inside else Course.beyond(q[1], q[2])) - q[4], q[2]), true)
+		var o := put(load("res://assets/meshes/%s.res" % q[0]), built if not q[0].begins_with("baobab") else grown_, Vector3(q[1], Course.stands(q), q[2]), true)
 		o.rotation.y = q[3]
 		o.scale = Vector3.ONE * float(q[5])
 		if q[0] == "lantern": o.visibility_range_end = 260
