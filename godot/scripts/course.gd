@@ -11,7 +11,7 @@ var NX := 768
 var NZ := 704
 var X1 := X0 + NX * CELL
 var Z1 := Z0 + NZ * CELL
-const EDGE := 14.0 ## this close to the end of the land is out of bounds
+const EDGE := 8.0 ## this close to the end of the land is out of bounds
 
 const WATER := -1.3
 const YD := 1.0936
