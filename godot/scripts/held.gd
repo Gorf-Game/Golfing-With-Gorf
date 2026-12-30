@@ -33,25 +33,32 @@ func _ready() -> void:
 	p.material_override = m
 	p.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
 	_paper.add_child(p)
-	_finder = Node3D.new()
+	printed = _view.get_texture()
+	_finder = finder()
 	add_child(_finder)
+	_paper.visible = false
+	_finder.visible = false
+
+static var printed: Texture2D ## what is on the card you hold. The cards of the others show it too: the scores are the same
+
+static func finder() -> Node3D:
+	var to := Node3D.new()
 	var body := World.plain(Color("20262a"), .5)
 	var trim := World.plain(Color("b5362c"), .5)
 	var glass := World.plain(Color("0d2230"), .05, .6)
 	var rubber := World.plain(Color("111415"), .9)
-	_box(Vector3(.046, .078, .105), Vector3.ZERO, body)
-	_box(Vector3(.0475, .012, .106), Vector3(0, .012, 0), trim)
-	_box(Vector3(.018, .007, .024), Vector3(0, .042, -.012), rubber)
+	_box(Vector3(.046, .078, .105), Vector3.ZERO, body, to)
+	_box(Vector3(.0475, .012, .106), Vector3(0, .012, 0), trim, to)
+	_box(Vector3(.018, .007, .024), Vector3(0, .042, -.012), rubber, to)
 	for y: float in [.020, -.020]: # the lenses that look out
-		_tube(.0165, .012, Vector3(0, y, -.056), rubber)
-		_tube(.0135, .013, Vector3(0, y, -.0565), glass)
-	_tube(.0165, .022, Vector3(0, .016, .061), rubber) # and the eyepiece
-	_tube(.011, .023, Vector3(0, .016, .0612), glass)
-	_paper.visible = false
-	_finder.visible = false
+		_tube(.0165, .012, Vector3(0, y, -.056), rubber, to)
+		_tube(.0135, .013, Vector3(0, y, -.0565), glass, to)
+	_tube(.0165, .022, Vector3(0, .016, .061), rubber, to) # and the eyepiece
+	_tube(.011, .023, Vector3(0, .016, .0612), glass, to)
+	return to
 
 ## A card with a slight curl.
-func _sheet(w: float, h: float) -> ArrayMesh:
+static func _sheet(w: float, h: float) -> ArrayMesh:
 	var st := SurfaceTool.new()
 	st.begin(Mesh.PRIMITIVE_TRIANGLES)
 	const N := 16
@@ -63,7 +70,7 @@ func _sheet(w: float, h: float) -> ArrayMesh:
 			st.add_vertex(Vector3((u - .5) * w, (.5 - q.y) * h, pow(u * 2 - 1, 2) * .014))
 	return st.commit()
 
-func _add(mesh: Mesh, at: Vector3, mat: Material, to: Node3D) -> MeshInstance3D:
+static func _add(mesh: Mesh, at: Vector3, mat: Material, to: Node3D) -> MeshInstance3D:
 	var o := MeshInstance3D.new()
 	o.mesh = mesh
 	o.material_override = mat
@@ -72,13 +79,13 @@ func _add(mesh: Mesh, at: Vector3, mat: Material, to: Node3D) -> MeshInstance3D:
 	to.add_child(o)
 	return o
 
-func _box(s: Vector3, at: Vector3, mat: Material) -> void:
+static func _box(s: Vector3, at: Vector3, mat: Material, to: Node3D) -> void:
 	var b := BoxMesh.new()
 	b.size = s
-	_add(b, at, mat, _finder)
+	_add(b, at, mat, to)
 
-func _tube(r: float, l: float, at: Vector3, mat: Material) -> void:
-	_add(Golfer.tube(r, r, l), at, mat, _finder).rotation.x = PI / 2
+static func _tube(r: float, l: float, at: Vector3, mat: Material, to: Node3D) -> void:
+	_add(Golfer.tube(r, r, l), at, mat, to).rotation.x = PI / 2
 
 ## Your hands, in the sleeves and gloves of a look: a thumb on each side of the card, and the right hand round the rangefinder.
 func wear(l: Look) -> void:

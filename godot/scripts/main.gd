@@ -1771,6 +1771,10 @@ func show_card(on: bool) -> void:
 	if not on: return
 	scope(false)
 	hud.chart.visible = false
+	print_card()
+
+## Writes the scores on the card, which the others hold too.
+func print_card() -> void:
 	var c := held.card
 	_fill(c)
 	c.hole = hole
