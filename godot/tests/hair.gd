@@ -1,8 +1,9 @@
 extends Node3D
 ## Long hair against every top. Pictures: godot tests/hair.tscn -- <file.jpg> <man|woman> <hair,hair...> <top,top...> <pose,pose...> <view,view...> [weight,weight...]
 ## Numbers only: godot --headless tests/hair.tscn -- check <man|woman> <hair...> <top...> <pose...> : how much of the hair has cloth coming through it, and by how much.
+## With wide as one more word the whole top is in the picture.
 ## A pose is rest, or how far round the club is (0 at the ball, 3 at the top, -2.6 at the end). A view is how far round the golfer, in degrees: 0 the face, 180 the back.
-const HAIR := ["", "buzz", "short", "parting", "curly", "long", "ponytail", "bun", "bob", "waves", "low", "plait", "knot"]
+const HAIR := ["", "buzz", "short", "parting", "curly", "long", "ponytail", "bun", "bob", "waves", "low", "plait", "knot", "spiky", "swept", "slick", "mullet", "mohawk", "pixie", "pigtails", "buns", "fringe", "sidelong", "afro"]
 const TOP := ["polo", "tee", "long", "jumper", "vest", "hoodie", "sleeveless", "fitted", "dress"]
 const PX := 340
 var cam := Camera3D.new()
@@ -91,7 +92,7 @@ func _ready() -> void:
 						var front := (chest * Vector3.BACK).normalized(); var up := (chest * Vector3.UP).normalized()
 						var lights: Array[Node] = []
 						for v in views:
-							var d := front.rotated(up, deg_to_rad(float(v))); cam.position = neck + (d + up * .10) * 2.9 + up * .02; cam.look_at(neck + up * .02, up)
+							var d := front.rotated(up, deg_to_rad(float(v))); var low := -.24 if a[-1] == "wide" else .02; cam.fov = 21.0 if a[-1] == "wide" else 14.0; cam.position = neck + (d + up * .10) * 2.9 + up * low; cam.look_at(neck + up * low, up)
 							for l in lights: l.queue_free()
 							lights.clear()
 							for q: Array in [[-.7, 1.7, true], [.9, .7, false]]:

@@ -125,7 +125,7 @@ def weigh(o, like):
     for g in like.vertex_groups:
         if g.name not in o.vertex_groups: o.vertex_groups.new(name=g.name)
     apply(o, 'DATA_TRANSFER', object=like, use_vert_data=True, data_types_verts={'VGROUP_WEIGHTS'}, vert_mapping='POLYINTERP_NEAREST')
-NB = tree_of(body)
+NB = tree_of(body); PI_ = math.pi
 def around_neck(shirt, profile, name, m, gap=.20, thick=.004, point=.75, deep=0.0, on=()):
     st = tree_of(shirt, *on); ax = Vector((1, 0, 0)); ay = nn.cross(ax).normalized(); cen = npt - nn * deep; N = 72; rad = []
     ang = [gap + (math.tau - 2 * gap) * k / N for k in range(N + 1 if gap else N)]
@@ -137,6 +137,7 @@ def around_neck(shirt, profile, name, m, gap=.20, thick=.004, point=.75, deep=0.
         rad.append(min(far, .092 + deep * .5))
     L = len(rad)
     for _ in range(8): rad = [rad[k] if gap and k in (0, L - 1) else (rad[k - 1] + rad[k] * 2 + rad[(k + 1) % L]) / 4 for k in range(L)]
+    global collar_rad; collar_rad = lambda b, r_=list(rad), L_=L: r_[int(round(((PI_ - b) % math.tau) / math.tau * L_)) % L_]
     rows = []
     for dr, h in profile:
         row = []
@@ -169,17 +170,71 @@ s = cloth('top_tee', SLEEVE, OVER, cuff=.010, rib=.010, cuffm='main'); join('top
 s = cloth('top_long', WRIST - .022, OVER, cuff=.024, rib=.014, blouse=.4); join('top_long', [s, around_neck(s, CREW, 'c', 'trim', 0, 0)])
 s = cloth('top_jumper', WRIST - .022, OVER + .01, off=.015, rounds=30, roomy=1.4, cuff=.045, rib=.045, blouse=1.6, cuffm='rib'); join('top_jumper', [s, around_neck(s, THICK, 'c', 'rib', 0, .004, .12)])
 s = cloth('top_vest', SLEEVE, OVER + .01, off=.012, cuff=.012, rib=.040, arms=SHOULDER + .012, cuffm='trim'); vc = around_neck(s, [(a + .012, b - .006) for a, b in CREW], 'v', 'trim', 0, 0); join('top_vest', [s, around_neck(s, FOLD, 'c', 'second', on=(vc,)), vc])
-s = cloth('top_hoodie', WRIST - .022, OVER, off=.017, rounds=30, roomy=1.6, cuff=.045, rib=.045, blouse=1.6, cuffm='rib')
-def hood(): # it lies down the back
-    rows = []
-    for i in range(15):
-        t = i / 14; row = []; a = math.pi * t
-        for k in range(33):
-            b = (k / 32 - .5) * 4.6; w = max(0, math.cos(b / 2.3 * math.pi / 2)); r = (.088 if not MAN else .100) + (.055 if not MAN else .078) * math.sin(a) * (.35 + .65 * w)
-            row.append(npt + Vector((math.sin(b) * r * 1.05, math.cos(b) * r + (.010 if not MAN else .030), (-.020 if not MAN else .004) - .10 * w * (1 - math.cos(a)) / 2 + .036 * math.sin(a) - (b / 2.3) ** 2 * .020)))
+ELBOW = J['lowerarm_l'].x; CUFF = WRIST - .022 - .045
+def crease(x): return max(0, 1 - abs(((x / math.tau) % 1) * 2 - 1) * 1.5) ** 1.5 # a soft ridge now and then
+def heavy(v): # thick cloth: it bunches at the elbow, over the cuffs and over the waistband
+    p = v.co; x = abs(p.x); o = 0
+    if x > SHOULDER:
+        q = math.atan2(p.z - ARM_Z, p.y - J['lowerarm_l'].y); e = 1 if p.x > 0 else -1
+        o += .0085 * crease((x - ELBOW) * 150 + 1.3 * math.sin(q + .6 * e)) * math.exp(-((x - ELBOW) / .050) ** 2) * (.35 + .65 * smooth(-.4, .9, math.sin(q - .8)))
+        o += .0095 * crease((x - CUFF) * 190 + 1.1 * math.sin(q * 1 + 2)) * smooth(CUFF - .105, CUFF - .030, x) * smooth(CUFF + .004, CUFF - .008, x)
+        o += .010 * smooth(CUFF - .060, CUFF - .012, x) * smooth(CUFF + .004, CUFF - .008, x) - .0045 * smooth(CUFF - .004, CUFF + .006, x)
+        o += .0050 * crease((x - SHOULDER) * 100 + 2.2 * math.sin(q)) * smooth(SHOULDER + .14, SHOULDER + .04, x) * smooth(SHOULDER, SHOULDER + .03, x)
+    else:
+        lo_ = OVER + .045; q = math.atan2(p.x, -(p.y - .02))
+        o += .0100 * smooth(lo_ + .075, lo_ + .014, p.z) * smooth(lo_ - .004, lo_ + .008, p.z) - .0030 * smooth(lo_ + .004, lo_ - .006, p.z)
+        o += .0075 * crease((p.z - lo_) * 120 + 1.7 * math.sin(q * 2 + .5)) * smooth(lo_ + .130, lo_ + .045, p.z) * smooth(lo_, lo_ + .015, p.z) * (.4 + .6 * abs(math.sin(q)))
+        s_ = smooth(.07, .13, x) * smooth(SHZ_ - .28, SHZ_ - .16, p.z) * smooth(SHZ_ - .05, SHZ_ - .10, p.z) # from the arm across the side
+        o += .0060 * crease((p.z + x * 1.1) * 85) * s_
+    v.co += v.normal * o
+SHZ_ = J['upperarm_l'].z
+_shaped = shaped
+def shaped(*q):
+    f = _shaped(*q)
+    def both(v): f(v); heavy(v)
+    return both
+s = cloth('top_hoodie', WRIST - .022, OVER, off=.017, rounds=30, roomy=1.6, cuff=.045, rib=.045, blouse=1.6, cuffm='rib'); shaped = _shaped
+def hood(collar): # it lies down the back, open at the top, and its two sides come round to meet under the chin
+    st = tree_of(s); ct = tree_of(s, collar); big = 1.0 if MAN else .84; N, R = 73, 26; rows = []
+    base = [collar_rad(a) for a in [(k / (N - 1) * 2 - 1) * PI_ for k in range(N)]]
+    for i in range(R + 1):
+        t = i / R; row = []
+        for k in range(N):
+            b = (k / (N - 1) * 2 - 1) * PI_; w = max(0, math.cos(b / 2)) ** 1.6; d = Vector((math.sin(b), math.cos(b), 0)) # b is 0 at the back
+            r0 = base[k]; dn = d - nn * d.dot(nn); dn.normalize()
+            P0 = npt + dn * (r0 + .010) + nn * .004; P1 = npt + dn * (r0 + .020 + .026 * w * big) + nn * (.016 + .004 * w) # inside, and the edge of the opening
+            T = P1 + d * (.018 + .070 * w * big) + Vector((0, 0, -.022 - .125 * w * big)); h = st.find_nearest(T); n_ = h[1] if h[1].dot(T - Vector((0, .02, T.z))) + h[1].z * .05 > 0 else -h[1]
+            Q = h[0] + n_ * .006; O = (P1 + Q) / 2 + (d + Vector((0, 0, .55))).normalized() * (.016 + .070 * w * big) # how far it stands out
+            if t < .16: u = t / .16; p = P0.lerp(P1, u) + nn * .005 * math.sin(u * 3.14)
+            else:
+                u = (t - .16) / .84; p = P1 * (1 - u) ** 3 + (P1 + (O - P1) * 1.10 + nn * .012) * 3 * u * (1 - u) ** 2 + (O * 1.0 + (Q - O) * .35 + d * .018 * w) * 3 * u * u * (1 - u) + Q * u ** 3
+                f_ = math.sin(u * 3.14) * w; out = (p - (P1 + Q) / 2); out = out.normalized() if out.length > 1e-5 else d
+                p += out * f_ * (.0048 * smooth(.20, .50, u) * crease(u * 15 + 1.5 * math.sin(b * 2.0) + abs(b) * 2.2) - .004 - .006 * math.exp(-(b / .05) ** 2)) # creases, and the seam down the middle
+            if t > .1:
+                g = ct.find_nearest(p, .08)
+                if g[0]:
+                    m_ = g[1] if g[1].dot(d) + g[1].z > 0 else -g[1]; e_ = .007 if t < .97 else -.004
+                    if (p - g[0]).dot(m_) < e_ or t >= .97: p = g[0] + m_ * e_
+            row.append(p + Vector((0, 0, .0035 * smooth(2.9, PI_, abs(b)) * (1 if b > 0 else -.3))))
         rows.append(row)
-    global HOOD_
-    h_ = new('h', loft(rows, False), ['main']); weigh(h_, s); HOOD_ = h_.copy(); HOOD_.data = h_.data.copy(); return h_
+    for _ in range(4): rows = [rows[0]] + [[rows[i][k] if k in (0, N - 1) else (rows[i][k] * 4 + rows[i - 1][k] + rows[i + 1][k] + rows[i][k - 1] + rows[i][k + 1]) / 8 for k in range(N)] for i in range(1, R)] + [rows[R]]
+    bm = loft(rows, False)
+    if sum(f.normal.z for f in bm.faces if f.calc_center_median().y > 0) < 0: bmesh.ops.reverse_faces(bm, faces=bm.faces)
+    bm.faces.ensure_lookup_table(); edge_ = {f.index for f in bm.faces if f.index < 4 * (N - 1)}
+    h_ = new('h', bm, ['main', 'rib']); 
+    for f in h_.data.polygons: f.material_index = 1 if f.index in edge_ else 0
+    weigh(h_, s); global HOOD_; HOOD_ = h_.copy(); HOOD_.data = h_.data.copy(); return h_
+def stitched(line, r=.0021, m='rib'): # a raised seam along the cloth
+    st = tree_of(s); pts = []
+    for p in line:
+        h = st.find_nearest(p); 
+        if h[0]: pts.append(h[0] + (h[1] if h[1].dot(p - h[0]) >= 0 else -h[1]) * .0008)
+    o = new('s', tube(pts, [r] * len(pts), 6), [m]); weigh(o, s); return o
+def ring_cast(at, ax_, n=40): # points round the cloth where a plane goes through it
+    st = tree_of(s); u = ax_.orthogonal().normalized(); w = ax_.cross(u); out = []
+    for k in range(n + 1):
+        d = u * math.cos(k * math.tau / n) + w * math.sin(k * math.tau / n); h = st.ray_cast(at + d * .30, -d, .30); out.append((h[0] or at) + d * .004)
+    return out
 def pouch(shirt):
     st = tree_of(shirt); rows = []
     for i in range(13):
@@ -197,7 +252,8 @@ for e in (1, -1):
         z = PL + .060 - i * .013; h = hs.ray_cast(Vector((e * (.030 + .002 * i), -1, z)), Vector((0, 1, 0))); line.append((h[0] or Vector((e * .03, -.1, z))) + Vector((0, -.004, 0)))
     cords.append(new('s', tube(line, [.0035] * 8 + [.005], 8), ['trim'], 'spine_03'))
 hc_ = around_neck(s, THICK, 'c', 'rib', 0, .004, .12); HCOL_ = hc_.copy(); HCOL_.data = hc_.data.copy()
-join('top_hoodie', [s, hc_, hood(), pouch(s)] + cords)
+sm_ = [stitched(ring_cast(Vector((e * (SHOULDER + .012), J['upperarm_l'].y, ARM_Z)), Vector((1, 0, .10 * e)).normalized())) for e in (1, -1)]
+join('top_hoodie', [s, hc_, hood(hc_), pouch(s)] + sm_ + cords)
 s = cloth('top_sleeveless', SHOULDER, HEM, cuff=.012, placket=True, blouse=.5); join('top_sleeveless', [s, around_neck(s, FOLD, 'c', 'trim')] + buttons(s))
 s = cloth('top_fitted', SLEEVE - .07, HEM, off=.006, rounds=20, roomy=.5, blouse=.3, waistline=.45, cuff=.018, placket=True); join('top_fitted', [s, around_neck(s, FOLD, 'c', 'trim')] + buttons(s))
 

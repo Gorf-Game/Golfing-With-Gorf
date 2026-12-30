@@ -26,7 +26,7 @@ for n, test in ZONES.items():
 eyes.name = 'eyes'; brows.name = 'brows'; eyes.data.materials.clear(); eyes.data.materials.append(mat('eyes', 'ffffff', .08, T + 'T_Eye_Brown.png')); brows.data.materials.clear(); brows.data.materials.append(M('hair'))
 for o in (body, hair, RAW, *extra): bpy.data.objects.remove(o)
 for o in [o for o in scene.objects if o.type == 'MESH']: # far more points than can be seen
-    n = len(o.data.vertices); want = 3800 if o.name.startswith(('top_', 'costume_')) else 5600 if o.name in ('hair_long', 'hair_waves') else 3000 if o.name.startswith(('legs_', 'hair_')) else 3600 if o.name.startswith('shoes_') else 1800 if o.name.startswith(('hat_', 'socks')) else 9e9
+    n = len(o.data.vertices); want = 7000 if o.name == 'top_hoodie' else 3800 if o.name.startswith(('top_', 'costume_')) else 5600 if o.name in ('hair_long', 'hair_waves', 'hair_fringe', 'hair_sidelong', 'hair_mullet', 'hair_spiky') else 3000 if o.name.startswith(('legs_', 'hair_')) else 3600 if o.name.startswith('shoes_') else 1800 if o.name.startswith(('hat_', 'socks')) else 9e9
     if n > want * 1.15: # but the edges between colours stay as they are
         bm = bmesh.new(); bm.from_mesh(o.data); edge = [v.index for v in bm.verts if v.is_boundary or any(len(e.link_faces) == 2 and (e.link_faces[0].material_index != e.link_faces[1].material_index or e.calc_face_angle(0) > .7) for e in v.link_edges)]; bm.free()
         kg = o.vertex_groups.new(name='less'); kg.add(range(n), 1, 'REPLACE'); kg.add(edge, 0, 'REPLACE') if edge else None
@@ -66,7 +66,7 @@ def add_keys(o, fs):
 for n in ('skin_head', 'eyes', 'brows', 'beard_beard', 'beard_moustache', 'beard_goatee'): add_keys(bpy.data.objects[n], KEYS_)
 def under_hat(p, lo_, hi_): # pressed flat under a hat, but not below its edge
     a, e, q = polar(p); w = smooth(-.034, -.012, hz(p)) if lo_ else smooth(.034, .020, abs(hz(p))); lim = skull(a, e) + .003; return ang(a, e) * (min(q, lim) - q) * w
-for o in [o for o in scene.objects if o.name.startswith('hair_')]: add_keys(o, {'hat': lambda p: under_hat(p, True, 0), 'visor': lambda p: under_hat(p, False, 0), **({'hood': into_hood} if o.name[5:] in ('long', 'waves', 'plait', 'low', 'ponytail', 'bob') else {})})
+for o in [o for o in scene.objects if o.name.startswith('hair_')]: add_keys(o, {'hat': lambda p: under_hat(p, True, 0), 'visor': lambda p: under_hat(p, False, 0), **({'hood': into_hood} if o.name[5:] in ('long', 'waves', 'plait', 'low', 'ponytail', 'bob', 'mullet', 'pigtails', 'fringe', 'sidelong') else {})})
 # where the brand marks go: middle, the way it faces, which way is up
 def spot(o, frm, to, up=(0, 0, 1)):
     t = tree_of(bpy.data.objects[o]); h = t.ray_cast(Vector(frm), Vector(to).normalized()); n = h[1] if h[0] else -Vector(to); n = -n if n.dot(Vector(to)) > 0 else n; gv = lambda v: '[%.4f, %.4f, %.4f]' % (v[0], v[2], -v[1]); return '[%s, %s, %s]' % (gv(h[0] or Vector(frm)), gv(n), gv(up))

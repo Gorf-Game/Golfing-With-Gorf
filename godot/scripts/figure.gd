@@ -259,14 +259,14 @@ func wear(l: Look) -> void:
 		_add("arms", bare)
 	if l.v.hair:
 		var under := 0.0 if not l.v.hat else .5 if l.mesh("hat") == "visor" else 1.0
-		var loose := l.mesh("hair") != "buzz"
+		var loose: bool = Look.BUILT.hair[l.older("hair")] != "buzz"
 		var room := Vector3(.0905, .108, .1120) if l.mesh("hat") == "beanie" else Vector3(.0790, .092, .1000) if l.mesh("hat") == "bucket" else Vector3(.0840, .095, .1000) if l.v.hat == 2 else Vector3(.0880, .102, .1105)
 		var inside := .085 if l.v.hat in [1, 2] else .066 # a cap is open at the back
 		_fur("hair_buzz", {tint = l.shade("hair_c") * (.9 if loose else 1.0), pressed = under, room = room, inside = inside, len = .0012 if loose else .0022, whorl = Vector3(0, .10, .035), under = 1.0 if loose else 0.0}, 2 if loose else LAYERS)
 		if loose:
-			var o := _add("hair_" + l.mesh("hair"), World.shader_mat("strands", {tint = l.shade("hair_c"), pressed = under, room = room, inside = inside, hairs = load("res://assets/textures/strands.png")}), head)
+			var o := _add("hair_" + Look.BUILT.hair[l.older("hair")], World.shader_mat("strands", {tint = l.shade("hair_c"), pressed = under, room = room, inside = inside, hairs = load("res://assets/textures/strands.png")}), head)
 			o.visibility_range_end = 45 # from there on only what is under it shows
-			if l.mesh("hair") in ["short", "parting", "curly"]: o.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF # what is under it has nearly the same shadow, for a fraction of the work
+			if Look.BUILT.hair[l.older("hair")] in ["short", "parting", "curly"]: o.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF # what is under it has nearly the same shadow, for a fraction of the work
 	if l.v.beard > 1:
 		var how := {tint = l.shade("hair_c"), beard = 5 - l.v.beard}
 		_fur("fuzz_%d" % l.v.face, how.merged({tint = how.tint * .85, len = .0030, under = 1.0, hairs = load("res://assets/textures/beard.png")}, true), 2)
@@ -284,7 +284,7 @@ func wear(l: Look) -> void:
 	if l.v.glasses:
 		_add("glasses", World.plain(Color("1d1c1b"), .3), head)
 		_arms_of_glasses(l.v.face)
-		var g := World.plain(Color(.05, .05, .06, .93) if l.v.glasses == 2 else Color(.9, .95, 1, .10), .04, .3 if l.v.glasses == 2 else 0.0)
+		var g := World.plain(Color(.05, .05, .06, .93) if l.older("glasses") == 2 else Color(.9, .95, 1, .10), .04, .3 if l.older("glasses") == 2 else 0.0)
 		g.transparency = BaseMaterial3D.TRANSPARENCY_ALPHA
 		_add("lenses", g, head)
 	if l.v.hat:
