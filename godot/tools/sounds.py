@@ -1,5 +1,5 @@
 #!/usr/bin/env python3
-"""Makes every sound in the game. The clubs, the birds and the ball's splash are recordings (tools/recordings). The rest is made here: struck things are built from the notes they ring at and how fast those die away,
+"""Makes every sound in the game. The clubs, the crack of a perfect shot, the birds and the ball's splash are recordings (tools/recordings). The rest is made here: struck things are built from the notes they ring at and how fast those die away,
 and wind, water, sand and grass from shaped noise. Needs numpy, scipy and ffmpeg. Usage: python3 tools/sounds.py [names]"""
 import subprocess, sys, pathlib
 import numpy as np
@@ -139,6 +139,13 @@ def plunge(): # the ball going into water. The small splashes of feet and ducks 
         x = high(heard(f"rock-{v + 1}"), 40, 2); hit = max(0, np.nonzero(np.abs(x) > .2 * np.abs(x).max())[0][0] - int(.004 * SR)); save(f"plunge_{v}", even(ends(x[hit:], .003, .3), .2), 4)
     print("plunge 3 splashes")
 
+def perfect(): # what a perfect shot adds, dry and with nothing low in it: two snooker balls meeting for the driver and the woods, a finger snap for the rest
+    for name, file, lo, hold, fade, drive in [("clack", "snooker", 400, .06, .04, 1.30), ("snap", "finger-snap", 500, .05, .04, 1.33)]:
+        x = np.frombuffer(subprocess.run(["ffmpeg", "-v", "error", "-i", str(pathlib.Path(__file__).parent / "recordings" / (file + ".mp3")), "-ac", "1", "-ar", str(SR), "-f", "f32le", "-"], capture_output=True, check=True).stdout, np.float32).astype(float)
+        x = high(x, lo, 2); hit = max(0, np.nonzero(np.abs(x) > .3 * np.abs(x).max())[0][0] - int(.002 * SR)); y = x[hit:]; n = np.arange(len(y)) / SR
+        y = high(y * np.minimum(1, n / .0015) * np.exp(-np.maximum(0, n - hold) / fade), 220, 2); y = .89 * np.tanh(y / np.abs(y).max() * drive)
+        y = y[:np.nonzero(np.abs(y) > np.abs(y).max() * .003)[0][-1] + 1].copy(); y[-1200:] *= np.linspace(1, 0, 1200); save(name + "_0", y, 6); print(name, round(len(y) / SR, 2), "s")
+
 LONG = ("wind", "trees", "brook", "motor", "tyres")
 
 if __name__ == "__main__":
@@ -158,3 +165,4 @@ if __name__ == "__main__":
     if len(sys.argv) < 2 or "putter" in sys.argv[1:]: putter()
     if len(sys.argv) < 2 or "bird" in sys.argv[1:]: birds()
     if len(sys.argv) < 2 or "plunge" in sys.argv[1:]: plunge()
+    if len(sys.argv) < 2 or "perfect" in sys.argv[1:]: perfect()

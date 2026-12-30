@@ -1,5 +1,5 @@
 extends Node
-## Plays the sounds in assets/sounds, which tools/sounds.py makes or, for the clubs, the birds and the ball's splash, cuts from recordings. Most have a few versions, and no two plays are at quite the same pitch.
+## Plays the sounds in assets/sounds, which tools/sounds.py makes or, for the clubs, the crack of a perfect shot, the birds and the ball's splash, cuts from recordings. Most have a few versions, and no two plays are at quite the same pitch.
 const LONG := ["wind", "trees", "brook", "motor", "tyres"]
 ## Each kind of sound has a volume of its own. Anything not named here counts as a shot.
 const KINDS := ["Master", "Nature", "Shots", "Buggy", "Steps"]
@@ -9,6 +9,7 @@ var level := FIRST.duplicate()
 ## The clubs bring the sound of their own swing: how many seconds of it come before the hit.
 const LEAD := {"driver": .098, "wood": .121, "iron": .079}
 const QUIET := .53 ## the sounds of grass, sand and a mishit are fuller than the recordings, so they are held back to match
+const SOFTER := .66 ## what a perfect shot adds is made to match the driver, and the other clubs are quieter
 const PLUNGE := .4 ## the ball going into water is kept quiet, as George asked: about half as loud as the splash it replaced
 const LOUD := 1.8 ## how far a full strike may go over the level it was made at: a real crack is so short that it needs it to carry
 var _all := {} ## name: the versions of it
@@ -91,12 +92,12 @@ func play(name: String, vol := 1.0, pitch := 1.0) -> void:
 
 ## Which recording a shot takes. A flop or a bump and run is a soft touch, like a putt, and any other wedge sounds like an iron.
 func kind_of(club: Dictionary) -> String:
-	return "putt" if club.putt or club.get("shot") in ["flop", "bump"] else "driver" if club.l < 13 else "wood" if club.h == "wood" else "iron"
+	return "putt" if club.putt or club.get("shot") in ["flop", "bump"] else "driver" if club.get("n", "").begins_with("Driver") else "wood" if club.h == "wood" else "iron"
 
 func _hard(power: float) -> float: return pow(clampf(.12 + .88 * power, 0, 1), .9) * LOUD
 
-## Club on ball. power runs from 0 to about 1, miss from 0 for the middle of the face to 1 for its edge.
-func strike(club: Dictionary, power: float, lie: String, miss: float, vol := 1.0) -> void:
+## Club on ball. power runs from 0 to about 1, miss from 0 for the middle of the face to 1 for its edge. A perfect shot, the right speed and dead straight, has a crack of its own on top: snooker balls with a driver or a wood, a finger snap with the rest.
+func strike(club: Dictionary, power: float, lie: String, miss: float, vol := 1.0, perfect := false) -> void:
 	if club.putt:
 		play("hitputt", (.35 + 1.2 * power) * vol, .97 + power * .06)
 		return
@@ -104,6 +105,9 @@ func strike(club: Dictionary, power: float, lie: String, miss: float, vol := 1.0
 	var deadened: float = {"rough": .75, "deep": .45, "sand": .25, "desert": .85}.get(lie, 1.0) # grass or sand gets between the club and the ball
 	var kind := kind_of(club)
 	play("hit" + kind, hard * deadened * (1 - miss * .55), (.93 + .09 * power) * (1 - miss * .05))
+	if perfect:
+		if kind in ["driver", "wood"]: play("clack", hard * deadened)
+		else: play("snap", hard * deadened * SOFTER)
 	hard *= QUIET
 	if miss > .3: play("thin", hard * deadened * miss * .7)
 	if lie == "sand": play("sand", hard)
