@@ -10,7 +10,7 @@ func _init(world: World) -> void:
 	name = "Far"
 	_world = world
 	if Course.relief: OUT = Course.about.get("seen", 4900.0)
-	world.put(_country(), world.on_land("far", {long_t = world.tex("turf_long"), plots = world.look.get("plots", 0.0), forest = world.look.get("forest", 0.0), stones = world.tex("gravel")}), Vector3.ZERO, false)
+	world.put(_country(), world.on_land("far", {long_t = world.tex("turf_long"), plots = world.look.get("plots", 0.0), forest = world.look.get("forest", 0.0), cherries = world.look.get("cherries", 0.0), stones = world.tex("gravel")}), Vector3.ZERO, false)
 	if world.look.get("arid", 0): _boulders(world)
 	if Course.seas:
 		var sky: Dictionary = world.look.sky

@@ -93,7 +93,7 @@ func _ready() -> void:
 	var f := Image.create_from_data(Course.NX + 1, Course.NZ + 1, false, Image.FORMAT_RGBAF, Course.field.to_byte_array())
 	f.convert(Image.FORMAT_RGBAH) # every graphics card can blend between these
 	_field = ImageTexture.create_from_image(f)
-	if look.autumn > 0 or look.get("straw", 0): _woods = _under_trees()
+	if look.autumn > 0 or look.get("straw", 0) or look.get("petals", 0): _woods = _under_trees()
 	_light()
 	Loading.part(.22, .6)
 	_ground()
@@ -128,6 +128,7 @@ func _ready() -> void:
 		m.set_shader_parameter("straw", look.get("straw", 0.0))
 		m.set_shader_parameter("lush", look.get("lush", 0.0))
 		m.set_shader_parameter("dry", look.get("dry", 0.0))
+		m.set_shader_parameter("petals", look.get("petals", 0.0))
 		m.set_shader_parameter("heath", look.get("heath", 0.0))
 		m.set_shader_parameter("rocky", look.get("rocky", 0.0))
 		m.set_shader_parameter("arid", look.get("arid", 0.0))
@@ -147,7 +148,7 @@ func _under_trees() -> ImageTexture:
 	a.resize(w * h)
 	for t: Dictionary in Course.trees:
 		var r: float = Course.SPECIES[t.k].cr * t.s
-		var much: float = (1.0 if t.k == 0 else .35) if look.get("straw", 0) else .2 if t.k < 2 or t.k > 3 else 1.0 # evergreens drop little
+		var much: float = float(t.k == 6) if look.get("petals", 0) else (1.0 if t.k == 0 else .35) if look.get("straw", 0) else .2 if t.k < 2 or t.k > 3 else 1.0 # evergreens drop little
 		var x: float = (t.x - Course.X0) / D - .5
 		var z: float = (t.z - Course.Z0) / D - .5
 		var far := (r + 5) / D
@@ -641,10 +642,10 @@ func _plants() -> void:
 			var changes: bool = kind in ["oak", "birch", "gorse"] # sheds its leaves
 			var bare: bool = changes and look.bare
 			if not ResourceLoader.exists("res://assets/meshes/%s_%s.res" % [name, part]): continue # a cactus is all of a piece
-			var mat := shader_mat("bark", {tex = tex("bark_" + (kind if kind != "fern" else "palm"))}) if not kind in ["saguaro", "pear"] else on_land("cactus")
+			var mat := shader_mat("bark", {tex = tex("bark_" + {fern = "palm", cherry = "oak", kuro = "pine"}.get(kind, kind))}) if not kind in ["saguaro", "pear"] else on_land("cactus")
 			if part == "leaf":
 				if bare: mat = shader_mat("twigs", {tex = tex("twigs"), frost = look.frost})
-				else: mat = shader_mat("leaves", {tex = tex("leaf_" + (kind if kind != "fern" else "palm")), sun_dir = sun_dir, turned = 1.0 if changes and look.autumn > 0 else 0.0, bloom = look.get("bloom", 1.0) if kind in look.get("blooms", []) else 0.0, frost = look.frost})
+				else: mat = shader_mat("leaves", {tex = tex("leaf_" + {fern = "palm", kuro = "pine"}.get(kind, kind)), sun_dir = sun_dir, turned = 1.0 if changes and look.autumn > 0 else 0.0, bloom = look.get("bloom", 1.0) if kind in look.get("blooms", []) else 0.0, frost = look.frost, edge = .30 if kind in ["cherry", "kuro"] else 0.0})
 			var mesh: ArrayMesh = load("res://assets/meshes/%s_%s.res" % ["bare_" + name if bare and kind != "gorse" else name, part])
 			if part == "wood": mesh = _plain_far(mesh)
 			elif kind == "palm" and look.get("jungle", 0.0): mesh = _fewer(mesh)
@@ -729,11 +730,18 @@ func _sprigs(name: String, all: Array) -> void: # x, z, how far it is turned, it
 		o.visibility_range_end = till + SQUARE * .75
 		add_child(o)
 
-## Buildings made in Blender, beyond the land one plays on: name, x, z, which way they look, and how far they are sunk.
+## Buildings and the like made in Blender (Course.pieces), and a mountain across the sea: x, z and how high.
 func _models() -> void:
-	for q: Array in Course.about.get("models", []):
-		var o := put(load("res://assets/meshes/%s.res" % q[0]), shader_mat("model", {}), Vector3(q[1], Course.beyond(q[1], q[2]) - q[4], q[2]), true)
+	var mat := shader_mat("model", {})
+	for q: Array in Course.pieces():
+		var inside: bool = q[1] > Course.X0 and q[1] < Course.X1 and q[2] > Course.Z0 and q[2] < Course.Z1
+		var o := put(load("res://assets/meshes/%s.res" % q[0]), mat, Vector3(q[1], (Course.ground(q[1], q[2]) if inside else Course.beyond(q[1], q[2])) - q[4], q[2]), true)
 		o.rotation.y = q[3]
+		o.scale = Vector3.ONE * float(q[5])
+		if q[0] == "lantern": o.visibility_range_end = 260
+	if Course.about.has("volcano"):
+		var v: Array = Course.about.volcano
+		put(load("res://assets/meshes/volcano.res"), shader_mat("volcano", {haze = look.sky.low, sun_dir = sun_dir}), Vector3(v[0], Course.WATER - .12 * v[2], v[1]), false).scale = Vector3.ONE * float(v[2])
 
 ## The same leaves, with fewer and larger squares of them for trees further off: half at 70 m, a quarter at 150 m, an eighth at 300 m.
 ## later: how many times further off for a tree whose outline is made by a few of them.

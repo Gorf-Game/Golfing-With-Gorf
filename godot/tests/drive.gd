@@ -31,8 +31,9 @@ func _ready() -> void:
 	var shore := [] # from the last green to the nearest water, where there is a sea to drive into
 	if Course.seas and Course.relief:
 		var last: Dictionary = Course.holes[17]
-		for k in 2400:
-			var p := Vector2(last.gx, last.gz) + Vector2.from_angle(k % 24 * TAU / 24) * (20 + k / 24 * 4)
+		for k in 2400 * 18: # or from another green, where the last lies far inland
+			last = Course.holes[17 - k / 2400]
+			var p := Vector2(last.gx, last.gz) + Vector2.from_angle(k % 24 * TAU / 24) * (20 + k % 2400 / 24 * 4)
 			if Course.d_sea(p.x, p.y) < -3: shore = [p.x, p.y]; break
 		var to := Vector2(shore[0] - last.gx, shore[1] - last.gz).normalized()
 		shore = [last.gx + to.x * (last.r + 6), last.gz + to.y * (last.r + 6), atan2(to.x, -to.y)]

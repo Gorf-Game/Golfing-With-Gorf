@@ -60,6 +60,7 @@ void vertex() {
 		if (heath > 0.0) hgt = mix(hgt, hgt * 0.72, grown) + 0.40 * heath * smoothstep(1.3, 0.4, m.w) * step(0.05, m.w) * smoothstep(1.5, 3.0, sht); // the beards of the bunkers
 		hgt *= ed * (0.6 + 0.8 * ins.w);
 		if (autumn > 0.0) hgt *= 1.0 - 0.82 * under(root); // pressed down by the fallen leaves
+		if (petals > 0.0) hgt *= 1.0 - 0.55 * under(root);
 		if (straw > 0.0) hgt *= 1.0 - 0.97 * smoothstep(0.10, 0.45, under(root) + (ns(root * 0.6) - 0.5) * 0.35);
 		if (decks[0] != decks[1]) for (int i = 0; i < 2; i++) {
 			vec2 way = decks[i].zw - decks[i].xy, to = root - decks[i].xy;

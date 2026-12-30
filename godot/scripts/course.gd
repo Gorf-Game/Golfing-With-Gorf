@@ -46,7 +46,19 @@ const SPECIES := [
 	{n = "birch", tr = .13, th = 5.0, y0 = 3.4, y1 = 11.8, cr = 2.2, cone = false, cy = 7.6},
 	{n = "oak", tr = .36, th = 3.6, y0 = 2.8, y1 = 10.6, cr = 4.5, cone = false, cy = 6.7},
 	{n = "palm", tr = .17, th = 8.6, y0 = 7.4, y1 = 11.4, cr = 2.5, cone = false, cy = 9.4},
-	{n = "saguaro", tr = .27, th = 6.4, y0 = 2.6, y1 = 5.6, cr = 1.0, cone = false, cy = 4.0}]
+	{n = "saguaro", tr = .27, th = 6.4, y0 = 2.6, y1 = 5.6, cr = 1.0, cone = false, cy = 4.0},
+	{n = "cherry", tr = .28, th = 2.2, y0 = 2.5, y1 = 7.6, cr = 4.0, cone = false, cy = 4.9},
+	{n = "kuro", tr = .24, th = 6.6, y0 = 3.2, y1 = 8.9, cr = 3.0, cone = false, cy = 6.0}, # black pine
+	{n = "post", tr = 1.0, th = 1.0, y0 = 0.0, y1 = .01, cr = 0.0, cone = true, cy = 0.0}] # part of a gate and the like, as high as its size
+
+## Made in Blender, on the land one plays on: how far to the side the solid parts of each stand, how thick they are and how high.
+const PIECES := {torii = [[-3.1, .36, 6.4], [3.1, .36, 6.4]], pagoda = [[0.0, 5.7, 30.0]], lantern = [[0.0, .36, 2.4]]}
+
+## Where they stand: name, x, z, which way they look, how far they are sunk, and their size. A lantern beside each tee, where the course has them.
+func pieces() -> Array:
+	var all: Array = about.get("models", []).map(func(q: Array) -> Array: return q if q.size() > 5 else q + [1.0])
+	if about.has("lanterns"): for h: Dictionary in holes: all.append(["lantern", h.tx + h.dz * h.side * -5.2 - h.dx * .6, h.tz + h.dx * h.side * 5.2 - h.dz * .6, atan2(h.dx, h.dz), 0.0, 1.0])
+	return all
 
 const TILE := 36.0
 var TX := 33
@@ -696,6 +708,10 @@ func _load() -> void:
 	var d: Dictionary = JSON.parse_string(FileAccess.get_file_as_string(file("plants", "json")))
 	plants = d.inst
 	for t: Array in d.trees: add_tree({x = float(t[0]), z = float(t[1]), y = float(t[2]), s = float(t[3]), k = int(t[4]), tr = float(t[5]), quiet = 0.0})
+	for q in pieces(): # what a ball, a buggy and a walker run into
+		for p: Array in PIECES.get(q[0], []):
+			var at := Vector2(q[1], q[2]) + Vector2(p[0], 0).rotated(-q[3])
+			grow({x = at.x, z = at.y, y = ground(at.x, at.y) - .1, s = p[2] * q[5], k = SPECIES.size() - 1, tr = p[1] * q[5], quiet = 0.0})
 	_forget()
 	loaded = true
 

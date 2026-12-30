@@ -4,6 +4,7 @@ uniform sampler2D tex : source_color, filter_linear_mipmap;
 uniform vec3 sun_dir;
 uniform float turned = 0.0; // 1 where the leaves have changed colour: they take the tree's own
 uniform float bloom = 0.0; // 1 where the bush is all flowers, 2 for a tree in blossom
+uniform float edge = 0.0; // squares seen this much from the side are left out, where one would notice them
 uniform float frost = 0.0;
 instance uniform float gone = 1e6; // from this far on a simpler tree stands in its place (World._plants)
 varying vec3 ww;
@@ -34,6 +35,7 @@ void fragment() {
 	if (frost > 0.0) ALBEDO = mix(ALBEDO, vec3(0.44, 0.49, 0.53), frost * clamp((INV_VIEW_MATRIX * vec4(vn, 0.0)).y * 0.40 + 0.18, 0.0, 0.6));
 	BACKLIGHT = ALBEDO * 0.35;
 	ALPHA = t.a * (1.0 + lod * 0.2);
+	if (edge > 0.0) ALPHA *= smoothstep(edge * 0.5, edge, abs(dot(normalize(cross(dFdx(ww), dFdy(ww))), view)));
 	ALPHA_SCISSOR_THRESHOLD = 0.42;
 	NORMAL = normalize(vn);
 	ROUGHNESS = 1.0;

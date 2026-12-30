@@ -241,6 +241,16 @@ void fragment() {
 		c = mix(c, purple(q, exp(-ds * 0.05)), grown * 0.94);
 		bump *= 1.0 + 0.6 * grown;
 	}
+	if (petals > 0.0) { // cherry blossom, each petal to be seen near by
+		float lots = petals * clamp(under(q) * 1.25 * (0.55 + 0.9 * ns(q * 0.8)), 0.0, 1.0) * mix(1.0, 0.35, shorty) * mix(1.0, 0.15, isG);
+		if (lots > 0.0) {
+			vec2 p = q * 22.0, i = floor(p), o = fract(p) - 0.5 - (vec2(hs(i), hs(i + 7.0)) - 0.5) * 0.6;
+			float t = hs(i + 3.0) * 6.28, seen = exp(-ds * 0.16);
+			o = vec2(o.x * cos(t) + o.y * sin(t), (o.y * cos(t) - o.x * sin(t)) * 1.7);
+			float one = step(hs(i + 5.0), lots * 0.85) * smoothstep(0.30, 0.22, length(o));
+			c = mix(c, mix(vec3(0.78, 0.42, 0.52), vec3(0.88, 0.62, 0.69), hs(i + 9.0)), mix(lots * 0.66, one * 0.9, seen));
+		}
+	}
 	if (straw > 0.0) { // needles, lying every way
 		float lots = straw * smoothstep(0.12, 0.60, under(q) + (ns(q * 0.6) - 0.5) * 0.35 + (ns(q * 3.0) - 0.5) * 0.2) * lng * turfy;
 		if (lots > 0.0) {

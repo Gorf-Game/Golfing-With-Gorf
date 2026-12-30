@@ -13,6 +13,7 @@ var _courses: Array[Button] = []
 var _of: Array[int] = [] ## which course each of those buttons is
 var _rows: VBoxContainer
 var _scroll: ScrollContainer
+var _names: ScrollContainer ## the courses
 var _foot: Label
 var _you: Button
 var _back: Button
@@ -54,7 +55,8 @@ func _init(hud: Hud) -> void:
 
 func _lists(to: Container) -> Control:
 	var h := HBoxContainer.new(); h.add_theme_constant_override("separation", 24); to.add_child(h)
-	var side := VBoxContainer.new(); side.add_theme_constant_override("separation", 6); side.custom_minimum_size.x = 210; h.add_child(side)
+	var names := ScrollContainer.new(); names.horizontal_scroll_mode = ScrollContainer.SCROLL_MODE_DISABLED; names.follow_focus = true; names.custom_minimum_size.x = 226; h.add_child(names); _names = names
+	var side := VBoxContainer.new(); side.add_theme_constant_override("separation", 6); side.custom_minimum_size.x = 210; names.add_child(side)
 	for i in Courses.ALL.size():
 		if Courses.ALL[i].has("mats"): continue
 		var b := _hud._button(Courses.ALL[i].name); b.alignment = HORIZONTAL_ALIGNMENT_LEFT
@@ -201,6 +203,7 @@ func look(i: int) -> void:
 	var mine := _asked
 	_put([], "Loading...")
 	_foot.text = ""
+	(func() -> void: _names.ensure_control_visible(_courses[_of.find(i)])).call_deferred()
 	var r := await online.best(i)
 	if mine != _asked: return
 	_put(r.rows, r.why if r.why else "" if r.rows else "Nobody has finished a round on %s this month yet." % Courses.ALL[i].name)

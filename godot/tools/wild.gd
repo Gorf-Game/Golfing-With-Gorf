@@ -1,6 +1,8 @@
 extends Node
 ## Turns what tools/wild.py makes into animals for the game: a skeleton with a mesh on it, and lighter shapes for far away. godot --headless tools/wild.tscn -- <folder>
 func _ready() -> void:
+	if OS.get_cmdline_user_args().is_empty(): # only the trunks, after new kinds of trees
+		_trunks(); get_tree().quit(); return
 	var from := OS.get_cmdline_user_args()[0]
 	DirAccess.make_dir_recursive_absolute("res://assets/wild")
 	for n in DirAccess.get_files_at(from):

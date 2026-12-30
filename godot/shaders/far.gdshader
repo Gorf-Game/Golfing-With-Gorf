@@ -6,6 +6,7 @@ uniform sampler2D long_t : repeat_enable, filter_linear_mipmap_anisotropic;
 uniform vec3 sand_c = vec3(0.62, 0.53, 0.375);
 uniform sampler2D stones : repeat_enable, filter_linear_mipmap_anisotropic;
 uniform float forest = 0.0; // how much of it is wooded
+uniform float cherries = 0.0; // how much of that is in blossom
 uniform float plots = 0.0; // 1 for farmland: fields with hedges between them
 varying vec3 w;
 void vertex() { w = (MODEL_MATRIX * vec4(VERTEX, 1.0)).xyz; }
@@ -38,6 +39,7 @@ void fragment() {
 	if (forest > 0.0) { // the tops of trees, seen from afar
 		float much = smoothstep(0.62, 0.40, ns(q / 210.0) * 0.6 + ns(q / 70.0) * 0.4 - forest * 0.22), top = ns(q / 9.0) * 0.6 + ns(q / 4.0) * 0.4;
 		c = mix(c, mix(vec3(0.030, 0.045, 0.026), vec3(0.085, 0.115, 0.055), top) * (0.85 + 0.3 * ns(q / 120.0)), much * smoothstep(0.02, 0.2, COLOR.g) * smoothstep(1.5, 8.0, w.y - WATER));
+		if (cherries > 0.0) c = mix(c, mix(vec3(0.40, 0.20, 0.25), vec3(0.72, 0.50, 0.55), top), cherries * smoothstep(0.58, 0.72, ns(q / 95.0 + 31.0) * 0.5 + ns(q / 31.0 + 8.0) * 0.3 + top * 0.2) * smoothstep(0.02, 0.2, COLOR.g) * smoothstep(4.0, 12.0, w.y - WATER));
 	}
 	float up = w.y - WATER + (ns(q / 130.0) - 0.5) * 260.0 + (ns(q / 37.0) - 0.5) * 90.0;
 	if (alp > 0.0) {
