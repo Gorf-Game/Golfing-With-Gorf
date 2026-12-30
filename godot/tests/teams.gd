@@ -68,7 +68,7 @@ func _ready() -> void:
 	n = Net.new(); n.me = Net.PRE + "p" + "5".repeat(24); n.up = true; g.party.net = n; g.party.name_ = "Me"; g.party.code = "KTRW"
 	for q: String in ["3", "7", "8"]: ids.append(Net.PRE + "p" + q.repeat(24))
 	g.party._put({e = 1, r = 0, st = "lobby", h = 0, c = 0, tp = true, mp = false, w = 7, pl = [n.me]})
-	for part: Callable in [alternate, scramble, together, joining, concede]: if args.size() < 2 or part.get_method() in args: await part.call()
+	for part: Callable in [alternate, buggies, scramble, together, joining, concede]: if args.size() < 2 or part.get_method() in args: await part.call()
 	print("problems %d" % bad); get_tree().quit(bad)
 func alternate() -> void:
 	start(Sides.ALTERNATE, 3)
@@ -107,6 +107,41 @@ func alternate() -> void:
 	hit(4); t(3); same(who(), "Bob", "the others play on"); ball(1, [4], 4, 2); same(who(), "Me", "you again")
 	g.ball.moving = false; g.phase = "aim"; g.press(); g._impact(); g.ball.moving = false; g._holed(); t(2); same(g.scores, [6, 4], "you hole out"); same(s.ball.o, [6, 4], "and the team has it")
 	n.known.erase(ids[1]); n.known.erase(ids[2]); g.party._seen[ids[1]] = -99.0; g.party._seen[ids[2]] = -99.0; g.party._sync(); t(.2); same(who(), "Me", "alone, you can still play"); fail(not g.party.match_play(), "but there is no match")
+## A friend at the wheel of a shared buggy, w from 1, or beside q, or on foot there with w 0.
+func sits(i: int, w: int, x: float, z: float, by := "") -> void:
+	put(i, 0, 0, 300); var p: Dictionary = n.known[ids[i]].pres.p; p.h = 3.0 if w or by else 2.0; p.w = float(w); p.q = by; p.v[0] = x; p.v[2] = z; p.v[Other.CX] = x; p.v[Other.CZ] = z
+func claim(i: int, k: int, x: float, z: float, wheel: int) -> void:
+	var a: Array = g.party.fleet.say.duplicate(true); a[k] = [a[k][0] + 1, ids[i], x, z, .5, wheel]; n.known[ids[i]].pres.c = sent({r = g.party._round, a = a})
+func by_cart(c: Buggy) -> void: g.phase = "roam"; g.P = Vector3(c.x - 1.4, Course.ground(c.x - 1.4, c.z) + 1.66, c.z)
+## One buggy for each team in alternate shot, and as before in the other games.
+func buggies() -> void:
+	start(Sides.ALTERNATE, 3); g.party.move(ids[1]); g.party.move(ids[0]); g.party.play(); t(2); var p: Party = g.party; var f := p.fleet
+	for i in 3: put(i, 0, 0, 300)
+	t(.2); same([f.carts.size(), f.on, s.members(0).size()], [2, true, 2], "two buggies for four players"); fail(f.carts.all(func(c: Buggy) -> bool: return c.visible) and not f.own.visible and p.players.values().all(func(o: Other) -> bool: return not o.buggy.visible), "and nobody has one of their own")
+	var h: Dictionary = g.here(); fail(f.carts.all(func(c: Buggy) -> bool: return c.gap(h.tx, h.tz) < 40), "they wait by the first tee"); same(f._colours, [s.colour(0), s.colour(1)], "in the colours of the teams"); fail(f._colours[0] != f._colours[1], "which differ"); await snap("buggies-tee")
+	var a := f.carts[0]; var b := f.carts[1]
+	by_cart(b); t(.2); fail(g.buggy == a, "the other team's is not yours"); g.ride(); same(g.phase, "roam", "so you cannot get in")
+	by_cart(a); t(.2); g.ride(); t(.2); same([g.phase, f.mine, f.driver(0)], ["drive", 0, n.me], "your team's you can drive"); g.buggy.x += 6; t(.7); g.ride(); t(.2); same(f.mine, -1, "and leave")
+	# your partner drives it
+	var x := a.x + 30; var z := a.z
+	claim(0, 0, x, z, 1); sits(0, 1, x, z); t(.5); same(f.driver(0), ids[0], "your partner drives the same one"); fail(a.gap(x, z) < .2, "and you see it go")
+	g.phase = "roam"; g.P = Vector3(x + 60, 1.7, z); g.call_buggy(); same(g.hud.small.text, "Ann is driving your buggy", "you cannot call it away"); g.phase = "aim"; f.follow(Vector3(x + 90, 0, z), 0); fail(a.gap(x, z) < .2, "nor does it follow you"); g.phase = "roam"
+	by_cart(a); t(.2); same(p.lift_near(g.P, 4), ids[0], "but you can sit beside them"); g.ride(); t(.4); same([g.phase, g.aboard], ["drive", ids[0]], "in it"); await snap("buggies-beside")
+	claim(0, 0, x, z, 0); sits(0, 0, x + 2, z); t(.5); same([g.phase, g.aboard, f.mine], ["drive", "", 0], "when they get out you have the wheel"); g.ride(); t(.3); same(g.phase, "roam", "you get out as well")
+	# calling it
+	g.P = Vector3(x + 60, 1.7, z); t(.1); g.call_buggy(); same(g.hud.small.text, "Ann is beside your buggy", "not from under your partner's nose either")
+	sits(0, 0, x + 90, z); sits(2, 0, x + 2, z); t(.2); g.call_buggy(); t(.1); fail(a.gap(g.P.x, g.P.z) < 46, "somebody of the other team there does not matter: it comes")
+	sits(0, 0, x + 400, z); t(.1); var far := spot(0, 40); g.phase = "roam"; f.follow(Vector3(far.x, 0, far.y), 0); t(.1); fail(a.gap(far.x, far.y) < 46, "it comes along when you go straight to your ball"); var was := f.say[0][0] as int; f.follow(Vector3(far.x, 0, far.y), 0); same(f.say[0][0], was if a.gap(far.x, far.y) <= Fleet.FAR else was + 1, "and is left there if it is close")
+	# the other team
+	claim(1, 1, b.x + 5, b.z, 1); sits(1, 2, b.x + 5, b.z); t(.5); same(f.driver(1), ids[1], "the other team drives theirs"); by_cart(b); t(.2); g.ride(); t(.2); same(g.aboard, ids[1], "you may ride along"); claim(1, 1, b.x, b.z, 0); sits(1, 0, b.x + 30, b.z); t(.8); same([g.phase, g.aboard, f.mine], ["roam", "", -1], "but you do not get their wheel")
+	fail(Fleet.check(sent({r = p._round, a = f.say}), p._round, 2).size() == 2 and Fleet.check(sent({r = p._round, a = f.say}), p._round).is_empty(), "what you send can be read, and not in free play")
+	# a partner leaves
+	n.known.erase(ids[0]); p._seen[ids[0]] = -99.0; p._sync(); t(.2); by_cart(a); t(.2); g.ride(); t(.2); same(f.mine, 0, "alone you still have your buggy"); g.ride(); t(.3)
+	n.known.erase(ids[1]); n.known.erase(ids[2]); p._seen[ids[1]] = -99.0; p._seen[ids[2]] = -99.0; p._sync(); t(.2); fail(f.may(1), "and when the other team has left, theirs too")
+	start(Sides.SCRAMBLE, 3); p.play(); t(2); for i in 3: put(i, 0, 0, 300)
+	t(.3); fail(not f.on and f.own.visible and not a.visible and not b.visible and g.buggy == f.own, "in a scramble everyone has their own again"); fail(p.players.values().all(func(o: Other) -> bool: return o.buggy.visible), "the others too")
+	start(Sides.FREE, 2); p.play(); t(1); same(f.carts.size(), 4, "free play has four"); same(f._colours, [-1, -1, -1, -1], "which are white")
+	start(Sides.ALTERNATE, 3); p.play(); t(1); same([f.carts.size(), f.carts.filter(func(c: Buggy) -> bool: return c.visible).size(), f.get_children().filter(func(c: Buggy) -> bool: return c.visible).size()], [2, 2, 2], "and alternate shot two again")
 func scramble() -> void:
 	start(Sides.SCRAMBLE, 3); g._choose("scoring", 0); g.party.play(); t(2)
 	for i in 3: put(i, 0, 0, 300)
