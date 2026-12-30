@@ -24,6 +24,10 @@ func rows() -> Dictionary:
 		o["earhat_" + w] = [each.call("hat", range(1, 7), {glasses = 6, glasses_c = 11, hair = [1, 6][s]}), .36, 1.62, .5, 1.1]
 		o["pencil_" + w] = [each.call("ears", range(1, 4), {hair = [1, 6][s]}) + each.call("glasses", [5, 6, 8], {hair = [2, 19][s]}), .30, 1.62, .45, .9]
 		o["neck1_" + w] = [each.call("top", range(9), {neck = 1}), .40, 1.40, .62]; o["neck2_" + w] = [each.call("top", range(9), {neck = 2}), .40, 1.40, .62]; o["neck3_" + w] = [each.call("top", range(9), {neck = 3}), .40, 1.40, .62]
+		var feet: Array = []
+		for shoe in 3: feet += each.call("legs", range(5), {shoes = shoe, shoes_c = 0, shoes_2 = 0, legs_c = 3, top = 1})
+		for turn: Array in [["back", PI], ["side", 1.2], ["", 0.0]]: o["feet" + turn[0] + "_" + w] = [feet, .50, .16, .60, turn[1]]
+		for turn: Array in [["side", 1.0], ["other", -1.0], ["back", 2.6]]: o["ribbon" + turn[0] + "_" + w] = [each.call("top", range(9), {neck = 2, hair = [1, 6][s]}), .36, 1.46, .55, turn[1]]
 		o["wrist_" + w] = [each.call("wrist", range(1, 4), {top = 1}) + each.call("wrist", range(1, 4), {top = 1, weight = 20}), .72, 1.15, 1.5]
 		o["hair_" + w] = [each.call("hair", range(13)), .42, 1.55, .75]
 		o["hatted_" + w] = [each.call("hair", range(13), {hat = 1, hat_c = 7, hat_2 = 0}), .42, 1.55, .75]

@@ -6,7 +6,8 @@ acc = {}
 for v in body.data.vertices: k = tuple(round(c, 4) for c in v.co); acc[k] = acc.get(k, Vector()) + v.normal
 nor_ = {k: n.normalized() for k, n in acc.items()} # one surface, also where it is cut in pieces
 bt = bpy.data.objects['beard_beard']; kd = KDTree(len(bt.data.vertices)); [kd.insert(v.co, i) for i, v in enumerate(bt.data.vertices)]; kd.balance()
-ZONES = {'skin_head': lambda c, x: c.z > max(1.3, NECK - .13) and x < .15 and (c - npt).dot(nn) > -.055, 'skin_cap': lambda c, x: SHOULDER - .06 < x < SLEEVE - .12 and c.z > 1.2, 'skin_arm': lambda c, x: SLEEVE - .12 <= x < WRIST - .06, 'skin_wrist': lambda c, x: WRIST - .06 <= x < WRIST + .004,
+# the arm only from a height: her toes are as far out
+ZONES = {'skin_head': lambda c, x: c.z > max(1.3, NECK - .13) and x < .15 and (c - npt).dot(nn) > -.055, 'skin_cap': lambda c, x: SHOULDER - (.035 if c.z > ARM_Z - .01 else .018) < x < SLEEVE - .07 and c.z > 1.2, 'skin_arm': lambda c, x: SLEEVE - .07 <= x < WRIST - .06 and c.z > 1.1, 'skin_wrist': lambda c, x: WRIST - .06 <= x < WRIST + .004,
     'skin_hand_l': lambda c, x: c.x >= WRIST + .004, 'skin_hand_r': lambda c, x: c.x <= -WRIST - .004, 'skin_thigh': lambda c, x: .50 < c.z < .86 and x < .3, 'skin_shin': lambda c, x: .07 < c.z <= .50 and x < .3}
 for n, test in ZONES.items():
     o = body.copy(); o.data = body.data.copy(); o.name = n; o.data.name = n; scene.collection.objects.link(o); o.modifiers.clear()
@@ -73,7 +74,7 @@ def spot(o, frm, to, up=(0, 0, 1)):
 sx = J['foot_l'].x; hy = (J['index_01_l'].y + J['ring_01_l'].y) / 2; hx = (J['index_01_l'].x + WRIST) / 2 + .008
 marks = {'chest': spot('top_polo', (.080 * W_, -1, SHZ - .085), (0, 1, 0)), 'front': spot('top_polo', (0, -1, SHZ - .140), (0, 1, 0)), 'back': spot('top_polo', (0, 1, SHZ - .040), (0, -1, 0)), 'big_back': spot('top_polo', (0, 1, SHZ - .110), (0, -1, 0)),
     'cap': spot('hat_cap', HP(0, .4, .044), HT @ Vector((0, 1, 0))), 'low': spot('hat_visor', HP(0, .4, .0), HT @ Vector((0, 1, 0))), 'bucket': spot('hat_bucket', HP(0, .4, .046), HT @ Vector((0, 1, 0))), 'beanie': spot('hat_beanie', HP(0, .4, .0), HT @ Vector((0, 1, 0))), 'flat': spot('hat_flat', HP(0, .4, .050), HT @ Vector((0, 1, 0))),
-    'shoe_l': spot('shoes_trainer', (1, .012, .072), (-1, 0, 0)), 'shoe_r': spot('shoes_trainer', (-1, .012, .072), (1, 0, 0)), 'heel_l': spot('shoes_golf', (1, .050, .078), (-1, 0, 0)), 'heel_r': spot('shoes_golf', (-1, .050, .078), (1, 0, 0)), 'boot_l': spot('shoes_boot', (1, .035, .135), (-1, 0, 0)), 'boot_r': spot('shoes_boot', (-1, .035, .135), (1, 0, 0)),
+    'shoe_l': spot('shoes_trainer', (1, .012, .072), (-1, 0, 0)), 'shoe_r': spot('shoes_trainer', (-1, .012, .072), (1, 0, 0)), 'heel_l': spot('shoes_golf', (1, .050, .078), (-1, 0, 0)), 'heel_r': spot('shoes_golf', (-1, .050, .078), (1, 0, 0)), 'boot_l': spot('shoes_boot', (1, .062, .150), (-1, 0, 0)), 'boot_r': spot('shoes_boot', (-1, .062, .150), (1, 0, 0)),
     'glove_l': spot('glove_l', (hx, hy, 2), (0, 0, -1), (1, 0, 0)), 'glove_r': spot('glove_r', (-hx, hy, 2), (0, 0, -1), (-1, 0, 0)), 'ball': spot('costume_ball', (0, -1, (.83 + SHZ + .055) / 2 + .02), (0, 1, 0))}
 base = {'hem': WAIST, 'shoulder': SHZ, 'chest': J['spine_03'].z, 'neck': NECK, 'eye_z': EZ, 'spin': 0}
 c = HP(0, 0, 0); spin = HP(0, 0, 1) - c; pv = HP(0, 0, CH + .050)

@@ -160,7 +160,7 @@ pair('glasses_heart', heart_, 'rose', 'frame', .0034, 1, .004, .0291)
 def wrap(): # one lens right round, as cyclists wear
     X_ = skull(PI / 2, 0) + .011; y0 = EFRONT - .027; D_ = C.y - y0 - .030; M_ = 49; rows = []; edge = []
     def at(s, z, out=0.0): t = s * 1.22; f = Vector((math.sin(t), -math.cos(t) * .9, 0)).normalized(); return Vector((X_ * math.sin(t) / math.sin(1.22) * .985, y0 + D_ * (1 - math.cos(t)) / (1 - math.cos(1.22)), z)) + f * out
-    hi = lambda s: EZ + .0190 - .0085 * smooth(.45, 1, abs(s)); lo = lambda s: EZ - .0205 + .0170 * math.exp(-(s / .10) ** 2) + .0215 * smooth(.42, 1, abs(s))
+    hi = lambda s: EZ + .0190 - .0030 * smooth(.45, 1, abs(s)); lo = lambda s: EZ - .0205 + .0170 * math.exp(-(s / .10) ** 2) + .0270 * smooth(.42, 1, abs(s))
     for j in range(9):
         u = j / 8; rows.append([at((i / (M_ - 1) - .5) * 2, hi((i / (M_ - 1) - .5) * 2) * (1 - u) + lo((i / (M_ - 1) - .5) * 2) * u, .0035 * math.sin(u * PI)) for i in range(M_)])
     bm = loft(rows, False)
@@ -168,7 +168,7 @@ def wrap(): # one lens right round, as cyclists wear
     parts = [apply(new('l', bm, ['mirror'], 'Head'), 'SOLIDIFY', thickness=.002, offset=-1)]
     line = [at((i / 48 - .5) * 2, hi((i / 48 - .5) * 2)) for i in range(49)]; parts.append(new('b', tube(line, [.0030] * 49, 8), ['frame'], 'Head'))
     for e in (1, -1):
-        p = at(e, (hi(1) + lo(1)) / 2 + .003); parts.append(new('t', ear_piece(e, [p], .0040), ['frame'], 'Head'))
+        p = at(e, hi(1)); parts.append(new('t', ear_piece(e, [p], .0030), ['frame'], 'Head'))
     return join('glasses_wrap', parts)
 wrap()
 
@@ -201,16 +201,27 @@ def pencil():
 pencil()
 
 # ---- round the neck. Each has a shape for every top, as it lies on them
-def lay(drop, back_, n, gap, tops, ease=1.4): # a loop from behind the neck down to the front, over what is there
-    b2 = bmesh.new(); b2.from_mesh(body.data); keep(b2, lambda c: c.z < NECK + .045 and abs(c.x) < .30); bmesh.ops.triangulate(b2, faces=b2.faces)
+def lay(drop, back_, n, gap, tops, ease=1.4, wide=.004): # a loop from behind the neck down to the front, over what is there
+    b2 = bmesh.new(); b2.from_mesh(body.data); keep(b2, lambda c: c.z < NECK + .075 and abs(c.x) < .30); bmesh.ops.triangulate(b2, faces=b2.faces)
     for o in tops: b2.from_mesh(o.data)
-    t = BVHTree.FromBMesh(b2); b2.free(); ps, ns = [], []
+    t = BVHTree.FromBMesh(b2); b2.free(); ps, ns, ws = [], [], []
     for i in range(n):
         a = i * math.tau / n; k = ((1 + math.cos(a)) / 2) ** ease; d = Vector((math.sin(a) * (1 - .15 * k), -math.cos(a), 0)).normalized(); z = NECK + back_ - (drop + back_) * k; c = Vector((0, npt.y - .010 * k, z)); w = (d + Vector((0, 0, .62 * (1 - k) + .12))).normalized()
-        h = t.ray_cast(c + w * .30, -w, .30); ps.append(h[0] if h[0] else c + d * .07); m = h[1] if h[0] else d; ns.append(m if m.dot(w) > 0 else -m)
-    for _ in range(4): ps = [p if (q := (ps[i - 1] + ps[(i + 1) % n]) / 2 - p).dot(ns[i]) < 0 else p + q * .8 for i, p in enumerate(ps)]
-    for _ in range(3): ns = [(ns[i - 1] + ns[i] * 2 + ns[(i + 1) % n]).normalized() for i in range(n)]
-    return [p + m * gap for p, m in zip(ps, ns)], ns
+        h = t.ray_cast(c + w * .30, -w, .30); ps.append(h[0] if h[0] else c + d * .07); m = h[1] if h[0] else d; ns.append(m if m.dot(w) > 0 else -m); ws.append(w)
+    for _ in range(4 if wide < .01 else 30): ps = [p if (q := (ps[i - 1] + ps[(i + 1) % n]) / 2 - p).dot(ns[i]) < 0 else p + q * .8 for i, p in enumerate(ps)]
+    for _ in range(3 if wide < .01 else 24): ns = [(ns[i - 1] + ns[i] * 2 + ns[(i + 1) % n]).normalized() for i in range(n)] # a ribbon turns slowly
+    ps = [p + m * gap for p, m in zip(ps, ns)]
+    for _ in range(14): # both its edges have to be clear of the neck and of the cloth, not only its middle
+        out = []
+        for i, p in enumerate(ps):
+            s_ = (ps[(i + 1) % n] - ps[i - 1]).normalized().cross(ns[i]).normalized(); far = 0
+            for x in (-.5, -.25, 0, .25, .5):
+                e_ = p + s_ * wide * x; h = t.ray_cast(e_ + ws[i] * .05, -ws[i], .05 + gap)
+                if h[0]: far = max(far, .05 + gap - h[3])
+            out.append(far)
+        if max(out) < .0004: break
+        out = [max(out[(i + k) % n] * math.exp(-(k / (.9 if wide < .01 else 3.2)) ** 2) for k in range(-7, 8)) for i in range(n)]; ps = [p + w * o for p, w, o in zip(ps, ws, out)]
+    return ps, ns
 def on_every_top(name, make): # make(tops) gives the parts, always with the same points
     tops = [o for o in scene.objects if o.name.startswith('top_')]; first = next(o for o in tops if o.name == 'top_polo'); o = join(name, make([first])); weigh(o, first); o.shape_key_add(name='Basis', from_mix=False)
     for t in tops:
@@ -222,20 +233,20 @@ def on_every_top(name, make): # make(tops) gives the parts, always with the same
 deeper = lambda tops: .055 if tops[0].name == 'top_hoodie' else .012 if tops[0].name in ('top_jumper', 'top_vest') else 0
 def chain(tops):
     ps, ns = lay(.085 + deeper(tops), .014, 132, .0030, tops); return [new('q', tube(ps + ps[:2], [.0017 + .0013 * (i % 2) for i in range(134)], 6, 1, False), ['gold'])]
-on_every_top('neck_chain', chain)
+weigh(on_every_top('neck_chain', chain), body)
 def strip(ps, ns, wide, thick, m):
     rows = []
     for i, p in enumerate(ps):
         d = (ps[min(i + 1, len(ps) - 1)] - ps[max(0, i - 1)]).normalized(); s_ = d.cross(ns[i]).normalized(); rows.append([p + s_ * wide * x + ns[i] * thick * y for x, y in ((-.5, 0), (-.5, 1), (.5, 1), (.5, 0))])
     return new('q', loft(rows, True, True), [m])
 def medal(tops):
-    n = 72; ps, ns = lay(.185 + deeper(tops) * .6, .014, n, .0022, tops, 2.3); p, m = ps[0], (ns[0] + Vector((0, -.4, 0))).normalized(); q = m.to_track_quat('Y', 'Z'); c = p + Vector((0, 0, -.026)) + m * .004; parts = [strip(ps[1:] + ps[:1], ns[1:] + ns[:1], .017, .0020, 'extra')]
+    n = 72; ps, ns = lay(.185 + deeper(tops) * .6, .014, n, .0030, tops, 2.3, .018); p, m = ps[0], (ns[0] + Vector((0, -.4, 0))).normalized(); q = m.to_track_quat('Y', 'Z'); c = p + Vector((0, 0, -.026)) + m * .004; parts = [strip(ps[1:] + ps[:1], ns[1:] + ns[:1], .017, .0020, 'extra')]
     def disc(r, t, mm, off): 
         bm = bmesh.new(); bmesh.ops.create_cone(bm, cap_ends=True, segments=32, radius1=r, radius2=r, depth=t)
         for v in bm.verts: v.co = c + m * off + (m.to_track_quat('Z', 'Y') @ v.co)
         return new('q', bm, [mm])
     return parts + [disc(.026, .005, 'gold', .002), disc(.0195, .003, 'horn', .0042), new('q', ball(c + m * .006, (.0075, .0075, .0075), 12, 8), ['gold'])]
-on_every_top('neck_medal', medal)
+weigh(on_every_top('neck_medal', medal), body)
 def scarf(tops): # a folded cloth close round the neck, knotted in front, with its two ends lying on what is below
     b2 = bmesh.new(); b2.from_mesh(body.data); keep(b2, lambda c: c.z < NECK + .085 and abs(c.x) < .30); bmesh.ops.triangulate(b2, faces=b2.faces); skin_ = BVHTree.FromBMesh(b2)
     for o in tops: b2.from_mesh(o.data)

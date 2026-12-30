@@ -293,7 +293,7 @@ EART = {e: ear_top(e) for e in (1, -1)}
 print('NOTE ear tops', EART, [ear_at(1, EART[1] - d) for d in (.004, .015, .03)], 'middle', C.y)
 def ear_piece(e, line, th): # from the front along the temple, over the top of the ear, and down behind it against the head
     z = EART[e] - .0045; y0, y1, b = ear_at(e, z); r = min(th, .0021); last = line[-1]; pts = list(line); rad = [th] * len(line)
-    for u in (.35, .7): y = last.y + (y0 - .009 - last.y) * u; q = last.z + (z - last.z) * u; pts.append(Vector((e * max(beside(e, y, q) + .0075 + th * .5, abs(last.x) + (b + .0055 - abs(last.x)) * u), y, q))); rad.append(th)
+    for u in (.35, .7) if y0 - last.y > .045 else (): y = last.y + (y0 - .009 - last.y) * u; q = last.z + (z - last.z) * u; pts.append(Vector((e * max(beside(e, y, q) + .0075 + th * .5, abs(last.x) + (b + .0055 - abs(last.x)) * u), y, q))); rad.append(th)
     pts += [Vector((e * (max(beside(e, y0 - .009, z), b) + .0050), y0 - .009, z + .0008)), Vector((e * (b + .0022), y0 + .001, z + .0010)), Vector((e * (b + .0012), (y0 + y1) / 2, z))]; rad += [(th + r) / 2, r, r]
     for d in (.007, .015, .024, .032):
         q = ear_at(e, z - d)
@@ -347,13 +347,13 @@ def curve(h, low_=-.016, n=16, p=2.3, x=.003, taper=0): # the side of a round cr
     for i in range(n + 1): t = i / n * .985; out.append(((1 - t ** p) ** (1 / p) if t > 0 else 1, x * (1 - t), t * h))
     return out
 hz = lambda c: (c - HM).dot(HN)
-def peak(length, m='hat2', turn=0.0, wide=2.35, curl=1.6, z0=-.010, drop=.020, th=.005):
+def peak(length, m='hat2', turn=0.0, wide=2.35, curl=1.6, z0=-.010, drop=.020, th=.005, root=.5, ends=.4, fade=0):
     rows = []; K = 32
     for j in range(10):
         t = j / 9; row = []
         for i in range(K + 1):
-            a = (i / K - .5) * wide; L = length * math.sqrt(max(0, 1 - (a / (wide / 2)) ** 2)) ** .8; d = Vector((math.sin(a), -math.cos(a), 0)); p = d * (brad(a + turn) + .001) + Vector((d.x * .25, d.y, 0)) * L * t
-            p.z = z0 - drop * t * t - curl * p.x * p.x * (.5 + .5 * t); row.append(HM + HT @ (Matrix.Rotation(turn, 3, 'Z') @ p))
+            a = (i / K - .5) * wide; L = length * max(0, 1 - (a / (wide / 2)) ** 2) ** ends; d = Vector((math.sin(a), -math.cos(a), 0)); p = d * (brad(a + turn) + .001) + Vector((d.x * .25, d.y, 0)) * L * t
+            k_ = 1 - fade * (1 - L / length); p.z = z0 - drop * t * t * k_ - curl * p.x * p.x * (root + (1 - root) * t) * k_; row.append(HM + HT @ (Matrix.Rotation(turn, 3, 'Z') @ p))
         rows.append(row)
     bm = loft(rows, False)
     if sum(f.normal.z for f in bm.faces) < 0: bmesh.ops.reverse_faces(bm, faces=bm.faces)
@@ -367,7 +367,8 @@ def seams(z1, n=6, m='hat', h=None, off=.0045, turn=0.0): # raised lines from th
     return out
 top_at = lambda z, r, m, sq=.6: new('t', ball(HP(0, 0, z), (r, r, r * sq), 16, 10), [m], 'Head')
 CH = CROWN + .012
-def cap_hat(name, turn): return join(name, [dome(curve(CH)), peak(.088, 'hat2', turn), top_at(CH + .002, .009, 'hat2')] + seams(CH))
+def cap_hat(name, turn): return join(name, [dome(curve(CH)), (peak(.088, 'hat2', turn) if turn == 0 else peak(.088, 'hat2', turn, 2.45, 1.0, root=.05, ends=.75, fade=1)), # behind, it starts along the edge of the cap
+    top_at(CH + .002, .009, 'hat2')] + seams(CH))
 cap_hat('hat_cap', 0); cap_hat('hat_back', PI)
 join('hat_visor', [dome([(1, .003, -.017), (1, .007, -.014), (1, .007, .014), (1, .003, .017)], lid=False), peak(.092, 'hat2')])
 join('hat_bucket', [dome([(1, .060, -.050), (1, .042, -.034), (1, .022, -.012), (1, .006, .002), (1, .004, .010), (1, .003, .026), (1, .002, .034), (.985, .002, .06), (.95, .001, CH - .028), (.90, 0, CH - .010), (.80, 0, CH), (.5, 0, CH + .004), (.1, 0, CH + .005)], mats=('hat', 'hat2'), pick=lambda c: 1 if .008 < hz(c) < .029 else 0)])

@@ -208,7 +208,8 @@ func _begin() -> void:
 		_cover(party.g.c, "Driving range" if Courses.ALL[party.g.c].has("mats") else Courses.ALL[party.g.c].name, "Playing with " + party.others() if party.others() else Courses.setting(party.g.c))
 		if Loading.up(): Loading.now.hold = func() -> String: return "Loading..." if phase == "fading" else party.wait_words() if party.on and party.missing() else ""
 		_keep()
-	if party.g.c != Course.id:
+	var fresh: bool = party.g.c != Course.id
+	if fresh:
 		_build(party.g.c)
 		totals.assign(rounds[Course.id].totals)
 	pause(false)
@@ -219,6 +220,7 @@ func _begin() -> void:
 	scores.clear()
 	hole = party.g.h
 	for i in hole: scores.append(0) # holes you were not here for stay blank
+	if fresh: new_hole() # the ball of the last course is nowhere on this one, and the others see you beside it
 	party.sides.begin()
 	party.fleet.begin(party.at_will() and not Course.mats)
 	fair = hole == 0
@@ -396,6 +398,8 @@ func _load() -> void:
 	counting = bool(c.get_value("game", "fps", false))
 	Sfx.muted = bool(c.get_value("game", "muted", false))
 	for k: String in Sfx.KINDS: Sfx.set_level(k, float(c.get_value("sound", k, Sfx.FIRST[k])))
+	# somebody who has not played yet, and only started a build from before the softer start, never chose that level
+	if not introduced and not c.has_section_key("sound", "since") and is_equal_approx(Sfx.level.Master, Sfx.ONCE): Sfx.set_level("Master", Sfx.FIRST.Master)
 	rounds.clear()
 	for i in Courses.ALL.size():
 		var r := {scores = [], mid = [], totals = [], wind = 0, fair = c.get_value(_part(i), "fair", false) == true}
@@ -435,6 +439,7 @@ func _save() -> void:
 	c.set_value("game", "sensitivity", sens.camera); c.set_value("game", "swing_sensitivity", _own_sens()); c.set_value("game", "putting_sensitivity", sens.putting); c.set_value("game", "pace", sw.pace); c.set_value("game", "swing_short", _known()[0]); c.set_value("game", "swing_long", _known()[1]); c.set_value("game", "introduced", introduced); c.set_value("game", "quality", quality); c.set_value("game", "fine", fine); c.set_value("game", "chase", chasing); c.set_value("game", "jumps", jumps); c.set_value("game", "match", matched); c.set_value("game", "format", format); c.set_value("game", "fps", counting); c.set_value("game", "look", outfit.pack())
 	c.set_value("game", "muted", Sfx.muted); c.set_value("game", "name", hud.nick.text)
 	for k: String in Sfx.KINDS: c.set_value("sound", k, Sfx.level[k])
+	c.set_value("sound", "since", 92) # the first build that starts softer
 	Keys.to(c)
 	c.save("user://settings.cfg")
 	career.store()
@@ -1073,6 +1078,7 @@ func restart() -> void:
 func walk(then: Callable) -> void:
 	scope(false)
 	held.card_up = false
+	_stays = phase == "wait"
 	phase = "fading"
 	later(func() -> void:
 		if then.is_valid(): then.call()
@@ -1637,6 +1643,7 @@ func _finish() -> void:
 	var giver := party.given() if scores[-1] == Tally.GIVEN else ""
 	if gone: n = "The %s is yours" % nth(hole) if scores[-1] == Tally.GIVEN else "%s conceded the %s" % ["You" if not party.sides.on() or party.sides.ball.by == party.net.me else party.named(party.sides.ball.by), nth(hole)]
 	if scores.size() >= 18:
+		if phase in ["roam", "drive"]: from = Vector2(P.x, P.z) # a partner holed out: you stay where you are
 		phase = "done"
 		_end_chase() # or the screen would stay faded out behind a long putt
 		held.card_up = false
@@ -1858,6 +1865,7 @@ func _next_ball() -> void:
 	ball.moving = false
 	if not chase.on: _lay_ball()
 	else:
+		_stays = true
 		phase = "fading"
 		later(_lay_ball, .4)
 
@@ -1995,6 +2003,7 @@ func _clear(p: Vector2) -> bool:
 
 func roam(face: bool) -> void:
 	if phase == "aim": lined = {x = ball.x, z = ball.z, aim = aim, club = club, pitch = pitch}
+	if look_snap: _view(0) # you have only just been put here, and your eyes are still where you were
 	P = eye
 	_end_chase()
 	vel = Vector2.ZERO
@@ -2428,12 +2437,17 @@ func tick(dt: float) -> void:
 	_view(dt)
 	_show(dt)
 
+var _stays := false ## the screen fades out after a shot, so you are still where you hit it
+
+## You have hit the ball and still stand where it lay, for yourself and for everybody else.
+func played() -> bool:
+	return ball.moving or phase in ["wait", "done"] or phase == "fading" and _stays
+
 func _view(dt: float) -> void:
 	dirs()
 	duck = move_toward(duck, 1.0 if _may_duck() and _low() and not airborne else 0.0, dt / .22)
 	var bent := smoothstep(0, 1, duck)
-	var played := ball.moving or phase in ["wait", "done"]
-	var o := from if played else Vector2(ball.x, ball.z)
+	var o := from if played() else Vector2(ball.x, ball.z)
 	_aside_now = move_toward(_aside_now, float(practice), dt / .25)
 	o = stance(o)
 	var org := Vector3(o.x, Course.ground(o.x, o.y), o.y)

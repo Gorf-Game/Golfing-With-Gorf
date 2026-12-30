@@ -129,6 +129,8 @@ static func on_club(dir: Vector3, r0: Vector3, back: Vector3, a: float, putt: bo
 static func open(a: float, putt: bool) -> float:
 	return -1.8 * sin(clampf(a * 1.35, -PI / 2, PI / 2)) * (.04 if putt else 1.0)
 
+const LEAD := 3.7 ## how far your hands get ahead of the club in a full swing at your usual speed. In a faster one they do not show any further ahead
+
 ## org: ground under the ball. eye: where your eyes are. F: towards the target, R: to the right of that. see: from where your eyes will be over the ball to where they are, while you step up.
 func pose(club: int, sw: Swing, org: Vector3, eye: Vector3, F: Vector3, R: Vector3, see := Transform3D.IDENTITY) -> void:
 	holding(true)
@@ -146,7 +148,7 @@ func pose(club: int, sw: Swing, org: Vector3, eye: Vector3, F: Vector3, R: Vecto
 	back = (back - r0 * back.dot(r0)).normalized()
 	var at := func(t: float) -> Vector3: return r0 * cos(t) + back * sin(t)
 	# the hands turn less than the club, so the wrists hinge
-	var hg := lerpf(sw.a, sw.hand, .35)
+	var hg := lerpf(sw.a, sw.a + clampf(sw.hand - sw.a, -LEAD, LEAD), .35)
 	var hp: Vector3 = c + at.call(clampf(hg * (.95 if putt else .6), -2.1, 2.15)) * ARM - back.cross(r0).normalized() * (.07 if putt else .15) # the arms hang: the hands are nearer to you than the line from the shoulders to the ball, and in sight past the forearms
 	hp += (hp - eye).normalized() * AWAY * (1 - smoothstep(.3, 1.4, absf(hg)))
 	var tip: Vector3 = c + at.call(sw.a) * length

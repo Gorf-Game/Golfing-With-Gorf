@@ -66,9 +66,14 @@ func _ready() -> void:
 		check(g.strokes == 2 and (p.distance_to(start) < .1 if i == 0 else not Course.is_wet(p.x, p.y) and p.distance_to(wet) < 60 and Course.d_lake(p.x, p.y) >= 7.9), ["again from the same spot, one stroke", "drop by the water, one stroke"][i])
 	var e := InputEventKey.new(); e.physical_keycode = KEY_2; e.keycode = KEY_2; e.pressed = true
 	lose(tee, out, false); Input.parse_input_event(e); await get_tree().process_frame; await get_tree().process_frame; check(not g.relief and g.strokes == 3, "the 2 key chooses the second")
-	check(Sfx.FIRST.Master < .5, "a new player starts soft")
+	check(Sfx.FIRST.Master < .25, "a new player starts soft")
 	var c := ConfigFile.new(); c.set_value("sound", "Master", 1.0); c.save("user://settings.cfg"); g._load(); check(Sfx.level.Master == 1.0, "a level that was saved stays")
-	c = ConfigFile.new(); c.save("user://settings.cfg"); g._load(); check(is_equal_approx(Sfx.level.Master, .4), "nothing saved: soft")
+	c = ConfigFile.new(); c.save("user://settings.cfg"); g._load(); check(is_equal_approx(Sfx.level.Master, Sfx.FIRST.Master), "nothing saved: soft")
+	for q: Array in [[false, 0, Sfx.FIRST.Master, "the old start, never played: softer now"], [true, 0, .4, "the old start, but they have played: stays"], [false, 92, .4, "40% chosen since: stays"]]:
+		c = ConfigFile.new(); c.set_value("sound", "Master", .4); c.set_value("game", "introduced", q[0])
+		if q[1]: c.set_value("sound", "since", q[1])
+		c.save("user://settings.cfg"); g._load(); check(is_equal_approx(Sfx.level.Master, q[2]), q[3])
+	c = ConfigFile.new(); c.save("user://settings.cfg"); g._load()
 	g._options(); var s: HSlider = g.hud._sens.camera[0][0]; s.value = 140; check(is_equal_approx(g.sens.camera, 1.4) and is_equal_approx(g.sens.swing, 1) and g.hud._sens.camera[1][0].value == 140 and g.hud._sens.swing[1][0].value == 100, "the camera slider sets the camera alone, on both screens")
 	await get_tree().create_timer(.4).timeout; c.load("user://settings.cfg"); check(is_equal_approx(c.get_value("game", "sensitivity", 0), 1.4), "and it is saved")
 	if a: g.phase = "aim"; g.pause(true); await snap("menu"); g._menu("keys"); await snap("controls")

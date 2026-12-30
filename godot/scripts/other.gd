@@ -4,6 +4,7 @@ const COL := [Color("c2903f"), Color("4f7391"), Color("8a5570"), Color("ddd5c3")
 enum {X, LIFT, ## how high their feet are, or below 0 how far they crouch
 	 Z, YAW, PITCH, BX, BY, BZ, CX, CY, CZ, CYAW, STEER, A, HAND, STEP, AIM, OFF, OX, OZ, SIZE} ## what v holds
 const ANGLES := [YAW, CYAW, AIM]
+const LEAD := .9 ## how far the body can be ahead of the club, or behind it
 const LATE := .13 ## seconds behind, so there is always a next position to move towards
 var slot := 0
 var title := ""
@@ -222,7 +223,7 @@ func _pose(dt: float) -> void:
 	elif how == 1: # over the ball, with the same club arc the player sees
 		var am: float = v[AIM]
 		var a: float = v[A]
-		var hand: float = v[HAND]
+		var hand: float = a + LEAD * tanh((v[HAND] - a) / LEAD) # a quick mouse has the hands all the way through while the club is still at the top, and no body can follow that
 		var F := Vector3(sin(am), 0, -cos(am))
 		var R := Vector3(cos(am), 0, sin(am))
 		if body is Hero: body.ground = Course.ground # a ball can lie lower than the water of a lake

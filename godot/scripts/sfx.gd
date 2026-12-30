@@ -4,7 +4,8 @@ const LONG := ["wind", "trees", "brook", "motor", "tyres"]
 ## Each kind of sound has a volume of its own. Anything not named here counts as a shot.
 const KINDS := ["Master", "Nature", "Shots", "Buggy", "Steps"]
 const KIND := {"wind": "Nature", "trees": "Nature", "brook": "Nature", "bird": "Nature", "flutter": "Nature", "motor": "Buggy", "tyres": "Buggy", "bump": "Buggy", "step": "Steps", "stepsand": "Steps", "paper": "Steps", "click": "Steps", "chime": "Steps"}
-const FIRST := {"Master": .4, "Nature": 1.0, "Shots": 1.0, "Buggy": 1.0, "Steps": 1.0} ## where the sliders start, 0 to 1. A new player gets it soft.
+const FIRST := {"Master": .2, "Nature": 1.0, "Shots": 1.0, "Buggy": 1.0, "Steps": 1.0} ## where the sliders start, 0 to 1. A new player gets it soft: George found .4 still too loud.
+const ONCE := .4 ## where it started up to Build 91, which is the build in the first alpha download
 var level := FIRST.duplicate()
 ## The clubs bring the sound of their own swing: how many seconds of it come before the hit.
 const LEAD := {"driver": .098, "wood": .121, "iron": .079}

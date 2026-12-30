@@ -344,12 +344,13 @@ finish(o, bm, 'socks_short', ['sock', 'trim'], lambda c: 1 if c.z > .205 else 0,
 # ---- shoes: a rounded shell round each foot on a thick sole
 def shoe_for(s, kind):
     e = 1 if s == 'l' else -1; G = 1.24 if MAN else 1.18; c = Vector((e * J['foot_l'].x, .02, 0)); me = bpy.data.meshes.new('shoe'); o = bpy.data.objects.new('shoe', me); scene.collection.objects.link(o); whole = bmesh.new()
-    for lo, hi in ((0, .118),) + (((.06, .205),) if kind == 'boot' else ()):
+    low_back = lambda y: .118 - .058 * smooth(-.025, .035, y) # it stops at the ankle behind, so that trousers go into it
+    for lo, hi in ((0, .118),) + (((.06, .236),) if kind == 'boot' else ()):
         bm = bmesh.new()
         for v in body.data.vertices:
             p = v.co
-            if lo < p.z < hi and p.x * e > 0 and abs(p.x) < .3 and (lo == 0 or p.y > -.01):
-                q = c + (p - c) * G; q.z = max(.022, p.z * 1.10 + .024); q.z += smooth(-.05, -.15, p.y) * .012 if p.z > .025 else 0; bm.verts.new(q)
+            if lo < p.z < hi and p.x * e > 0 and abs(p.x) < .3 and (p.z < low_back(p.y) if lo == 0 else p.y > -.01):
+                q = c + (p - c) * G if lo == 0 else p + Vector((v.normal.x, v.normal.y, 0)) * (.0135 + .006 * smooth(.185, .225, p.z) + .007 * smooth(.125, .085, p.z)); q.z = max(.022, p.z * 1.10 + .024); q.z += smooth(-.05, -.15, p.y) * .012 if p.z > .025 else 0; bm.verts.new(q)
         bmesh.ops.convex_hull(bm, input=bm.verts); bmesh.ops.delete(bm, geom=[v for v in bm.verts if not v.link_faces], context='VERTS'); t = bpy.data.meshes.new('t'); bm.to_mesh(t); bm.free(); whole.from_mesh(t)
     whole.to_mesh(me); whole.free()
     apply(o, 'REMESH', mode='VOXEL', voxel_size=.0068); apply(o, 'SMOOTH', iterations=14, factor=.5)
@@ -387,6 +388,25 @@ def shoe_for(s, kind):
     for p in parts: # it bends where the toes do
         gs = [p.vertex_groups.get(n + s) or p.vertex_groups.new(name=n + s) for n in ('foot_', 'ball_')]
         for v in p.data.vertices:
-            w = smooth(toe + .030, toe - .030, v.co.y); gs[0].add([v.index], 1 - w, 'REPLACE'); gs[1].add([v.index], w, 'REPLACE')
+            w = smooth(toe + .030, toe - .030, v.co.y); up_ = smooth(.085, .135, v.co.z) if kind == 'boot' and w == 0 else 0; gs[0].add([v.index], (1 - w) * (1 - up_), 'REPLACE'); gs[1].add([v.index], w, 'REPLACE')
+            if up_: (p.vertex_groups.get('calf_' + s) or p.vertex_groups.new(name='calf_' + s)).add([v.index], up_, 'REPLACE') # a high top goes with the leg
     return parts
 for kind in ('golf', 'trainer', 'boot'): join('shoes_' + kind, shoe_for('l', kind) + shoe_for('r', kind))
+def over_shoes(name, gap=.0095): # long trousers go outside the socks and the high tops
+    o = bpy.data.objects[name]; inner = tree_of(bpy.data.objects['shoes_boot'], bpy.data.objects['socks_short']); mine = tree_of(o); A, Z = 48, 30; z0, z1 = .085, .320; most = 0
+    for e in (1, -1):
+        mid = lambda z: Vector((e * J['foot_l'].x, leg_y(z), z)); f_ = []
+        for j in range(Z):
+            z = z0 + (z1 - z0) * j / (Z - 1); c = mid(z); row = []
+            for i in range(A):
+                d = Vector((math.sin(i * math.tau / A), -math.cos(i * math.tau / A), 0)); a_ = inner.ray_cast(c + d * .16, -d, .16); b_ = mine.ray_cast(c + d * .16, -d, .16)
+                row.append(min(.030 if d.y > -.3 else .014, max(0, b_[3] - a_[3] + gap)) * smooth(.086, .104, z) if a_[0] and b_[0] else 0)
+            f_.append(row)
+        for r_ in range(8): f_ = [[max(f_[j][i] if r_ < 6 else 0, (f_[j][i - 1] + f_[j][(i + 1) % A] + f_[max(0, j - 1)][i] + f_[min(Z - 1, j + 1)][i]) / 4) for i in range(A)] for j in range(Z)]
+        most = max(most, max(map(max, f_)))
+        for v in o.data.vertices:
+            if v.co.x * e <= 0 or not z0 < v.co.z < z1: continue
+            c = mid(v.co.z); d = v.co - c; x = (math.atan2(d.x, -d.y) / math.tau * A) % A; i = int(x); u = x - i; y = (v.co.z - z0) / (z1 - z0) * (Z - 1); j = min(int(y), Z - 2); t = y - j
+            v.co += d.normalized() * ((f_[j][i % A] * (1 - u) + f_[j][(i + 1) % A] * u) * (1 - t) + (f_[j + 1][i % A] * (1 - u) + f_[j + 1][(i + 1) % A] * u) * t)
+    print('NOTE', name, 'let out by', round(most, 4))
+over_shoes('legs_trousers'); over_shoes('legs_slim')
