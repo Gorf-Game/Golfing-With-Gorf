@@ -278,6 +278,31 @@ join('beard_goatee', [chin()] + tash())
 
 # ---- glasses
 EARX = max(abs(v.co.x) for v in body.data.vertices if abs(v.co.z - EZ) < .02)
+def beside(e, y, z): h = NB.ray_cast(Vector((e * .3, y, z)), Vector((-e, 0, 0))); return h[0].x * e if h[0] else 0 # how far out the head is there, seen from the side
+def ear_at(e, z): # where the ear begins and ends at that height, and how far out the head is behind it
+    ys = [C.y - .034 + .001 * k for k in range(75)]; xs = [beside(e, y, z) for y in ys]; r_ = next((k for k in range(len(ys) - 1, 6, -1) if xs[k - 2] - xs[k] > .008), 0)
+    if not r_: return None
+    b = xs[min(len(xs) - 1, r_ + 3)]; f_ = r_ - 2
+    while f_ > 0 and xs[f_] > b + .0035 and r_ - f_ < 26: f_ -= 1
+    return ys[f_], ys[r_ - 1], b
+def ear_top(e):
+    z = EZ + .050
+    while not (ear_at(e, z) and ear_at(e, z - .002)): z -= .001
+    return z
+EART = {e: ear_top(e) for e in (1, -1)}
+print('NOTE ear tops', EART, [ear_at(1, EART[1] - d) for d in (.004, .015, .03)], 'middle', C.y)
+def ear_piece(e, line, th): # from the front along the temple, over the top of the ear, and down behind it against the head
+    z = EART[e] - .0045; y0, y1, b = ear_at(e, z); r = min(th, .0021); last = line[-1]; pts = list(line); rad = [th] * len(line)
+    for u in (.35, .7): y = last.y + (y0 - .009 - last.y) * u; q = last.z + (z - last.z) * u; pts.append(Vector((e * max(beside(e, y, q) + .0075 + th * .5, abs(last.x) + (b + .0055 - abs(last.x)) * u), y, q))); rad.append(th)
+    pts += [Vector((e * (max(beside(e, y0 - .009, z), b) + .0050), y0 - .009, z + .0008)), Vector((e * (b + .0022), y0 + .001, z + .0010)), Vector((e * (b + .0012), (y0 + y1) / 2, z))]; rad += [(th + r) / 2, r, r]
+    for d in (.007, .015, .024, .032):
+        q = ear_at(e, z - d)
+        if q: pts.append(Vector((e * (beside(e, q[1] + .004, z - d) + .0012), q[1] - .0045, z - d))); rad.append(r * (.8 if d > .03 else 1))
+    n = 40; ps = []; rs = []
+    for i in range(n + 1): # rounded off between them
+        x = i / n * (len(pts) - 1); k = min(int(x), len(pts) - 2); u = x - k; p = [pts[max(0, k - 1)], pts[k], pts[k + 1], pts[min(len(pts) - 1, k + 2)]]
+        ps.append(p[1] + ((p[2] - p[0]) * u + (p[0] * 2 - p[1] * 5 + p[2] * 4 - p[3]) * u * u + (p[1] * 3 - p[0] - p[2] * 3 + p[3]) * u ** 3) / 2); rs.append(rad[k] * (1 - u) + rad[k + 1] * u)
+    return tube(ps, rs, 8)
 def specs(name, w, h, sq, th, lens, tilt=0.0):
     parts = []; gy = EFRONT - .017; gx = max(EY[0].x, w + .007)
     def oval(e, k, y, s=1.0): q = k * math.tau / 40; cx, sz = math.cos(q), math.sin(q); f = (abs(cx) ** sq + abs(sz) ** sq) ** (-1 / sq); x = cx * f * w * s; z = sz * f * h * s; return Vector((e * (gx + x), y + ((gx + x) ** 2) * 1.9, EZ - .001 + z + x * tilt))
@@ -292,7 +317,7 @@ def specs(name, w, h, sq, th, lens, tilt=0.0):
         bm = bmesh.new(); bm.faces.new([bm.verts.new(oval(e, k, gy, .98)) for k in range(40)]); bm.normal_update()
         if sum(f.normal.y for f in bm.faces) > 0: bmesh.ops.reverse_faces(bm, faces=bm.faces)
         parts.append(new('l', bm, [lens], 'Head'))
-        p0 = oval(e, 1, gy); ear = Vector((e * (skull(PI / 2, -.1) + .008), C.y + .008, EZ + .004)); mid = Vector((e * (abs(p0.x) + .006), p0.y + .012, EZ + .004)); parts.append(new('t', tube([p0, mid, mid.lerp(ear, .5) + Vector((e * .003, 0, 0)), ear, ear + Vector((-e * .002, .018, -.014))], [th] * 5, 8), ['frame'], 'Head'))
+        p0 = oval(e, 1, gy); mid = Vector((e * (abs(p0.x) + .006), p0.y + .012, EZ + .004)); parts.append(new('t', ear_piece(e, [p0, mid], th), ['frame'], 'Head'))
     a, b = oval(1, 19, gy), oval(-1, 19, gy); parts.append(new('b', tube([a, (a + b) / 2 + Vector((0, -.003, .004)), b], [th] * 3, 8), ['frame'], 'Head'))
     return join(name, parts)
 specs('glasses_clear', .0245, .0215, 2.6, .0024, 'lens')

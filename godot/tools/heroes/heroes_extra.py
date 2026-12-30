@@ -142,8 +142,8 @@ def pair(name, form, lens, frame='frame', th=.0024, bridge=1, gap=.007, wide=.02
         bm.normal_update()
         if sum(f.normal.y for f in bm.faces) > 0: bmesh.ops.reverse_faces(bm, faces=bm.faces)
         parts.append(new('l', bm, [lens], 'Head'))
-        out_ = max(pts, key=lambda p: abs(p.x) + .35 * (p.z - EZ)); ear = Vector((e * (skull(PI / 2, -.1) + .008), C.y + .008, EZ + .004)); mid = Vector((e * (abs(out_.x) + .006), out_.y + .012, max(EZ + .004, out_.z - .002)))
-        parts.append(new('t', tube([out_, mid, mid.lerp(ear, .5) + Vector((e * .003, 0, 0)), ear, ear + Vector((-e * .002, .018, -.014))], [th] * 5, 8), [frame], 'Head'))
+        out_ = max(pts, key=lambda p: abs(p.x) + .35 * (p.z - EZ)); mid = Vector((e * (abs(out_.x) + .006), out_.y + .012, max(EZ + .004, out_.z - .002)))
+        parts.append(new('t', ear_piece(e, [out_, mid], th), [frame], 'Head'))
     ins = lambda e, z: min((at(e, k * math.tau / K) for k in range(K)), key=lambda p: abs(p.x) + abs(p.z - EZ - z) * .8)
     for z, up_ in ((.002, .004),) if bridge == 1 else ((.000, .002), (.0135, .001)):
         a, b = ins(1, z), ins(-1, z); parts.append(new('b', tube([a, (a + b) / 2 + Vector((0, -.003, up_)), b], [th] * 3, 8), [frame], 'Head'))
@@ -168,7 +168,7 @@ def wrap(): # one lens right round, as cyclists wear
     parts = [apply(new('l', bm, ['mirror'], 'Head'), 'SOLIDIFY', thickness=.002, offset=-1)]
     line = [at((i / 48 - .5) * 2, hi((i / 48 - .5) * 2)) for i in range(49)]; parts.append(new('b', tube(line, [.0030] * 49, 8), ['frame'], 'Head'))
     for e in (1, -1):
-        p = at(e, (hi(1) + lo(1)) / 2 + .003); ear = Vector((e * (skull(PI / 2, -.1) + .009), C.y + .008, EZ + .004)); parts.append(new('t', tube([p, p.lerp(ear, .5) + Vector((e * .003, 0, .001)), ear, ear + Vector((-e * .002, .018, -.014))], [.0048, .0042, .0034, .0030], 8), ['frame'], 'Head'))
+        p = at(e, (hi(1) + lo(1)) / 2 + .003); parts.append(new('t', ear_piece(e, [p], .0040), ['frame'], 'Head'))
     return join('glasses_wrap', parts)
 wrap()
 
