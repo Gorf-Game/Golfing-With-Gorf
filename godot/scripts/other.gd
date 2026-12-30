@@ -34,6 +34,7 @@ var _shaft: MeshInstance3D
 var _grip: MeshInstance3D
 var _clubs: Array[Node3D] = []
 var _mark: Sprite3D
+const DOT := .0006 ## how large the dot on their ball is
 var _tag: Label3D
 var _dir := Vector3.DOWN
 var _right := Vector3.RIGHT
@@ -83,7 +84,7 @@ func _ready() -> void:
 	_mark.billboard = BaseMaterial3D.BILLBOARD_ENABLED
 	_mark.fixed_size = true
 	_mark.no_depth_test = true
-	_mark.pixel_size = .0006
+	_mark.pixel_size = DOT
 	add_child(_mark)
 	_tag = Label3D.new()
 	_tag.text = title
@@ -132,7 +133,7 @@ func _sample(at: float) -> Array:
 		out.append(b[1][i] if absf(d) > 25 else a[1][i] + d * k)
 	return out
 
-func tick(dt: float, cam: Camera3D, plain_view: bool) -> void:
+func tick(dt: float, cam: Camera3D, plain_view: bool, glass := false) -> void: ## glass: you look through the rangefinder
 	_t += dt
 	if _buf.is_empty(): return
 	v = _sample(_t - LATE)
@@ -148,7 +149,8 @@ func tick(dt: float, cam: Camera3D, plain_view: bool) -> void:
 	ball.position = at
 	ball.visible = not news.hand and v[BY] > -30
 	_mark.position = at
-	_mark.visible = ball.visible and plain_view and at.distance_to(cam.position) > 9
+	_mark.visible = ball.visible and (plain_view or glass) and at.distance_to(cam.position) > 9
+	_mark.pixel_size = DOT * (tan(deg_to_rad(cam.fov / 2)) / tan(deg_to_rad(31)) if glass else 1.0) # the glass makes the course larger, not the dot
 	var far := body.head.position.distance_to(cam.position)
 	_tag.position = body.head.position + Vector3(0, .30 + far * .012, 0)
 	_tag.visible = plain_view and far < 400

@@ -670,7 +670,7 @@ func _process(dt: float) -> void:
 		o.steers = o.cart != null and not p.q and fleet.on and fleet.driver(p.w - 1) == id
 		if p.h == 3 and p.q == net.me and not o.rode: main.hud.say("", "%s got in" % o.title, 1.8)
 		o.rode = p.h == 3 and p.q == net.me
-		o.tick(dt, main.cam, not main.held.looking() and not main.held.card_up)
+		o.tick(dt, main.cam, not main.held.looking() and not main.held.card_up, main.held.looking())
 		if not sides.shows(id): o.ball.visible = false; o._mark.visible = false
 		if not o.v: continue
 		var under: bool = o.ball.visible and o.ball.position.y < Course.level(o.ball.position.x, o.ball.position.z) and Course.is_wet(o.ball.position.x, o.ball.position.z)
