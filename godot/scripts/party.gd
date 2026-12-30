@@ -596,6 +596,10 @@ func struck(x: float, z: float, aim: float, club: int, eff: float) -> void:
 	hits += 1
 	hit = [hits, x, z, aim, club, eff]
 
+var honks := 0 ## goes up when you press the horn and again when you let go, so it is odd while it sounds
+func honk(yes: bool) -> void:
+	if yes != (honks % 2 == 1): honks += 1
+
 func rows() -> Array:
 	if sides.on(): return sides.rows()
 	var out: Array = []
@@ -612,7 +616,7 @@ func _tell() -> void:
 	var o: Vector2 = m.stance(m.from if b.moving or m.phase in ["wait", "done"] else Vector2(b.x, b.z))
 	var at: Vector3 = m.P if walking else m.eye
 	var v := [at.x, -m.duck if m.duck > 0 else m.lift(), at.z, m.yaw if walking else m.aim, m.tilt if walking else m.pitch, b.x, -50.0 if m.drop > 0 else b.y, b.z, m.buggy.x, m.buggy.y, m.buggy.z, m.buggy.yaw, m.buggy.steer, m.sw.a, m.sw.hand, m.step, m.aim, m.sw.off, o.x, o.y]
-	net.tell({"p": {"r": _round, "h": how, "c": m.club, "s": m.strokes, "q": m.aboard, "w": fleet.mine + 1, "y": roundf(m.longest * Course.YD), "d": 1 if m.phase == "done" else 0, "hl": m.hole, "t": 1 if m.in_hand and how >= 2 else 0, "b": 1 if _busy() else 0, "k": hit.map(_short), "o": m.scores, "x": _ask, "v": v.map(_short)}})
+	net.tell({"p": {"r": _round, "h": how, "c": m.club, "s": m.strokes, "q": m.aboard, "w": fleet.mine + 1, "y": roundf(m.longest * Course.YD), "d": 1 if m.phase == "done" else 0, "hl": m.hole, "t": 1 if m.in_hand and how >= 2 else 0, "b": 1 if _busy() else 0, "f": honks, "k": hit.map(_short), "o": m.scores, "x": _ask, "v": v.map(_short)}})
 
 ## The colour of their place in the group, unless somebody who came before them has it.
 func _colour(place: int) -> int:
@@ -682,6 +686,10 @@ func _process(dt: float) -> void:
 
 ## What happened to somebody since we last heard.
 func _note(o: Other, p: Dictionary) -> void:
+	if p.h == 3 and (p.f % 2 == 1 or o.honks >= 0 and p.f > o.honks): # a toot can begin and end between two pieces of news
+		var c: Buggy = o.cart if o.cart else null if o.shared else o.buggy
+		if c: c.honk(.3) # until the next news, with some to spare
+	o.honks = p.f
 	if p.k:
 		if o.hits >= 0 and int(p.k[0]) > o.hits: main.others_shot(p.k[1], p.k[2], p.k[3], clampi(int(p.k[4]), 0, Ball.PUTTER), clampf(p.k[5], 0, 1.2))
 		o.hits = int(p.k[0])

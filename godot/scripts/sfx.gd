@@ -3,7 +3,7 @@ extends Node
 const LONG := ["wind", "trees", "brook", "motor", "tyres"]
 ## Each kind of sound has a volume of its own. Anything not named here counts as a shot.
 const KINDS := ["Master", "Nature", "Shots", "Buggy", "Steps"]
-const KIND := {"wind": "Nature", "trees": "Nature", "brook": "Nature", "bird": "Nature", "flutter": "Nature", "motor": "Buggy", "tyres": "Buggy", "bump": "Buggy", "step": "Steps", "stepsand": "Steps", "paper": "Steps", "click": "Steps", "chime": "Steps"}
+const KIND := {"wind": "Nature", "trees": "Nature", "brook": "Nature", "bird": "Nature", "flutter": "Nature", "motor": "Buggy", "tyres": "Buggy", "bump": "Buggy", "horn": "Buggy", "step": "Steps", "stepsand": "Steps", "paper": "Steps", "click": "Steps", "chime": "Steps"}
 const FIRST := {"Master": .4, "Nature": 1.0, "Shots": 1.0, "Buggy": 1.0, "Steps": 1.0} ## where the sliders start, 0 to 1. A new player gets it soft.
 var level := FIRST.duplicate()
 ## The clubs bring the sound of their own swing: how many seconds of it come before the hit.
@@ -131,6 +131,18 @@ func swing(sw: Swing) -> void:
 	elif not sw.done and not _led and sw.due() < LEAD.get(kind_of(sw.club), 0.0):
 		_led = true
 		play("to" + kind_of(sw.club), _hard(sw.speed()))
+
+const HORN := .3 ## how loud the horn is to whoever sits in the buggy, next to 1 for a full strike
+## The horn of one buggy, to hang on it: it sounds from where the buggy is, and fades with the distance. Buggy.honk plays it.
+func horn() -> AudioStreamPlayer3D:
+	var p := AudioStreamPlayer3D.new()
+	p.stream = _all.horn[0]
+	(p.stream as AudioStreamOggVorbis).loop = true
+	p.bus = KIND.horn
+	p.unit_size = 10 # it gets quieter from 10 / HORN metres on
+	p.max_distance = 260 # and gone here
+	p.panning_strength = .6
+	return p
 
 ## The buggy's motor and tyres.
 func motor(v: float, boost: bool, air: bool, drift: bool) -> void:

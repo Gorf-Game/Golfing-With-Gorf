@@ -20,6 +20,7 @@ const TIPS := [
 	"Press {map} for the full map, and {card} for your scorecard.",
 	"A driver off the ground runs on past a 3 wood, if you hit it clean.",
 	"Press {call} to call your buggy over.",
+	"Hold {horn} in the buggy to sound the horn. Friends near by hear it too.",
 	"In a bunker, play a splash, or a flop if the face is steep.",
 ]
 

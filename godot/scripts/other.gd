@@ -10,6 +10,7 @@ var title := ""
 var news := {} ## the last news, checked: r h c s d hl hand o
 var raw: Variant ## the same news as it came
 var hits := -1
+var honks := -1 ## see Party.honks
 var sunk := false ## their ball is in the water
 var v: Array = []
 var buggy := Buggy.new()
@@ -106,7 +107,7 @@ static func check(p: Variant) -> Dictionary:
 	var hit: Array = []
 	if p.get("k") is Array and p.k.size() == 6: hit = p.k.map(func(x: Variant) -> float: return num.call(x, -1e6, 1e6))
 	return {q = p.get("q") if Net.ok_id(p.get("q")) else "", y = num.call(p.get("y"), 0, 600), r = int(num.call(p.get("r"), 0, 1e6)), h = int(num.call(p.get("h"), 0, 3)), c = clampi(int(num.call(p.get("c"), 0, 99)), 0, Ball.PUTTER), s = int(num.call(p.get("s"), 0, 99)),
-		d = p.get("d") == 1.0, hl = int(num.call(p.get("hl"), 0, 17)), w = int(num.call(p.get("w"), 0, Fleet.MANY)), hand = p.get("t") == 1.0, b = p.get("b") == 1.0, k = hit, o = o, x = ask, v = p.v.slice(0, SIZE).map(func(x: Variant) -> float: return num.call(x, -2000, 2000))}
+		d = p.get("d") == 1.0, hl = int(num.call(p.get("hl"), 0, 17)), w = int(num.call(p.get("w"), 0, Fleet.MANY)), hand = p.get("t") == 1.0, b = p.get("b") == 1.0, f = int(num.call(p.get("f"), 0, 1e6)), k = hit, o = o, x = ask, v = p.v.slice(0, SIZE).map(func(x: Variant) -> float: return num.call(x, -2000, 2000))}
 
 func hear(p: Dictionary) -> void:
 	news = p

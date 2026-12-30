@@ -28,8 +28,12 @@ var lean := Vector3.UP
 var others: Array = [] ## other people's buggies, as positions
 var wheel: Node3D
 var _wheels: Array[Array] = []
+const TOOT := .22 ## seconds a horn sounds at least, however short the press
+var _horn: AudioStreamPlayer3D
+var _blow := 0.0 ## seconds for which it still sounds
 
 func _ready() -> void:
+	set_process(false) # only while the horn sounds
 	var m: Node3D = load("res://assets/meshes/buggy.scn").instantiate()
 	add_child(m)
 	var bag: Node3D = load("res://assets/meshes/bag.scn").instantiate()
@@ -38,6 +42,35 @@ func _ready() -> void:
 	Dash.fit(self)
 	wheel = m.find_child("sw", true, false)
 	for i in 4: _wheels.append([m.find_child("h%d" % i, true, false), m.find_child("w%d" % i, true, false)])
+
+## Sounds the horn for this long. Asked again before that is over, it runs on.
+func honk(secs := TOOT) -> void:
+	if not _horn:
+		_horn = Sfx.horn()
+		_horn.position = Vector3(0, .6, -1.1)
+		add_child(_horn)
+	_blow = maxf(_blow, secs)
+	if not _horn.playing or not is_processing():
+		_loud(1)
+		_horn.pitch_scale = .93
+		_horn.play()
+	set_process(true)
+
+func _loud(k: float) -> void: # from 0 to 1. Near by it is the limit that counts, not the volume
+	_horn.volume_linear = maxf(k, 0)
+	_horn.max_db = linear_to_db(maxf(k, .001) * Sfx.HORN)
+
+func honking() -> bool: return is_processing()
+
+func _process(dt: float) -> void:
+	_blow -= dt
+	if _blow <= 0: # it dies away in a moment
+		_blow = 0
+		_loud(_horn.volume_linear - dt / .05)
+		if _horn.volume_linear <= .001: _horn.stop(); set_process(false)
+	else:
+		_loud(1)
+		_horn.pitch_scale = lerpf(_horn.pitch_scale, 1.0, 1 - exp(-dt * 40)) # the discs take a moment to get going
 
 func paint(c: Color) -> void:
 	for m: MeshInstance3D in find_children("*", "MeshInstance3D", true, false):

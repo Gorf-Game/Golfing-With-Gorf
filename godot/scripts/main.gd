@@ -2207,6 +2207,7 @@ func new_buggy() -> Buggy:
 	b.stepped_out.connect(_step_out)
 	return b
 
+var _tooting := false
 var aboard := "" ## whose buggy you are a passenger in
 
 ## The buggy you sit in, your own or a friend's.
@@ -2595,6 +2596,10 @@ func _show(dt: float) -> void:
 	contour += ((1.0 if read else 0.0) - contour) * (1 - exp(-dt * (5 if read else 8)))
 	world.follow(cam, at, contour)
 	if phase in ["swing", "back"] or phase == "wait" and sw.done: hud.feedback.follow(sw)
+	var horn: bool = phase == "drive" and not paused and Keys.down("horn") # the passenger can reach it too
+	if horn: cart().honk(maxf(.06, dt * 2) if _tooting else Buggy.TOOT)
+	_tooting = horn
+	if party.on: party.honk(horn)
 	if aboard: Sfx.motor(_cart_v if not paused else 0.0, false, false, false)
 	else: Sfx.motor(absf(buggy.v) if phase == "drive" and not paused else 0.0, buggy.boost > 0, buggy.air, buggy.drift != 0)
 	Sfx.stream(Course.heard(eye))
@@ -2629,7 +2634,7 @@ func _show(dt: float) -> void:
 		var b := buggy
 		hud.track.modulate.a = 1.0 if b.drift else 0.0
 		hud.set_fill(b.charge / Buggy.BOOST[1])
-		hud.gauge.text = ("Let go for a big boost" if b.charge > Buggy.BOOST[1] else "Let go to boost" if b.charge > Buggy.BOOST[0] else "Drifting") if b.drift else Keys.fill("{walk} to drive, {ride} to get out") if absf(b.v) < .5 else "%d mph" % roundi(absf(b.v) * 2.237)
+		hud.gauge.text = ("Let go for a big boost" if b.charge > Buggy.BOOST[1] else "Let go to boost" if b.charge > Buggy.BOOST[0] else "Drifting") if b.drift else Keys.fill("{walk} to drive, {horn} for the horn, {ride} to get out") if absf(b.v) < .5 else "%d mph" % roundi(absf(b.v) * 2.237)
 	elif walking and (airborne or vel.length() > 7.6): hud.gauge.text = "%d mph" % roundi(vel.length() * 2.237)
 	elif walking and party.sides.have_hit() and party.open(hole): hud.gauge.text = party.wait_words()
 	elif walking: hud.gauge.text = (("Click to hit balls" if Course.mats else "Click to tee off" if party.open(hole) else "Waiting for the others") if in_hand else "Click to line up") if near_ball() and party.my_turn() else party.wait_words() if near_ball() else Keys.fill("{ride} to ride with ") + party.named(_lift) if _lift else Keys.fill("{ride} to drive") if buggy.gap(P.x, P.z) < 4 else (Keys.fill("{go} to go to %s, {call} for the buggy") % ("your mat" if Course.mats else "the tee" if in_hand else "your ball") if party.may_jump() else Keys.fill("Go to %s, {call} for the buggy") % ("your mat" if Course.mats else "the tee" if in_hand else "your ball"))
