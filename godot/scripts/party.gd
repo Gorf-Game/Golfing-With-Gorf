@@ -617,7 +617,7 @@ func _tell() -> void:
 	var o: Vector2 = m.stance(m.from if m.played() else Vector2(b.x, b.z))
 	var at: Vector3 = m.P if walking else m.eye
 	var v := [at.x, -m.duck if m.duck > 0 else m.lift(), at.z, m.yaw if walking else m.aim, m.tilt if walking else m.pitch, b.x, -50.0 if m.drop > 0 else b.y, b.z, m.buggy.x, m.buggy.y, m.buggy.z, m.buggy.yaw, m.buggy.steer, m.sw.a, m.sw.hand, m.step, m.aim, m.sw.off, o.x, o.y]
-	net.tell({"p": {"r": _round, "h": how, "c": m.club, "s": m.strokes, "q": m.aboard, "w": fleet.mine + 1 if fleet.mine >= 0 and (how == 3 and not m.aboard or fleet.carts[fleet.mine].loose) else 0, "y": roundf(m.longest * Course.YD), "d": 1 if m.phase == "done" else 0, "hl": m.hole, "t": 1 if m.in_hand and how >= 2 else 0, "b": 1 if _busy() else 0, "f": honks, "k": hit.map(_short), "o": m.scores, "x": _ask, "v": v.map(_short)}})
+	net.tell({"p": {"r": _round, "h": how, "c": m.club, "s": m.strokes, "q": m.aboard, "w": fleet.mine + 1 if fleet.mine >= 0 and (how == 3 and not m.aboard or fleet.carts[fleet.mine].loose) else 0, "y": roundf(m.longest * Course.YD), "d": 1 if m.phase == "done" else 0, "hl": m.hole, "t": 1 if m.in_hand and how >= 2 else 0, "b": 1 if _busy() else 0, "f": honks, "u": 1 if m.held.card_up else 2 if m.held.scope_up else 0, "k": hit.map(_short), "o": m.scores, "x": _ask, "v": v.map(_short)}})
 
 ## The colour of their place in the group, unless somebody who came before them has it.
 func _colour(place: int) -> int:
@@ -663,6 +663,7 @@ func _process(dt: float) -> void:
 		var raw: Dictionary = net.known[id].pres.p
 		if not is_same(o.raw, raw):
 			o.raw = raw
+			if p.u == 1 and o.news.get("u", 0) != 1 and not main.held.card_up: main.print_card()
 			_note(o, p)
 			o.hear(p)
 		o.shared = fleet.on
@@ -671,7 +672,7 @@ func _process(dt: float) -> void:
 		o.steers = o.cart != null and not p.q and fleet.on and fleet.mover(p.w - 1) == id
 		if p.h == 3 and p.q == net.me and not o.rode: main.hud.say("", "%s got in" % o.title, 1.8)
 		o.rode = p.h == 3 and p.q == net.me
-		o.tick(dt, main.cam, not main.held.looking() and not main.held.card_up)
+		o.tick(dt, main.cam, not main.held.looking() and not main.held.card_up, main.held.looking())
 		if not sides.shows(id): o.ball.visible = false; o._mark.visible = false
 		if not o.v: continue
 		var under: bool = o.ball.visible and o.ball.position.y < Course.level(o.ball.position.x, o.ball.position.z) and Course.is_wet(o.ball.position.x, o.ball.position.z)

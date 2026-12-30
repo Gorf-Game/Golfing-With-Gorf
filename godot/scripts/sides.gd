@@ -152,6 +152,11 @@ func mate_hits() -> bool:
 
 ## Whether to show the ball this player says they have. Your team's is on the ground only once.
 func shows(id: String) -> bool:
+	if on() and mode == ALTERNATE and not is_mate(id): # two of the other team have the same ball too: whoever hits it, or else who hit it last
+		var ids := members(of(id))
+		var now := ids.filter(_busy)
+		var last: String = newest(of(id)).get("by", "")
+		return id == (now[0] if now else last if last in ids else ids[0]) if ids else true
 	return not is_mate(id) or _busy(id) or mode >= SCRAMBLE and not tried_by(id, ball).is_empty()
 
 ## You have hit in this round of a scramble.

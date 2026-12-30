@@ -32,6 +32,9 @@ var ground := Callable() ## how high the ground is at x, z, for whoever does not
 var _sole := 0.0 ## how thick the soles are left out of the model
 var _plant: Array[Dictionary] = [{}, {}] ## where each foot stands
 var missed := [0.0, 0.0] ## how far each wrist is from where it should be
+var takes: Array[Dictionary] = [{}, {}] ## what each hand takes out: pose, where it belongs (see _spot) and how far it is there, 0 to 1
+var kept_at: Array[Transform3D] = [Transform3D.IDENTITY, Transform3D.IDENTITY] ## and where that thing is now
+var _tips := {} ## where the finger tips are in a hand that holds such a thing
 var _last: Array = [] ## what put() was last asked, to do it again when a hand lets go
 
 func _init() -> void:
@@ -432,6 +435,12 @@ func _lay() -> Array[Vector3]:
 			for go in 2:
 				_two("upperarm_" + sd, "lowerarm_" + sd, "hand_" + sd, h.origin, _last[8][i], Vector3.FORWARD)
 				h = _hand(i, holds[i], _pos["lowerarm_" + sd])
+		var t := takes[i]
+		if t: # from wherever the hand was, round in front of the body, to where the thing is held
+			var thing := _spot(t, front, lean); var there: Transform3D = thing * t.get("at", Transform3D.IDENTITY) * _on_thing(i, t.pose)
+			h = Transform3D(_mix(h.basis, there.basis, t.much), h.origin.lerp(there.origin, t.much) + front * sin(t.much * PI) * .10 * _k)
+			kept_at[i] = h * there.affine_inverse() * thing
+			pole = -up - front * .25 + x * (-1 if i == 0 else 1) * (.55 if t.pose == "hold" else .30)
 		_two("upperarm_" + sd, "lowerarm_" + sd, "hand_" + sd, h.origin, pole, Vector3.FORWARD)
 		_rot["hand_" + sd] = h.basis
 		missed[i] = h.origin.distance_to(_pos["hand_" + sd])
@@ -441,7 +450,7 @@ func _lay() -> Array[Vector3]:
 		_rot["upperarm_tw_" + sd] = free; _pos["upperarm_tw_" + sd] = _pos["upperarm_" + sd]
 		var f: Vector3 = (_pos["hand_" + sd] - _pos["lowerarm_" + sd]).normalized()
 		_rot["lowerarm_tw_" + sd] = Basis(f, clampf(_round_axis(h.basis * _rot["lowerarm_" + sd].transposed(), f), -1.9, 1.9)) * _rot["lowerarm_" + sd]; _pos["lowerarm_tw_" + sd] = _pos["lowerarm_" + sd]
-		_fingers(i, h, _how if _grips[i] else "rest")
+		_fingers(i, h, _how if _grips[i] else "rest", t.get("pose", ""), t.get("much", 0.0))
 		# the legs
 		var st := _plant[i]
 		_bend("thigh_" + sd)
@@ -454,12 +463,45 @@ func _lay() -> Array[Vector3]:
 	head.transform = Transform3D(_rot["Head"] * Basis(up, PI), _pos["Head"] + _rot["Head"] * Vector3(0, .10, .02) * _k)
 	return [holds[0].origin, holds[1].origin]
 
-func _fingers(i: int, h: Transform3D, how: String) -> void:
+## Where a thing is held: the rangefinder at the eye on its side, the card in front of the chest, turned up to the face. It looks along -z, as in your own hands.
+func _spot(t: Dictionary, front: Vector3, lean: Vector3) -> Transform3D:
+	var eyes: AABB = _parts["eyes"].mesh.get_aabb(); var eye := Vector3(0, eyes.get_center().y, eyes.end.z)
+	if t.pose == "hold":
+		eye.x = eyes.size.x * .29 * t.side
+		return Transform3D(_rot["Head"] * Basis(Vector3.UP, PI), _pos["Head"] + _rot["Head"] * ((eye - _at["Head"] + Vector3(0, -.016, .086)) * _k))
+	var left := lean.cross(front)
+	var from: Vector3 = _pos["neck_01"] + _turn(Vector3.BACK, Vector3.UP, front, lean) * ((eye - _at["neck_01"]) * _k)
+	var mid: Vector3 = from + (front * (.33 + maxf(fat, 0) * .05) - lean * .34 + left * t.side) * _k
+	var z: Vector3 = (from - mid).normalized()
+	return Transform3D(Basis(-left, z.cross(-left), z), mid)
+
+## How a hand lies on a thing it holds, seen from that thing: as your own does, with its finger tips in the same place whatever its size.
+func _on_thing(i: int, pose: String) -> Transform3D:
+	var f := Vector3(-1 if i == 0 else 1, 1, 1); var q: Array = HeroArm.WRISTS[pose]; var sd := SIDE[i]
+	var r := _turn(Vector3(-f.x, 0, 0), Vector3.UP, q[1] * f, q[2] * f)
+	var key := [pose, i, woman, _k]
+	if not key in _tips:
+		_rot["hand_" + sd] = r; _pos["hand_" + sd] = Vector3.ZERO
+		_fingers(i, Transform3D(r, Vector3.ZERO), pose)
+		_tips[key] = _pos["thumb_04_leaf_" + sd] if pose == "pinch" else (_pos["thumb_04_leaf_" + sd] + _pos["index_04_leaf_" + sd]) / 2
+	return Transform3D(r, HeroArm.TIPS[pose] * f + (Vector3(-.012, -.010, .004) * f if pose == "hold" else Vector3.ZERO) - _tips[key])
+
+## The armpit on a side, where a club can be tucked, and the way the chest faces.
+func armpit(i: int) -> Transform3D:
+	var b: Basis = _rot["spine_03"]
+	return Transform3D(b, _pos["upperarm_" + SIDE[i]] + b * Vector3(-.035 if i == 0 else .035, -.17, .0) * _k)
+
+func _fingers(i: int, h: Transform3D, how: String, to := "", much := 0.0) -> void:
 	var sd := SIDE[i]
 	var e := 1.0 if i == 0 else -1.0
 	var hold := _hold(i) if how == "grip" else {splay = SPLAY.get(how, 0.0), curl = CURL[how], thumb = THUMB[how + "_woman" if woman and how + "_woman" in THUMB else how]}
+	var fan := 1.0 if how in SPLAY else 0.0
+	if to: # on their way to hold something else
+		var a := hold; hold = {splay = a.splay * (1 - much), curl = [], thumb = []}; fan *= 1 - much
+		for k in 4: hold.curl.append(range(3).map(func(q: int) -> float: return lerpf(a.curl[k][q], CURL[to][k][q], much)))
+		for q in 3: hold.thumb.append((a.thumb[q] as Vector3).normalized().slerp((THUMB[to][q] as Vector3).normalized(), much))
 	for k in 4:
-		for q in 3: _bend("%s_0%d_%s" % [FINGERS[k], q + 1, sd], _rot[_parent["%s_0%d_%s" % [FINGERS[k], q + 1, sd]]] * Basis(Vector3.UP, e * deg_to_rad(hold.splay + FAN[k]) if q == 0 and how in SPLAY else 0.0) * Basis(Vector3.BACK, -e * deg_to_rad(hold.curl[k][q])))
+		for q in 3: _bend("%s_0%d_%s" % [FINGERS[k], q + 1, sd], _rot[_parent["%s_0%d_%s" % [FINGERS[k], q + 1, sd]]] * Basis(Vector3.UP, e * deg_to_rad(hold.splay + FAN[k]) * fan if q == 0 else 0.0) * Basis(Vector3.BACK, -e * deg_to_rad(hold.curl[k][q])))
 		_bend(FINGERS[k] + "_04_leaf_" + sd)
 	for q in 3:
 		var n := "thumb_0%d_%s" % [q + 1, sd]; var next := "thumb_0%d%s_%s" % [q + 2, "_leaf" if q == 2 else "", sd]
