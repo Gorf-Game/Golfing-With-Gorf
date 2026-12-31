@@ -56,7 +56,8 @@ func _ready() -> void:
 				if Ball.CLUBS[i].putt: continue
 				var say: Vector3 = g.landing(); var far: float = Vector2(say.x - g.ball.x, say.z - g.ball.z).length() * Course.YD
 				if OS.get_cmdline_user_args(): print(lie, " ", g.bat().n, " ", far, " ", g.lie_slope())
-				var flat := hit(Ball.shaped(i, k), lie); if k in ["flop", "splash"] or k == "normal" and lie != "sand": off = maxf(off, absf(far - flat.y) / maxf(flat.y, 30))
+				var flat := hit(Ball.shaped(i, k), "fairway"); # what the lie takes is not in the marker
+				if k in ["flop", "splash"] or k == "normal" and lie != "sand": off = maxf(off, absf(far - flat.y) / maxf(flat.y, 30))
 	fail(off < .45, "the marker follows the shot you choose (hills change the high ones by up to %d%%)" % roundi(off * 100))
 	# the key
 	g.ball.x = spots.fairway.x; g.ball.z = spots.fairway.y; g.lined = {}; g.setup(); g.set_club(10); g.set_shot("normal"); var got := []

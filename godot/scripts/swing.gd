@@ -334,6 +334,7 @@ func strike(ball: Ball, aim: float, uphill: float, across: float, lie: String, m
 	ball.rolled = 0
 	ball.still = 0
 	var note := ""
+	var gone := 0 ## percent of its power that the lie took
 	if not putt:
 		var shape := ""
 		if absf(q) >= .12:
@@ -348,8 +349,8 @@ func strike(ball: Ball, aim: float, uphill: float, across: float, lie: String, m
 		if absf(spin.x) > .12: note += ", with spin to the " + ("right" if spin.x > 0 else "left")
 		if absf(spin.y) > .12: note += (" and " if absf(spin.x) > .12 else ", with ") + ("extra run" if spin.y > 0 else "backspin")
 		if bad > 0:
-			var gone := roundi((1 - Ball.share(club, lie) * lost) * 100)
+			gone = roundi((1 - Ball.share(club, lie) * lost) * 100)
 			note = {"rough": "The rough took %d%%", "deep": "The long grass grabbed the club and took %d%%", "desert": "The desert floor took %d%%", "sand": "The sand took %d%%"}[lie] % gone + ("" if note.ends_with("quare face") else ". " + note)
 		note = "Swing speed %d%%. %s" % [roundi(rate * 100), note]
 	var perfect_hit := not putt and perfect(rate) and absf(own) < .12 and poor < .3
-	return {pure = pure, perfect = perfect_hit, eff = eff, launch = rad_to_deg(la), u = maxf(u, poor), thin = poor, note = note, start = rad_to_deg(dir - to.x - aim), tilt = lean, path_tilt = path_tilt, hard_tilt = hard_tilt, slope_tilt = slope_tilt, pushed = pushed, lie_tilt = grab, spin_tilt = chosen.y}
+	return {gone = gone, pure = pure, perfect = perfect_hit, eff = eff, launch = rad_to_deg(la), u = maxf(u, poor), thin = poor, note = note, start = rad_to_deg(dir - to.x - aim), tilt = lean, path_tilt = path_tilt, hard_tilt = hard_tilt, slope_tilt = slope_tilt, pushed = pushed, lie_tilt = grab, spin_tilt = chosen.y}
