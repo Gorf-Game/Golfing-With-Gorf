@@ -11,7 +11,7 @@ const FADE := .35
 const TIPS := [
 	"The landing marker ignores wind and side slopes. Read how the ball lies and allow for them.",
 	"Hold {crouch} behind a putt to read the green from low down.",
-	"Press {practice} over the ball for practice swings. They do not count.",
+	"Press {practice} for practice swings, over the ball or while others play. They do not count.",
 	"Hold right click for the rangefinder. It allows for the slope.",
 	"Hold {shot} for a flop, splash, punch or bump and run.",
 	"Hold {spin} and move the mouse to choose your spin.",
