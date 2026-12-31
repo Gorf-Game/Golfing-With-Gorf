@@ -7,6 +7,13 @@ const HALVED := -1
 const GAVE := -1
 const GIVEN := -2
 
+## What a hole without a score counts for on the leaderboards. Conceding costs a triple bogey, or two more than you had if that is worse (George's rule), so that it never pays.
+## If the hole was given to you, it is what you would most likely have taken: one more from within five feet, two from within twenty yards, three from further, and off the green never better than par.
+static func stand_in(what: int, strokes: int, par: int, far: float, green: bool) -> int:
+	if what == GAVE: return maxi(par + 3, strokes + 2)
+	var n := strokes + (1 if far <= 1.524 else 2 if far <= 18.288 else 3)
+	return n if green else maxi(n, par)
+
 ## all: the scores of each player, 0 for a hole they were not there for. by: who won each hole. end: when it was decided, {who, up, left}, or empty.
 static func holes(all: Array, count := 18) -> Dictionary:
 	var won: Array[int] = []

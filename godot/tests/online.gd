@@ -55,6 +55,18 @@ func _ready() -> void:
 	await play(3, true); ok(not g.fair and (await o.best(0)).rows.filter(func(q: Dictionary) -> bool: return q.me)[0].s == 72, "a round with a hole played again does not count: " + g.hud.round_end._note.text)
 	g._save(); g.fair = true; g._load(); ok(g.rounds[0].fair == false, "and that is remembered")
 	o.finished(3, 80); await settle(); ok((await o.best(3)).rows.any(func(q: Dictionary) -> bool: return q.me and q.s == 80) and (await o.best(0)).rows.any(func(q: Dictionary) -> bool: return q.me and q.s == 72), "each course has its own best")
+	# conceded holes
+	var sat := func(what: int, n: int, par: int, feet: float, green: bool) -> int: return Tally.stand_in(what, n, par, feet * .3048, green)
+	ok(sat.call(Tally.GAVE, 2, 4, 9, true) == 7 and sat.call(Tally.GAVE, 5, 4, 9, true) == 7 and sat.call(Tally.GAVE, 8, 4, 9, true) == 10, "conceding is a triple bogey, or two more if that is worse")
+	ok(sat.call(Tally.GIVEN, 3, 4, 3, true) == 4 and sat.call(Tally.GIVEN, 2, 4, 3, true) == 3 and sat.call(Tally.GIVEN, 3, 4, 20, true) == 5 and sat.call(Tally.GIVEN, 3, 4, 90, true) == 6, "a hole given to you is what you would have taken from there")
+	ok(sat.call(Tally.GIVEN, 0, 5, 1500, false) == 5 and sat.call(Tally.GIVEN, 4, 4, 300, false) == 7, "but never better than par from off the green")
+	for what: int in [Tally.GAVE, Tally.GIVEN]:
+		g._timers.clear(); g._menu("fresh"); g._timers.clear(); g.stood.clear(); g.scores.assign([4, 4, Tally.GAVE, 4, 4, 4, 4, 4, 4, 4, 4, 4, 4, 4, 4, 4, 4]); g.stood[2] = 7
+		g.hole = 17; g.new_hole(); g.in_hand = false; g.ball.x = Course.pin.x + 1; g.ball.z = Course.pin.y; g.strokes = 2; g._without_score(what); g._timers.clear(); g.hud.round_end.visible = true; await settle()
+		var due: int = 64 + 7 + (Course.holes[17].par + 3 if what == Tally.GAVE else 3)
+		ok(g.board_total() == due and g.hud.round_end._note.text.contains("as %d" % due) and not o.waiting.has("Low Sun"), "a round with conceded holes is sent: " + g.hud.round_end._note.text)
+		if what == Tally.GAVE: await snap("conceded")
+	ok(g.scores[-1] == Tally.GIVEN and g.scores[2] == Tally.GAVE, "and the scorecard still has no score for them"); g.stood.clear(); ok(g.board_total() == 0, "a hole you were not there for does not count")
 	# another computer
 	var p := Online.new(); add_child(p); p.forget(); var first := o.code
 	ok(await p.join(mine.to_upper()) != "", "nobody else gets the name"); ok(await p.come_back(mine, "ABCD-EFGH-JKLM-NPQR") != "" and not p.known(), "nor with a wrong code")

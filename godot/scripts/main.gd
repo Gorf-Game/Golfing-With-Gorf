@@ -30,6 +30,7 @@ var party: Party
 var rounds: Array[Dictionary] = [] ## for each course, your own round there: scores, mid (see _part_way), wind (see weather) and the totals of finished rounds
 var weather := 0 ## what the wind of your own round comes from: see blow. A group has its own, Party.g.w
 var fair := false ## this round can go on the leaderboards: you have played it from the first hole, and no hole twice
+var stood := {} ## hole: what it counts for on the leaderboards, where a concession ended it before you had holed out
 var online := Online.new()
 var career: Career ## writes down what you do, for your career statistics
 var home := 0 ## the course you chose, which a game with others may take you away from
@@ -225,6 +226,7 @@ func _begin() -> void:
 	var pairs: bool = party.sides.on() and party.sides.mode == Sides.ALTERNATE
 	party.fleet.begin((party.at_will() or pairs) and not Course.mats, pairs)
 	fair = hole == 0
+	stood.clear()
 	career.join()
 	restart()
 	_introduce()
@@ -1721,12 +1723,26 @@ func _holed() -> void:
 	if scores.size() == 18 and scores.min() > 0 and not party.sides.on(): # what a team scored is not your own best round
 		totals.append(total())
 		if totals.size() > 200: totals = totals.slice(-200)
-		if fair: online.finished(Course.id, total())
 		career.round_done()
+	_post()
 	_save()
 	drop = .001
 	Sfx.play("cup", .8)
 	_come_back(_finish, 1.5 if chase.on else .9)
+
+## A whole round goes to the leaderboards.
+func _post() -> void:
+	if fair and not party.sides.on() and board_total() > 0: online.finished(Course.id, board_total())
+
+## Your round as the leaderboards count it, conceded holes and all, or 0 if it is not a whole one.
+func board_total() -> int:
+	if scores.size() < 18: return 0
+	var sum := 0
+	for i in 18:
+		var n: int = scores[i] if scores[i] > 0 else stood.get(i, 0)
+		if n <= 0: return 0
+		sum += n
+	return sum
 
 func total() -> int:
 	return scores.reduce(func(a: int, b: int) -> int: return a + maxi(b, 0), 0)
@@ -1788,10 +1804,11 @@ func _round_page() -> void:
 
 ## What became of your round on the leaderboards.
 func _sent_words() -> String:
-	if not Online.on() or party.sides.on() or scores.size() < 18 or scores.min() <= 0: return ""
+	if not Online.on() or party.sides.on() or board_total() <= 0: return ""
 	if not fair: return "It does not count for the leaderboards, as you played a hole again or started before they were there."
 	if not online.known(): return "Join the leaderboards to add this round."
-	return "It is on its way to the leaderboards." if online.waiting.has(Online.board(Course.id)) else "Sent to the leaderboards."
+	var n := " as %d, with a score for the conceded holes" % board_total() if scores.min() < 0 else ""
+	return "It is on its way to the leaderboards%s." % n if online.waiting.has(Online.board(Course.id)) else "Sent to the leaderboards%s." % n
 
 var ended := -9.0 ## when your last hole ended
 const HOLD := 1.5 ## seconds to hold the key before the hole is conceded
@@ -1818,9 +1835,11 @@ func _concede(dt: float) -> void:
 ## The hole ends for you without holing out: you conceded it, or it was given to you.
 func _without_score(n: int) -> void:
 	conceding = 0
+	stood[scores.size()] = Tally.stand_in(n, strokes, here().par, Course.hyp(ball.x - Course.pin.x, ball.z - Course.pin.y), Course.surface(ball.x, ball.z) == "green" and not in_hand)
 	scores.append(n)
 	career.hole_done(n)
 	party.sides.holed()
+	_post()
 	_finish()
 
 ## A partner has played your team's ball, or the team has picked one: it lies there now, and everyone goes on from it. See Sides.
