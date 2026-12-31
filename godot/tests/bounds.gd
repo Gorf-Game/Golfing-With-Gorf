@@ -27,6 +27,10 @@ func _ready() -> void:
 					if d < far: far = d; near = i
 				var r := room(x, z); var k := "%s by the %s of hole %d" % [s, "tee" if s == "tee" else "green", near + 1]
 				if r < ROOM[s] * (.45 if Course._outside else 1.0) and r < least.get(k, [99])[0]: least[k] = [r, x, z]
+		for h: Dictionary in Course.holes: # nor may a bunker reach into a tee
+			for i in 81:
+				var x: float = h.tx + (i % 9 - 4) * 1.4; var z: float = h.tz + (i / 9 - 4) * 1.4
+				if Course.d_tee_of(h, x, z) < 0 and Course.d_bunker(x, z) < .5: least["bunker on the tee of hole %d" % h.n] = [0, x, z]
 		for k: String in least: print("FAIL %s: %s, %d m from out of bounds at %d, %d" % [Course.about.name, k, least[k][0], least[k][1], least[k][2]]); bad += 1
 		if not least: print("ok   ", Course.about.name)
 	print("problems: ", bad); get_tree().quit(mini(bad, 1))
