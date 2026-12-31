@@ -311,6 +311,9 @@ func _pose(dt: float) -> void:
 		var at := func(t: float) -> Vector3: return r0 * cos(t) + back * sin(t)
 		var hn: Vector3 = s + at.call(clampf(lerpf(a, hand, .35) * (.95 if putt else .62), -2.3, 2.2)) * (.60 if putt else .64) - back.cross(r0).normalized() * (.09 if putt else .14) # the arms hang, so the hands are below the line from the shoulders to the ball
 		tip = s + at.call(a) * length
+		var low: Vector3 = (hn - (o - R * (rc + .02) - F * .055)) * minf(body.tall - 1, 0) * smoothstep(.4, 1.8, absf(lerpf(a, hand, .35))) # somebody short cannot reach as high at either end of the swing
+		hn += low
+		tip += low
 		_dir = (tip - hn).normalized()
 		_right = R
 		held = hn
