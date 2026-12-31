@@ -828,9 +828,9 @@ func show_shots(all: Array, now: String) -> void:
 
 var _practice: Label
 ## Says that your swings do not count, or how to have one that does not.
-func show_practice(on: bool, aiming: bool) -> void:
-	_practice.modulate.a = 1.0 if on or aiming and Keys.now.practice else 0.0 # it keeps its place, so nothing jumps
-	_practice.text = Keys.fill("PRACTICE SWING ON: the ball stays put. {practice} to play for real" if on else "{practice}: practice swing")
+func show_practice(on: bool, may: bool, loose := false) -> void:
+	_practice.modulate.a = 1.0 if on or may and Keys.now.practice else 0.0 # it keeps its place, so nothing jumps
+	_practice.text = Keys.fill(("PRACTICE SWING ON. {practice} or walk to stop" if loose else "PRACTICE SWING ON: the ball stays put. {practice} to play for real") if on else "{practice}: practice swing")
 	_practice.label_settings.font_color = Feedback.WARN if on else PALE
 
 func set_club(i: int) -> void:

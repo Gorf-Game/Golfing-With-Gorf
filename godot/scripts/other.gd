@@ -319,7 +319,7 @@ func _pose(dt: float) -> void:
 		# the head stays down through the strike, then comes up and goes with the ball
 		var flown := m * Vector3(v[BX], v[BY], v[BZ])
 		var eye := s + up * .22
-		var after := F if news.hand or v[BY] < -30 or flown.distance_to(o) < .5 else (flown - eye).normalized()
+		var after := F if news.hand or not news.get("b", true) or v[BY] < -30 or flown.distance_to(o) < .5 else (flown - eye).normalized()
 		if after.dot(F) < -.2: after = F
 		var watch := (o - eye).normalized().slerp(after, smoothstep(.5, 1.5, -a))
 		_gaze = watch if _gaze == Vector3.ZERO or _gaze.dot(watch) < -.9 else _gaze.slerp(watch, 1 - exp(-dt * 6)).normalized()

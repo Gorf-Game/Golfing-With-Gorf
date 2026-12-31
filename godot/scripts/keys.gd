@@ -9,7 +9,7 @@ const ALL := {
 	forward = ["Forward", KEY_W, 3], back = ["Back", KEY_S, 3], left = ["Left", KEY_A, 3], right = ["Right", KEY_D, 3],
 	run = ["Run", KEY_SHIFT, 3], jump = ["Jump, drift, or step up to the ball", KEY_SPACE, 3], go = ["Go to your ball or the next tee", KEY_F, 3],
 	ride = ["Get in or out of the buggy", KEY_E, WALK], call = ["Call the buggy over", KEY_B, 3], horn = ["Horn, in the buggy (hold)", KEY_H, WALK], map = ["Full map", KEY_M, 3],
-	next = ["Next club", KEY_E, PLAY], prev = ["Previous club", KEY_Q, PLAY], putter = ["Putter", KEY_P, 3], spin = ["Spin (hold)", KEY_C, PLAY], crouch = ["Crouch, or slide at a run (hold)", KEY_C, WALK], shot = ["Shot type (hold)", KEY_X, PLAY], practice = ["Practice swing on or off", KEY_T, PLAY],
+	next = ["Next club", KEY_E, PLAY], prev = ["Previous club", KEY_Q, PLAY], putter = ["Putter", KEY_P, 3], spin = ["Spin (hold)", KEY_C, PLAY], crouch = ["Crouch, or slide at a run (hold)", KEY_C, WALK], shot = ["Shot type (hold)", KEY_X, PLAY], practice = ["Practice swing on or off", KEY_T, 3],
 	range = ["Rangefinder", KEY_G, 3], card = ["Scorecard", KEY_TAB, 3], concede = ["Concede the hole in match play (hold)", KEY_K, 3], restart = ["Restart the hole", KEY_R, 3],
 	mute = ["Sound on or off", KEY_N, 3], fps = ["Frame rate counter", KEY_F3, 3], full = ["Full screen", KEY_F11, 3]}
 const FIXED := [KEY_ESCAPE, KEY_UP, KEY_DOWN, KEY_LEFT, KEY_RIGHT, KEY_0, KEY_1, KEY_2, KEY_3, KEY_4, KEY_5, KEY_6, KEY_7, KEY_8, KEY_9, KEY_META]
