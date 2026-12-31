@@ -89,7 +89,7 @@ func alternate() -> void:
 	put(2, 0, 1, 190, true); t(.3); same(lie.call(), [false, true], "and is not left on the ground when Cat hits it")
 	put(2, 0, 1, 190); t(.3)
 	fail(not g.party.my_turn(), "not you"); g.walk(Callable()); t(1); barred("on your partner's shot"); same(g.party.wait_words(), "Ann plays this shot", "it says who"); await snap("alt-wait")
-	put(0, 0, 1, 200, true); t(.3); barred("while your partner does"); fail(not g._ball_mesh.visible and g.party.players[ids[0]].ball.visible, "you see the ball your partner hits"); same(g.party.turn().busy, true, "nobody plays meanwhile")
+	put(0, 0, 1, 200, true); t(.3); barred("while your partner does"); fail(not g._ball_mesh.visible and g.party.players[ids[0]].ball.visible, "you see the ball your partner hits"); g.P.x += 30; t(.1); same(g.hud.goal, Vector2.INF, "with no arrow to where it lay"); g.P.x -= 30; same(g.party.turn().busy, true, "nobody plays meanwhile")
 	put(0, 0, 2, 60); ball(0, [], 2, 60); t(.2)
 	fail(at(60) and g.strokes == 2 and g.shots.size() == 2 and g.phase == "roam", "the ball is where your partner put it"); fail(g._ball_mesh.visible and not g.party.players[ids[0]].ball.visible, "and lies there once")
 	same(who(), "Cat", "the other team is further away, and it is Cat's shot"); barred("on their shot"); ball(2, [], 2, 40); same(who(), "Me", "then it is your turn again"); same(g.hud.small.text, "Ann hit it 164 yd. 66 yd to the pin", "with where the ball lies")

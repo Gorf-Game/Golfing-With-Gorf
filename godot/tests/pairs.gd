@@ -63,7 +63,7 @@ func step() -> void:
 			var c := f.carts[s.mine()]; g.P = Vector3(c.x - 1.2, g.P.y, c.z); g.buggy = c; g.ride(); drives += 1; _out = g.time + 1.5
 		if g.phase == "drive": # your partner may have been at the wheel first
 			if not g.aboard: g.buggy.drive(1.0 / 60, 1, .2, false)
-			if g.time > _out: g.buggy.halt(); g._get_off() if g.aboard else g._step_out()
+			if g.time > _out: g._get_off() if g.aboard else g._step_out()
 	match g.phase:
 		"roam": if g.party.open(h) and g.party.my_turn(): key(KEY_F)
 		"aim":
