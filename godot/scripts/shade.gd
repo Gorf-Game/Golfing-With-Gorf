@@ -23,9 +23,10 @@ func wear(l: Look) -> void:
 	for o: GeometryInstance3D in body.find_children("*", "GeometryInstance3D", true, false): o.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_SHADOWS_ONLY
 	for n: String in ["eyes", "brows"]: if n in (body as Hero)._parts: (body as Hero)._parts[n].visible = false # inside the outline of the head
 
-## On your feet. up is how high they are, or below 0 how far your eyes have come down.
-func stand(x: float, z: float, yaw: float, up: float) -> void:
+## On your feet. up is how high they are, or below 0 how far your eyes have come down. steps: how many pairs of steps you have taken, so that you hear a foot as it comes down.
+func stand(x: float, z: float, yaw: float, up: float, steps: float) -> void:
 	news.h = 2; v[X] = x; v[Z] = z; v[YAW] = yaw; v[PITCH] = 0.0; v[LIFT] = up if up > 0 else up / .6
+	gait.led = true; gait.phase = fposmod(steps, 1)
 	_pose(maxf(get_process_delta_time(), .004))
 	for n: Node3D in [_shaft, _grip] + _clubs: n.visible = false # you do not see one while you walk either
 

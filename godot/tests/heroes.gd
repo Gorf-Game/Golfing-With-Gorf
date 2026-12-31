@@ -58,7 +58,8 @@ func _ready() -> void:
 		if wanted("stroll_" + who): # standing, two steps of a walk, two of a run, and a left-hander
 			for q: Array in [[0.0, 0.0], [3.0, .8], [3.0, 2.4], [7.0, .8], [7.0, 2.4], [3.0, .8, 1]]:
 				var o := one((MAN if who == "man" else WOMAN).merged({hat = 1, lefty = q.size() - 2}, true), 0, (things.size() - 2.5) * 1.2, 0.0, 6, 0.0, .9)
-				o._speed = q[0]; o._walk = q[1]; o._pose(1e-6)
+				for i in 40: o.v[Other.X] += f.x * q[0] / 60; o.v[Other.Z] += f.y * q[0] / 60; o._pose(1.0 / 60)
+				o.gait.led = true; o.gait.phase = q[1] / TAU; o.v[Other.X] -= f.x * q[0] * 40 / 60; o.v[Other.Z] -= f.y * q[0] * 40 / 60; o.gait._was = Vector3(o.v[Other.X] - f.x * q[0] / 60, 0, o.v[Other.Z] - f.y * q[0] / 60); o._pose(1.0 / 60)
 			look(8.0, 1.2, .95, 24); await snap("stroll_" + who)
 	if wanted("lefty"):
 		one(MAN.merged({lefty = 1}, true), 1, 1.0, 0.0); one(WOMAN.merged({lefty = 1}, true), 1, -1.0, 2.2); look(5.6, 1.35, 1.0, 34); await snap("lefty")

@@ -763,7 +763,7 @@ func move(dx: float, dy: float) -> void:
 
 ## How far your feet are off the ground.
 func lift() -> float:
-	return maxf(0, feet - Course.ground(P.x, P.z)) if airborne else 0.0
+	return maxf(0, feet - Course.tread(P.x, P.z)) if airborne else 0.0
 
 func press() -> void:
 	if held.scope_up: return
@@ -2245,7 +2245,7 @@ func _stride(dt: float, face: float) -> void:
 		_soaked = .22
 		world.ring(Vector2(x, z), .32)
 	var b := bob
-	bob += went.length() / (1.25 if v > 6 else .8)
+	bob += went.length() / (Gait.step_of(maxf(vel.length(), 1) / outfit.tall()) * outfit.tall()) # as far as the legs of your shadow, and of friends, step at this speed
 	if floorf(b) != floorf(bob): _footstep(1, 1)
 
 ## Crouched at a run, or crouched on the move down a steep enough slope, you slide: the hill speeds you up and the grass slows you down.
@@ -2644,7 +2644,7 @@ func _view(dt: float) -> void:
 			var to_ := Course.tread(P.x, P.z) + 1.66
 			P.y += (to_ - P.y) * (1 - exp(-dt * (12 if to_ - P.y < .45 else 5))) # slower up a wall
 		dip *= exp(-dt * 8)
-		at = P + Vector3(0, absf(sin(bob * PI)) * .05 * clampf(vel.length() / 7, 0, 1) * (1 - bent) - dip - bent * (.95 if sliding else .72), 0)
+		at = P + Vector3(0, (1 - cos((bob - .3) * TAU)) * .5 * lerpf(.022, .052, clampf((vel.length() - 2) / 5, 0, 1)) * clampf(vel.length() / 2, 0, 1) * (1 - bent) - dip - bent * (.95 if sliding else .72), 0)
 		want += clampf((vel.length() - 7.2) / 12, 0, 1) * 12
 		q = Quaternion(Basis.looking_at(Vector3(sin(yaw) * cos(tilt), sin(tilt), -cos(yaw) * cos(tilt))))
 	elif phase == "drive":
@@ -2689,7 +2689,7 @@ func _view(dt: float) -> void:
 		_beam = .16
 		_measure()
 	if phase == "drive": me.sit(cart(), not aboard and not held.card_up and not held.scope_up)
-	elif walking: me.stand(P.x, P.z, yaw, lift() - bent * .6)
+	elif walking: me.stand(P.x, P.z, yaw, lift() - bent * .6, bob / 2)
 	elif me.visible:
 		var see := Transform3D.IDENTITY
 		if step < 1: # your arms and club are where they will be in your view, and come up into it as you get there

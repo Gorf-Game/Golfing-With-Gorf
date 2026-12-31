@@ -6,6 +6,7 @@ enum {X, LIFT, ## how high their feet are, or below 0 how far they crouch
 const ANGLES := [YAW, CYAW, AIM]
 const LEAD := .9 ## how far the body can be ahead of the club, or behind it
 const LATE := .13 ## seconds behind, so there is always a next position to move towards
+static var floor_ := Callable() ## a made-up ground, for tests
 var slot := 0
 var title := ""
 var news := {} ## the last news, checked: r h c s d hl hand o
@@ -23,11 +24,9 @@ var pace := 0.0 ## how fast their buggy goes
 var ball: MeshInstance3D
 var _buf: Array = [] ## [time, v]
 var _t := 0.0
-var _walk := 0.0
-var _speed := 0.0
+var gait := Gait.new() ## how they move on foot
 var _owed := 0.0 ## time since the last pose
 var _skip := 0 ## frames until the next
-var _was := Vector2.INF
 var body: Figure = Hero.new()
 var _wears: Variant = 0 ## the look they last sent, as it came
 var _shaft: MeshInstance3D
@@ -246,12 +245,9 @@ func _pose(dt: float) -> void:
 	var yaw: float = v[YAW]
 	var tilt: float = v[PITCH]
 	var up := Vector3.UP
-	var ground := func(x: float, z: float) -> float: return Course.tread(x, z)
-	if body is Hero: body.ground = Course.tread
+	var ground := floor_ if floor_.is_valid() else Callable(Course.tread)
+	if body is Hero: body.ground = ground
 	var g0: float = ground.call(px, pz)
-	var moved := 0.0 if _was == Vector2.INF else Vector2(px, pz).distance_to(_was)
-	_was = Vector2(px, pz)
-	if moved < 4: _speed += (moved / maxf(dt, .001) - _speed) * (1 - exp(-dt * 8))
 	var hip: Vector3
 	var lean: Vector3
 	var x: Vector3
@@ -265,6 +261,9 @@ func _pose(dt: float) -> void:
 	var c := 0 if lefty else 1 # the hand that carries the club
 	var m := Transform3D.IDENTITY
 	var tip := Vector3.ZERO
+	var hero := body as Hero
+	if hero: hero.steps = []; hero.arms = []; hero.middle = Vector3.INF; hero.hips = Vector2.ZERO
+	if how == 1 or how == 3: gait.forget()
 	if how == 3: # sitting in the buggy
 		var beside: bool = news.q != "" # with somebody else at the wheel
 		var on := cart if cart else buggy
@@ -334,35 +333,22 @@ func _pose(dt: float) -> void:
 	else:
 		f = Vector3(sin(yaw), 0, -cos(yaw))
 		x = Vector3(cos(yaw), 0, sin(yaw))
-		var k := clampf(_speed / 3.2, 0, 1)
-		var run := clampf((_speed - 4.5) / 3, 0, 1)
-		_walk += moved * (1.9 if run > .5 else 2.35)
-		var off := clampf(v[LIFT], 0, 6) # in the air: legs tucked, not stepping
-		if off > .05: _walk = .9
-		hip = Vector3(px, g0 + off + .938 - .035 * k - run * .03 + absf(sin(_walk)) * .03 * k, pz)
-		var low := clampf(-v[LIFT], 0, 1)
-		var sliding := low * clampf((_speed - 3) / 2, 0, 1) # on one hip, feet first
-		hip += up * (-.44 * low - .22 * sliding) - f * (.16 * low + .15 * sliding)
-		lean = (up + f * (.04 * k + .16 * run + .45 * low - .85 * sliding)).normalized()
-		var s := hip + lean * .47
-		var hang: Array[Vector3] = []
+		var at := Vector3(px, g0, pz)
+		gait.carries = c
+		gait.move(at, yaw, v[LIFT], body.tall, dt)
+		var off := clampf(v[LIFT], 0, 6) / body.tall
+		x = x.rotated(up, gait.chest)
+		hip = at + gait.hip + up * off
+		lean = gait.lean
+		f_flat = gait.legs
 		for i in 2:
-			var e := -1.0 if i == 0 else 1.0
-			var w := _walk + i * PI
-			var p := Vector3(px, 0, pz) + x * e * .095 + f * sin(w) * (.33 + run * .13) * k
-			p = p.lerp(Vector3(px, 0, pz) + x * e * .13 + f * (.62 - .18 * i), sliding)
-			p.y = ground.call(p.x, p.z) + off + .075 + maxf(0, cos(w)) * (.09 + run * .16) * k + minf(off, .22) * (.6 if i == 0 else 1.0)
+			var p: Vector3 = at + gait.steps[i].at
+			p.y = ground.call(p.x, p.z) + off + .075 + gait.steps[i].up
 			feet.append(p)
-			var sw := -sin(w) * (.24 + run * .1) * k
-			hang.append(s + x * e * .27 + up * (-.50 + run * .2 + absf(sw) * .12) + f * (.07 + sw + run * .1))
-		hang[c] += up * (-.05 * (1 - run)) - f * .03
-		held = hang[c]
-		var slope := lerpf(.96, 1.95, run) # about 50 degrees in front of the arm, wherever that swings
-		_dir = f * sin(slope) - up * cos(slope)
+		if hero: hero.steps = gait.steps; hero.arms = gait.arms; hero.middle = at; hero.hips = gait.pelvis
+		held = hip
 		_right = x
-		var loose := -1.0 if c == 1 else 1.0
-		hands = [Figure.hang(up - f * (.25 + run * .8), x * loose + f * .25, loose, hang[1 - c]), Figure.grip(-_dir, up, held)]
-		if lefty: hands.reverse()
+		hands = [Transform3D.IDENTITY, Transform3D.IDENTITY] # the arms say where they are
 	if how != 1: _gaze = Vector3.ZERO
 	if how == 1 and lefty:
 		hip = m * hip
@@ -380,12 +366,13 @@ func _pose(dt: float) -> void:
 		var e := -1.0 if i == 0 else 1.0
 		elbows.append(-up + x * e * .5 if how == 1 else -up * .5 - f + x * e * .4)
 		if how == 1: elbows[i] = body.elbow(hands[i], i, hip + lean * .485 + x * e * .185, elbows[i])
-	body.put(hip, lean, x, gaze, feet, x.cross(up) * -1 if how != 1 else f_flat, hands, up if how == 3 else f, elbows, Figure.SEAT if how == 3 else Figure.HOLD if how == 1 else Figure.FREE)
-	_lay_things()
 	var on := held != Vector3.INF
 	body.holding(how == 1 or how == 3 and news.q == "" or on and lefty, how == 1 or how == 3 and news.q == "" or on and not lefty, "grip" if how == 1 or how == 3 else "carry")
+	body.put(hip, lean, x, gaze, feet, x.cross(up) * -1 if how == 3 else f_flat, hands, up if how == 3 else f, elbows, Figure.SEAT if how == 3 else Figure.HOLD if how == 1 else Figure.FREE)
+	_lay_things()
 	if on and how != 1: # the club goes where the hand is
 		held = hands[c].origin
+		if hero: _dir = -hero.hands[c].basis.y.normalized()
 		tip = held + _dir * minf(.92, (held.y - g0 - clampf(v[LIFT], 0, 6) - .03) / maxf(-_dir.y, .01))
 		if _reads > 0: # both hands are on the card, so the club goes under the arm
 			var pit := (body as Hero).armpit(c); var much := smoothstep(0, 1, _reads)

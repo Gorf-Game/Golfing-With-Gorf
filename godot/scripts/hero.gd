@@ -34,6 +34,10 @@ var _plant: Array[Dictionary] = [{}, {}] ## where each foot stands
 var missed := [0.0, 0.0] ## how far each wrist is from where it should be
 var takes: Array[Dictionary] = [{}, {}] ## what each hand takes out: pose, where it belongs (see _spot) and how far it is there, 0 to 1
 var kept_at: Array[Transform3D] = [Transform3D.IDENTITY, Transform3D.IDENTITY] ## and where that thing is now
+var steps: Array[Dictionary] = [] ## on foot: what each foot does, see Gait. Empty: both stand flat where put() says
+var arms: Array[Dictionary] = [] ## and each arm, with club: how far a club it carries points above the forearm
+var middle := Vector3.INF ## and the point on the ground under the golfer
+var hips := Vector2.ZERO ## and how the hips turn and drop against the chest
 var _tips := {} ## where the finger tips are in a hand that holds such a thing
 var _last: Array = [] ## what put() was last asked, to do it again when a hand lets go
 
@@ -387,7 +391,7 @@ func _lay() -> Array[Vector3]:
 	x = (x - lean * x.dot(lean)).normalized()
 	var front := lean.cross(x) # the way the chest looks
 	if mode != SEAT:
-		var on := (feet[0] + feet[1]) / 2 - Vector3(0, .075, 0)
+		var on := (feet[0] + feet[1]) / 2 - Vector3(0, .075, 0) if middle == Vector3.INF else middle
 		var was := hip
 		hip = on + (hip - on) * tall
 		for i in 2:
@@ -395,7 +399,10 @@ func _lay() -> Array[Vector3]:
 			feet[i] = on + (feet[i] - on) * tall
 			if ground: feet[i].y = ground.call(feet[i].x, feet[i].z) + .075 + lifted * tall
 			_plant[i] = {lifted = maxf(lifted, 0) * tall}
-		if mode == FREE:
+		if arms and mode == FREE:
+			var b := _turn(Vector3.BACK, up, front, lean)
+			for i in 2: holds[i] = _swung(i, hip + b * ((_at["upperarm_" + SIDE[i]] - _at["pelvis"]) * _k), front, lean)
+		elif mode == FREE:
 			for i in 2: holds[i].origin = hip + (holds[i].origin - was) * tall + x * (-1 if i == 0 else 1) * ((.045 if woman else .065) * tall)
 	# through the ball the hips turn on, and the heel behind comes up
 	var way := -1.0 if look.lefty() else 1.0
@@ -423,9 +430,11 @@ func _lay() -> Array[Vector3]:
 	for i in 2:
 		var sd := SIDE[i]
 		var e := 1.0 if i == 0 else -1.0
+		if arms and mode == FREE: holds[i] = _swung(i, _pos["upperarm_" + sd], front, lean)
 		var h := _hand(i, holds[i])
 		var pole: Vector3 = _last[8][i]
-		if mode == FREE: # an arm that hangs is nearly straight, and what bend it has goes back, not out
+		if arms and mode == FREE: pole = arms[i].elbow
+		elif mode == FREE: # an arm that hangs is nearly straight, and what bend it has goes back, not out
 			var d: Vector3 = h.origin - _pos["upperarm_" + sd]; var part := d.length() / _reach(i)
 			var loose := smoothstep(.80, .90, part)
 			holds[i].origin += (d - front * (.085 * loose * _k)).normalized() * lerpf(part, HANG, loose) * _reach(i) - d; h = _hand(i, holds[i])
@@ -454,14 +463,34 @@ func _lay() -> Array[Vector3]:
 		# the legs
 		var st := _plant[i]
 		_bend("thigh_" + sd)
-		_two("thigh_" + sd, "calf_" + sd, "foot_" + sd, st.ankle, (_last[7] as Vector3).lerp(st.foot * Vector3.BACK, .35 + .4 * st.lift) if mode != SEAT else _last[7], Vector3.BACK)
+		_two("thigh_" + sd, "calf_" + sd, "foot_" + sd, st.ankle, st.knee if "knee" in st else (_last[7] as Vector3).lerp(st.foot * Vector3.BACK, .35 + .4 * st.lift) if mode != SEAT else _last[7], Vector3.BACK)
 		_rot["foot_" + sd] = st.foot
 		_bend("ball_" + sd, st.toes); _bend("ball_leaf_" + sd)
 	_body.position = hip
 	for n in _order: skel.set_bone_global_pose(_id[n], Transform3D(_rot[n] * Basis.from_scale(_wide(n) * _k) * _r0[n], _pos[n] - hip))
 	for i in 2: hands[i].transform = Transform3D(holds[i].basis, holds[i].origin)
 	head.transform = Transform3D(_rot["Head"] * Basis(up, PI), _pos["Head"] + _rot["Head"] * Vector3(0, .10, .02) * _k)
+	for i in 2: _last[6][i].basis = holds[i].basis
 	return [holds[0].origin, holds[1].origin]
+
+## Where an arm that swings has its hand, seen from its shoulder, and how the hand lies there.
+func _swung(i: int, from: Vector3, front: Vector3, lean: Vector3) -> Transform3D:
+	var a := arms[i]; var e := -1.0 if i == 0 else 1.0; var right := front.cross(lean).normalized()
+	var down := -(lean * .6 + Vector3.UP * .4).normalized(); var f := (front - down * front.dot(down)).normalized()
+	var way := func(t: float) -> Vector3: return down * cos(t) + f * sin(t)
+	var aside: float = a.out + maxf(fat, 0) * .10
+	var upper: Vector3 = ((way.call(a.swing) as Vector3) * cos(aside) + right * e * sin(aside)).normalized()
+	var fore: Vector3 = ((way.call(a.swing + a.bend) as Vector3) + right * e * (sin(aside) * .5 - a.across)).normalized()
+	var l1: float = _at["upperarm_" + SIDE[i]].distance_to(_at["lowerarm_" + SIDE[i]]) * _k; var l2: float = _at["lowerarm_" + SIDE[i]].distance_to(_at["hand_" + SIDE[i]]) * _k
+	a.elbow = upper - fore * .5
+	var wrist := from + upper * l1 + fore * l2
+	var h: Transform3D
+	if _grips[i]:
+		var club: Vector3 = ((way.call(a.swing + a.bend + a.get("club", .9)) as Vector3) + right * e * .10).normalized()
+		h = Figure.grip(-club, -fore, wrist)
+	else: h = Figure.hang(-fore, right * e + front * .25, e, wrist)
+	h.origin += wrist - _hand(i, h).origin
+	return h
 
 ## Where a thing is held: the rangefinder at the eye on its side, the card in front of the chest, turned up to the face. It looks along -z, as in your own hands.
 func _spot(t: Dictionary, front: Vector3, lean: Vector3) -> Transform3D:
@@ -512,7 +541,8 @@ func _fingers(i: int, h: Transform3D, how: String, to := "", much := 0.0) -> voi
 func _stand(i: int, at: Vector3, toes: Vector3, lift: float, way: float, mode: int) -> void:
 	var sd := SIDE[i]
 	var up := Vector3.UP
-	var yaw := _turn(Vector3.BACK, up, toes, up) * Basis(up, (1.0 if i == 0 else -1.0) * .20)
+	var go: Dictionary = steps[i] if steps else {}
+	var yaw := _turn(Vector3.BACK, up, go.get("toes", toes), up) * Basis(up, (1.0 if i == 0 else -1.0) * float(go.get("out", .20)))
 	var under := at - up * .075 # the point of the ground below the ankle
 	var lean := Basis.IDENTITY
 	var off: float = _plant[i].get("lifted", 0.0)
@@ -531,12 +561,17 @@ func _stand(i: int, at: Vector3, toes: Vector3, lift: float, way: float, mode: i
 	ball.y = -(_at["foot_" + sd].y - _sole) * _k
 	if lift > 0: ankle += flat * ball - foot * ball # it turns on the ball of the foot
 	_plant[i] = {ankle = ankle, foot = foot, toes = swivel * flat * Basis(Vector3.RIGHT, lift * .1), lift = lift}
+	if go: # heel and toes: it rolls over the end that is on the ground
+		foot = flat * Basis(Vector3.RIGHT, go.pitch)
+		if go.pitch < 0: ball = Vector3(0, ball.y, -.055 * _k)
+		_plant[i] = {ankle = ankle + flat * ball - foot * ball, foot = foot, toes = flat * Basis(Vector3.RIGHT, go.pitch * (1 - .9 * go.flat) if go.pitch > 0 else go.pitch), lift = 0.0, knee = go.knee, loose = not go.down}
 
 ## Lets the hips down as far as the legs need to reach the ground.
 func _down(hip: Vector3) -> Vector3:
 	for go in 3:
 		for i in 2:
 			var sd := SIDE[i]
+			if _plant[i].get("loose", false): continue # that one is in the air
 			var from: Vector3 = hip + _rot["pelvis"] * ((_at["thigh_" + sd] - _at["pelvis"]) * _k)
 			var d: Vector3 = _plant[i].ankle - from
 			var most: float = (_at["thigh_" + sd].distance_to(_at["calf_" + sd]) + _at["calf_" + sd].distance_to(_at["foot_" + sd])) * _k * .995
@@ -550,6 +585,7 @@ func _trunk(hip: Vector3, lean: Vector3, x: Vector3, front: Vector3, toes: Vecto
 	var chest := _turn(Vector3.BACK, up, front, lean)
 	var low := _turn(Vector3.BACK, up, toes, up) if mode != SEAT else chest
 	var pelvis := _mix(low, chest, lerpf(.50, .85, rise))
+	if hips: pelvis = Basis(up, hips.x) * Basis(front, hips.y) * pelvis
 	_rot["root"] = Basis.IDENTITY; _pos["root"] = hip
 	_rot["pelvis"] = pelvis; _pos["pelvis"] = hip
 	for q: Array in [["spine_01", .3], ["spine_02", .65], ["spine_03", 1.0]]: _bend(q[0], _mix(pelvis, chest, q[1]))

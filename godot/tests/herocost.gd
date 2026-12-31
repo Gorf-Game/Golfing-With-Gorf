@@ -29,7 +29,7 @@ func _ready() -> void:
 			cam.free(); we.free(); sun.free()
 		for o in list: o.queue_free()
 		var g := Golfer.new(); add_child(g)
-		if not old: var sw := Swing.new(); g.wear(l); ms("your own shadow, over the ball", 200, func(i: int) -> void: sw.a = i * .01; sw.hand = i * .01; g.shade.swing(6, sw, Vector3.ZERO, Vector3.FORWARD)); ms("your own shadow, walking", 200, func(i: int) -> void: g.shade.stand(i * .02, 0, 0, 0))
+		if not old: var sw := Swing.new(); g.wear(l); ms("your own shadow, over the ball", 200, func(i: int) -> void: sw.a = i * .01; sw.hand = i * .01; g.shade.swing(6, sw, Vector3.ZERO, Vector3.FORWARD)); ms("your own shadow, walking", 200, func(i: int) -> void: g.shade.stand(i * .02, 0, 0, 0, i * .01))
 		if not old: ms("your own arms", 6, func(i: int) -> void: l.v.top = i; g.wear(l)); var h := Held.new(); add_child(h); ms("card and rangefinder", 4, func(_i: int) -> void: h.wear(l)); h.free()
 		g.free()
 	get_tree().quit()

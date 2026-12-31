@@ -27,7 +27,7 @@ func _ready() -> void:
 		g.sw.a = q; g.sw.hand = q; g.me.pose(g.club, g.sw, org, eye, F, R); await snap("sw%d" % roundi(q * 10))
 	g.sw.a = 0; g.sw.hand = 0; g.me.pose(Ball.PUTTER, g.sw, org, org - off * .3 + Vector3(0, 1.6 * l.tall(), 0), F, R); await snap("putt")
 	var yaw := atan2(off.x, -off.z)
-	for i in 12: g.me.stand(org.x + i * .05 * off.x, org.z + i * .05 * off.z, yaw, 0.0)
+	for i in 12: g.me.stand(org.x + i * .05 * off.x, org.z + i * .05 * off.z, yaw, 0.0, i * .02)
 	c.position = org + off * .55 + Vector3(0, 1.66 * l.tall(), 0); c.look_at(org + off * 2.4, Vector3.UP); await snap("walk")
 	for q: Array in [["crouch", -.6], ["jump", .5]]:
 		g.me.stand(org.x + .55 * off.x, org.z + .55 * off.z, yaw, q[1]); await snap(q[0])
