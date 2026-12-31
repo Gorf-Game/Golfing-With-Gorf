@@ -20,6 +20,9 @@ var banned := 0 ## how often it was refused to go straight to the ball
 var told := false ## saw the host turn that off
 var _ban := -1.0
 var things := [0, 0] ## how often it saw somebody hold their scorecard, and their rangefinder
+var tries := [0, 0] ## its own practice swings while it waited, and those it saw others make
+var _n := 0
+var _last := -1 ## one swing each time round, and then something else to look at
 func say(s: String) -> void: print("%5.1f %s: %s" % [t, a[1], s])
 func fail(ok: bool, what: String) -> void:
 	if not ok: bad += 1; say("FAIL " + what)
@@ -67,9 +70,22 @@ func step() -> void:
 	if not g.party.may_jump():
 		told = true
 		if g.phase == "roam" and not g.near_ball(): key(KEY_F); banned += 1; fail(g.phase == "roam", "went to the ball though the host turned that off"); return
+	for o: Other in g.party.players.values(): if o.news and o.news.r == g.party._round and o.news.h == 1 and not o.news.b and o.news.v[Other.A] > 1: tries[1] += 1
+	if g.loose() and g.phase == "aim" and _last == int(t) / 4: key(KEY_T); return
+	if g.loose():
+		var was := [g.ball.x, g.ball.z, g.strokes, g.shots.size()]
+		var of := Swing.PUTT if g.sw.club.putt else Swing.FULL
+		_n += 1
+		if g.phase == "aim": _n = 0; g.press(); fail(g.phase == "swing", "could not practise")
+		elif _n > 80 and _n <= 110: g.move(g.sw.max_back() / of / 30 * g.sw.way, 0)
+		elif _n > 122 and not g.sw.done: g.move(-g.sw.ref_speed() * 1.02 / 60 / of * g.sw.way, 0)
+		elif _n > 122 and g.sw.done and g.sw.held: tries[0] += 1; _last = int(t) / 4; g.release()
+		if g.strokes != was[2] or g.shots.size() != was[3]: fail(false, "a practice swing counted")
+		return
 	var up := int(t) % 4 if g.phase == "roam" and not g.party.my_turn() else 0 # while they wait they look at things
 	if (up == 1) != g.held.card_up: key(KEY_TAB)
 	if (up == 3) != g.held.scope_up: key(KEY_G)
+	if up == 2 and _last != int(t) / 4: key(KEY_T); return
 	for o: Other in g.party.players.values():
 		if o.visible and o._card and o._card.visible: things[0] += 1
 		if o.visible and o._finder and o._finder.visible: things[1] += 1
@@ -115,8 +131,10 @@ func end() -> void:
 	fail(g.party.match_play(), "not playing the match the host chose")
 	fail(told, "never heard that the host turned off going to the ball")
 	fail(things.min() > 0, "never saw a friend with a scorecard or a rangefinder: %s" % [things])
+	fail(tries.min() > 0, "no practice swings while waiting, or never saw any: %s" % [tries])
 	fail(g.held.card.players.size() > 1, "the card in their hands is empty")
 	fail(seen.size() == most * 2, "saw %d outfits on %d others" % [seen.size(), most])
+	say("%d practice swings while waiting" % tries[0])
 	say("refused to go to the ball %d times" % banned)
 	say("scores %s, saw %d others, waited %d ticks, card %s, wind %s, host %s, problems %d" % [g.scores, most, waited, g.party.rows().map(func(r: Dictionary) -> String: return r.n + str(r.s)), g.ball.wind.snapped(Vector2(.01, .01)), g.party.host, bad])
 	for i in 60: await get_tree().process_frame # let the last news out

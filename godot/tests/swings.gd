@@ -32,4 +32,28 @@ func _ready() -> void:
 							var y: float = (body._pos["pelvis"].y - Course.ground(h.tx, h.tz)) / body.tall; if y < low: low = y; there = say
 				fail(off < .05 and low > .72, "%s, %d cm, build %d: hands at most %.1f cm off (%s), hips at least %.2f m up (%s)" % [["man", "woman"][sex], Look.TALL[height], weight, off * 100, where, low, there])
 				p.free()
+	for fall: float in [.4, .2, -.35]: # with the ball that much below the feet, or above them, a metre away
+		var at := _slope(fall)
+		for height: int in [0, 23, Look.TALL.size() - 1]:
+			var l := Look.new(); l.v.height = height
+			var p := Other.new(0, ""); add_child(p); p.set_process(false); p.dress(l.pack())
+			var off := 0.0; var low := 9.0
+			for a: float in [0, .5, 1, 2, 3.3, -.5, -1, -2, -3.5]:
+				p.news = {h = 1, c = 3, hand = false, q = "", r = 1, hl = 0}
+				p.v = [at.x, 0, at.y, 0, 0, at.x, Course.ground(at.x, at.y) + .02, at.y, 900, 0, 900, 0, 0, a, a, 1, 0, 0, at.x, at.y]
+				p._pose(1.0 / 20)
+				var body: Hero = p.body; var hip: Vector3 = body._pos["pelvis"]
+				off = maxf(off, maxf(body.missed[0], body.missed[1])); low = minf(low, (hip.y - Course.ground(hip.x, hip.z)) / body.tall)
+			fail(off < .05 and low > (.52 if fall > .3 else .68), "ground that falls %.2f to the ball, %d cm: hands at most %.1f cm off, hips at least %.2f m up" % [fall, Look.TALL[height], off * 100, low]); p.free()
 	print("problems %d" % bad); get_tree().quit(bad)
+
+## The steepest place up to this, across a shot that goes along -z.
+func _slope(fall: float) -> Vector2:
+	var most := -1.0; var at := Vector2.ZERO; seed(4)
+	for i in 60000:
+		var q: Dictionary = Course.holes[i % 18]
+		var t := Vector2(lerpf(q.tx, q.gx, randf()), lerpf(q.tz, q.gz, randf())) + Vector2(randf_range(-60, 60), randf_range(-60, 60))
+		if Course.is_wet(t.x, t.y) or Course.is_out(t.x, t.y): continue
+		var is_ := (Course.ground(t.x - .8, t.y) - Course.ground(t.x, t.y)) / .8 * signf(fall)
+		if is_ <= absf(fall) and is_ > most: most = is_; at = t
+	return at

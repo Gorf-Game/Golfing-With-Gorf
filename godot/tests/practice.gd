@@ -65,7 +65,7 @@ func _ready() -> void:
 	g.release(); t(1); key(KEY_T); g.press(); t(.8); key(KEY_T); check(g.practice, "nor off halfway through a practice one"); g.release(); t(1)
 	g.pick = Vector2(.5, 0); swing(-28, 0); check(g.pick == Vector2(.5, 0), "the spin you chose is kept"); t(3)
 	g.roam(false); t(.2); check(not g.practice and not g.hud.feedback.visible, "walking away ends it")
-	key(KEY_T); check(not g.practice, "and on foot the key does nothing")
+	key(KEY_T); t(.3); check(g.loose() and g.phase == "aim", "on foot you swing where you stand, see tests/waiting"); key(KEY_T); check(not g.practice and g.phase == "roam", "and stop again")
 	g.line_up(); t(.5); check(g.phase == "aim" and not g.practice, "stepping up is for real again")
 	key(KEY_T); swing(-28, 0); g.restart(); t(3); check(not g.practice and g.strokes == 0, "starting the hole again ends it as well")
 	# the game learns your usual speed from them too

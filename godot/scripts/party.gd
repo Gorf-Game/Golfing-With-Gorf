@@ -495,7 +495,7 @@ func _watch(dt: float) -> void:
 	if by and was <= PATIENCE and _held[1] > PATIENCE: main.hud.say("", "%s taking a while. You can play on without them in the Esc menu" % (slow() + (" is" if by.size() == 1 else " are")), 5)
 	var t := turn()
 	var now: bool = my_turn() and main.time - main.ended > 3 # first you read how the last hole went
-	if now and not _mine and t and main.phase in ["aim", "roam", "drive"]:
+	if now and not _mine and t and (main.phase in ["aim", "roam", "drive"] or main.loose()):
 		main.hud.say("Your turn", sides.last_words(), 3 if sides.on() else 2)
 		Sfx.play("chime", .16)
 	_mine = now
@@ -614,10 +614,10 @@ func _tell() -> void:
 	var how: int = {"drive": 3, "roam": 2, "aim": 0, "fading": 0}.get(m.phase, 1)
 	var b: Ball = m.ball
 	var walking := how >= 2
-	var o: Vector2 = m.stance(m.from if m.played() else Vector2(b.x, b.z))
+	var o: Vector2 = m.swings_at()
 	var at: Vector3 = m.P if walking else m.eye
 	var v := [at.x, -m.duck if m.duck > 0 else m.lift(), at.z, m.yaw if walking else m.aim, m.tilt if walking else m.pitch, b.x, -50.0 if m.drop > 0 else b.y, b.z, m.buggy.x, m.buggy.y, m.buggy.z, m.buggy.yaw, m.buggy.steer, m.sw.a, m.sw.hand, m.step, m.aim, m.sw.off, o.x, o.y]
-	net.tell({"p": {"r": _round, "h": how, "c": m.club, "s": m.strokes, "q": m.aboard, "w": fleet.mine + 1 if fleet.mine >= 0 and (how == 3 and not m.aboard or fleet.carts[fleet.mine].loose) else 0, "y": roundf(m.longest * Course.YD), "d": 1 if m.phase == "done" else 0, "hl": m.hole, "t": 1 if m.in_hand and how >= 2 else 0, "b": 1 if _busy() else 0, "f": honks, "u": 1 if m.held.card_up else 2 if m.held.scope_up else 0, "k": hit.map(_short), "o": m.scores, "x": _ask, "v": v.map(_short)}})
+	net.tell({"p": {"r": _round, "h": how, "c": m.club, "s": m.strokes, "q": m.aboard, "w": fleet.mine + 1 if fleet.mine >= 0 and (how == 3 and not m.aboard or fleet.carts[fleet.mine].loose) else 0, "y": roundf(m.longest * Course.YD), "d": 1 if m.phase == "done" else 0, "hl": m.hole, "t": 1 if m.in_hand and (how >= 2 or m.loose()) else 0, "b": 1 if _busy() else 0, "f": honks, "u": 1 if m.held.card_up else 2 if m.held.scope_up else 0, "k": hit.map(_short), "o": m.scores, "x": _ask, "v": v.map(_short)}})
 
 ## The colour of their place in the group, unless somebody who came before them has it.
 func _colour(place: int) -> int:

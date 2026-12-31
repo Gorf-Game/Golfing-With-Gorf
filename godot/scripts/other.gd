@@ -303,6 +303,10 @@ func _pose(dt: float) -> void:
 			var there := m * p
 			p.y = Course.ground(there.x, there.z) + .075
 			feet.append(p)
+		var far := smoothstep(.4, 1.8, absf(lerpf(a, hand, .35))) # 0 at the ball, 1 at either end of the swing
+		var rise := up * clampf((feet[0].y + feet[1].y) / 2 - .075 - o.y, -.5, .5) # on a side slope you stand higher or lower than the ball, and only bend down to it, or up, at the ball
+		hip += rise * lerpf(.6, 1, far)
+		lean = (s + rise * lerpf(.5, 1, far) - hip).normalized()
 		var hd: Vector3 = o + R * (-.035 + v[OFF]) - F * .055 + up * .012
 		var r0: Vector3 = hd - s
 		var length: float = r0.length()
@@ -311,8 +315,8 @@ func _pose(dt: float) -> void:
 		var at := func(t: float) -> Vector3: return r0 * cos(t) + back * sin(t)
 		var hn: Vector3 = s + at.call(clampf(lerpf(a, hand, .35) * (.95 if putt else .62), -2.3, 2.2)) * (.60 if putt else .64) - back.cross(r0).normalized() * (.09 if putt else .14) # the arms hang, so the hands are below the line from the shoulders to the ball
 		tip = s + at.call(a) * length
-		var low: Vector3 = (hn - (o - R * (rc + .02) - F * .055)) * minf(body.tall - 1, 0) * smoothstep(.4, 1.8, absf(lerpf(a, hand, .35))) # somebody short cannot reach as high at either end of the swing
-		hn += low
+		var low: Vector3 = ((hn - (o - R * (rc + .02) - F * .055)) * minf(body.tall - 1, 0) + rise) * far # and somebody short cannot reach as high at either end
+		hn += low + (rise * .65 * (1 - far) if rise.y > 0 else Vector3.ZERO) # with the ball far below them they hold the club higher, or they would sit on their heels
 		tip += low
 		_dir = (tip - hn).normalized()
 		_right = R
@@ -322,7 +326,7 @@ func _pose(dt: float) -> void:
 		# the head stays down through the strike, then comes up and goes with the ball
 		var flown := m * Vector3(v[BX], v[BY], v[BZ])
 		var eye := s + up * .22
-		var after := F if news.hand or v[BY] < -30 or flown.distance_to(o) < .5 else (flown - eye).normalized()
+		var after := F if news.hand or not news.get("b", true) or v[BY] < -30 or flown.distance_to(o) < .5 else (flown - eye).normalized()
 		if after.dot(F) < -.2: after = F
 		var watch := (o - eye).normalized().slerp(after, smoothstep(.5, 1.5, -a))
 		_gaze = watch if _gaze == Vector3.ZERO or _gaze.dot(watch) < -.9 else _gaze.slerp(watch, 1 - exp(-dt * 6)).normalized()
