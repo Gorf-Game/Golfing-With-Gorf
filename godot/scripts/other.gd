@@ -294,7 +294,7 @@ func _pose(dt: float) -> void:
 		f_flat = R
 		hip = o - R * (rc + .13) + up * .90 + F * (clampf(-a, -1, 2) * .03 - .055) # behind the ball
 		lean = (s - hip).normalized()
-		var tr := clampf(hand, -3, 3.4) * (.85 if putt else .42)
+		var tr := maxf(clampf(hand, -3, 3.4) * .85, -.26) if putt else clampf(hand, -3, 3.4) * .42 # after a putt the feet and the hips stay where they are
 		f = R * cos(tr) - F * sin(tr)
 		x = (f.cross(up) - up * .20).normalized() # the hand further down the club has its shoulder lower
 		for k: float in [1, -1]:
@@ -327,7 +327,7 @@ func _pose(dt: float) -> void:
 		var eye := s + up * .22
 		var after := F if news.hand or not news.get("b", true) or v[BY] < -30 or flown.distance_to(o) < .5 else (flown - eye).normalized()
 		if after.dot(F) < -.2: after = F
-		var watch := (o - eye).normalized().slerp(after, smoothstep(.5, 1.5, -a))
+		var watch := (o - eye).normalized().slerp(after, smoothstep(.2, .7, -a) if putt else smoothstep(.5, 1.5, -a))
 		_gaze = watch if _gaze == Vector3.ZERO or _gaze.dot(watch) < -.9 else _gaze.slerp(watch, 1 - exp(-dt * 6)).normalized()
 		gaze = _gaze
 	else:

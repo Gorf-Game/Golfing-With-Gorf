@@ -92,7 +92,7 @@ static func thin(q: float, speed: float, bad: float, mess: float) -> float:
 
 func reset() -> void:
 	raw = 0; hand = 0; hv = 0; a = 0; w = 0; top = 0; done = false; reach = 0; off = 0; ov = 0; pk = 0; rate = 0
-	quick = 0; _mouse = 0; _slow = 0; _mv = 0
+	quick = 0; _ease = 0; _mouse = 0; _slow = 0; _mv = 0
 	held = false
 	committed = false
 
@@ -198,7 +198,21 @@ func relax(dt: float) -> bool:
 	a += (hand - a) * (1 - exp(-dt * 9))
 	return absf(a) < .02 # a practice swing comes back from the other side
 
+## Once a putt is struck the putter eases to a stop, low and close to where the ball was, however far the mouse goes on.
+const THROUGH := Vector2(.12, .50) ## the least it goes through, and how much more for each radian of backswing
+const FURTHEST := .65
+func finish() -> float: return -minf(THROUGH.x + THROUGH.y * top, FURTHEST)
+var _ease := 0.0 ## how quickly, so that it leaves the ball at the speed it came with
+func _follow_through(dt: float) -> void:
+	if _ease == 0: _ease = clampf(w / minf(finish() - a, -.02), 1.5, 14)
+	var a0 := a
+	a = finish() + (a - finish()) * exp(-dt * _ease)
+	w = (a - a0) / dt
+	hand += (a - hand) * (1 - exp(-dt * 14)); raw = hand; hv = w
+	ov += (130 * -off - 15 * ov) * dt; off += ov * dt
+
 func step(dt: float) -> void:
+	if done and club.putt: _follow_through(dt); return
 	var h0 := hand
 	if committed:
 		raw = maxf(raw - dt * 14, -3.3)
