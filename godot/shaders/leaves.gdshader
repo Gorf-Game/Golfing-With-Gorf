@@ -33,7 +33,7 @@ void fragment() {
 		ALBEDO = mix(COLOR.rgb * clamp(0.45 + l * 3.5, 0.45, 1.25), vec3(0.09, 0.17, 0.05) * clamp(0.4 + l * 4.0, 0.4, 1.4), leafy);
 	}
 	if (frost > 0.0) ALBEDO = mix(ALBEDO, vec3(0.44, 0.49, 0.53), frost * clamp((INV_VIEW_MATRIX * vec4(vn, 0.0)).y * 0.40 + 0.18, 0.0, 0.6));
-	BACKLIGHT = ALBEDO * 0.35;
+	BACKLIGHT = ALBEDO * vec3(0.72, 0.66, 0.38); // the sun shines through them, warmer than it came
 	ALPHA = t.a * (1.0 + lod * 0.2);
 	if (edge > 0.0) ALPHA *= smoothstep(edge * 0.5, edge, abs(dot(normalize(cross(dFdx(ww), dFdy(ww))), view)));
 	ALPHA_SCISSOR_THRESHOLD = 0.42;

@@ -53,7 +53,7 @@ vec4 heaped(vec3 v, float y, float s, bool cube) {
 			sunny = exp(-shade * 1.8);
 			worked = true;
 		} else worked = false;
-		vec3 col = mix(shaded, shaded + vec3(0.20, 0.20, 0.19), h) + sunlit * sunny * (0.55 + 0.45 * h) * (1.0 + 1.3 * pow(s, 8.0));
+		vec3 col = mix(shaded * vec3(0.66, 0.72, 0.80), shaded + vec3(0.14, 0.15, 0.17), h) + sunlit * sunny * (0.60 + 0.55 * h) * (1.0 + 2.2 * pow(s, 10.0)); // grey below, bright on top, with a shining rim near the sun
 		float gone = exp(-d * min(len, 120.0) * 0.022);
 		lit += clear * (1.0 - gone) * col;
 		clear *= gone;
@@ -89,6 +89,7 @@ void sky() {
 		COLOR = h.rgb; ALPHA = h.a;
 	} else {
 	vec3 c = mix(mix(low, mid, smoothstep(0.0, 0.26, y)), top, smoothstep(0.18, 0.95, y));
+	c *= mix(vec3(1.0), vec3(0.70, 0.84, 1.0), smoothstep(0.03, 0.40, y)); // a deeper blue away from the haze
 	vec3 haze = c;
 	if (night) {
 		float side = max(0.5 + 0.5 * dot(normalize(v.xz + vec2(1e-5)), normalize(dusk_dir.xz)), 0.0); // (never below 0, or pow has no answer)
@@ -108,8 +109,8 @@ void sky() {
 			c = mix(c, vec3(1.9, 1.85, 1.65) * (0.72 + 0.5 * textureLod(lumps, v * 14.0, 0.0).r), disc);
 		}
 	} else {
-	c += glow * pow(s, 6.0) * 0.75 + vec3(1.0, 0.85, 0.6) * pow(s, 90.0) * 0.35;
-	if (!AT_CUBEMAP_PASS) c += vec3(3.0, 2.5, 1.7) * smoothstep(0.9994, 0.9997, s);
+	c += glow * (pow(s, 5.0) * 0.70 + pow(s, 28.0) * 0.60) + vec3(1.0, 0.82, 0.55) * (pow(s, 120.0) * 0.45 + pow(s, 900.0) * 1.1); // the glow gathers towards the sun
+	if (!AT_CUBEMAP_PASS) c += vec3(9.0, 7.6, 5.4) * smoothstep(0.99955, 0.99990, s);
 	}
 	if (y > 0.015) {
 		// high wisps

@@ -165,6 +165,8 @@ func _under_trees() -> ImageTexture:
 	img.convert(Image.FORMAT_R8)
 	return ImageTexture.create_from_image(img)
 
+const SUN := 1.15 ## more sun and less light in the shade than LOOKS says: that gives the land its shape
+const SHADE := .82
 static var _clock := false
 static var _shade := Vector2.ZERO ## how far the shade of the clouds has moved
 static var _seen := 0.0
@@ -177,7 +179,7 @@ func _light() -> void:
 	sun = DirectionalLight3D.new()
 	sun.basis = Basis.looking_at(-dir)
 	sun.light_color = look.colour
-	sun.light_energy = look.energy
+	sun.light_energy = look.energy * SUN
 	sun.light_angular_distance = 0
 	sun.shadow_blur = 1.1
 	sun.layers = 2 # not in the lakes
@@ -208,25 +210,25 @@ func _light() -> void:
 	env.background_mode = Environment.BG_SKY
 	env.sky = sky
 	env.ambient_light_source = Environment.AMBIENT_SOURCE_SKY
-	env.ambient_light_energy = look.ambient
+	env.ambient_light_energy = look.ambient * SHADE
 	env.tonemap_mode = Environment.TONE_MAPPER_ACES
 	env.tonemap_white = 6.0
-	env.tonemap_exposure = .9
+	env.tonemap_exposure = .74
 	env.fog_enabled = true
 	env.fog_light_color = look.haze.linear_to_srgb()
 	env.fog_density = look.fog
 	env.fog_sky_affect = 0.0
 	if look.has("low_mist"): env.fog_height = Course.WATER + look.low_mist[0]; env.fog_height_density = look.low_mist[1] # it lies in the hollows
 	env.fog_aerial_perspective = .5
-	env.fog_sun_scatter = .25
+	env.fog_sun_scatter = .4
 	# no shading of nooks (SSAO): it showed next to nothing here, and has everything drawn twice
 	env.adjustment_enabled = true
-	env.adjustment_contrast = 1.04
-	env.adjustment_saturation = look.rich
+	env.adjustment_contrast = 1.07
+	env.adjustment_saturation = look.rich * 1.08
 	env.glow_enabled = true
-	env.glow_intensity = .35
+	env.glow_intensity = .5
 	env.glow_bloom = .02
-	env.glow_hdr_threshold = 1.3
+	env.glow_hdr_threshold = 1.2
 	var we := WorldEnvironment.new()
 	we.environment = env
 	add_child(we)

@@ -102,7 +102,7 @@ float first_cut(float d) { return 1.0 - smoothstep(-0.20, 0.95, d); }
 float cloud(vec2 q) {
 	vec2 p = (q - clouded) / 190.0;
 	float n = ns(p) * 0.62 + ns(p * 2.3 + 5.0) * 0.28 + ns(p * 5.1) * 0.10;
-	return mix(1.0, 0.60, smoothstep(0.44, 0.76, n));
+	return mix(1.0, 0.54, smoothstep(0.44, 0.76, n));
 }
 float divot(vec2 q, float wob, out float sandy) {
 	float o = 0.0;
