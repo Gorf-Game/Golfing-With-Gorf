@@ -456,7 +456,7 @@ func _take(from: String, text: String) -> void:
 			_soon()
 		var k: Dictionary = known[id]
 		k.seen = _now
-		for key: String in ["n", "p", "g", "l", "b", "a", "c"]:
+		for key: String in ["n", "p", "g", "l", "b", "a", "c", "j"]:
 			if not m.d.has(key) or k.seq.get(key, -1.0) > m.q: continue
 			k.seq[key] = m.q
 			if key != "p" and k.pres.get(key) != m.d[key]: _soon()

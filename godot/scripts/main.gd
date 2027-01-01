@@ -23,6 +23,7 @@ var scores: Array[int] = [] ## strokes on each hole you have finished
 var in_hand := true ## the ball is in your pocket until you tee it up
 var totals: Array[int] = [] ## finished rounds
 var buggy: Buggy
+var radio: Radio ## in the buggies
 var dash: Dash ## the scorecard and the map in the buggies
 var held: Held
 var paused := false
@@ -125,6 +126,7 @@ func _ready() -> void:
 	held = Held.new(); add_child(held)
 	dash = Dash.new(); add_child(dash)
 	party = Party.new(); party.main = self; add_child(party)
+	radio = Radio.new(party); add_child(radio)
 	party.changed.connect(func() -> void: hud.lobby(party))
 	party.began.connect(_begin)
 	party.over.connect(_left)
@@ -703,6 +705,7 @@ func _unhandled_input(e: InputEvent) -> void:
 		elif e.pressed:
 			var k: int = e.physical_keycode
 			if Keys.is_it(e, "ride") and phase in ["roam", "drive"]: ride()
+			elif Keys.is_it(e, "radio") and phase == "drive": _press_radio()
 			elif Keys.is_it(e, "practice"): rehearse(not practice)
 			elif Keys.is_it(e, "prev"): set_club(posmod(club - 1, Ball.CLUBS.size()))
 			elif Keys.is_it(e, "next"): set_club((club + 1) % Ball.CLUBS.size())
@@ -2346,6 +2349,33 @@ func cart() -> Buggy:
 	var c: Buggy = party.cart_of(aboard) if aboard else null
 	return c if c else buggy
 
+## What the radio calls this buggy.
+func _radio_key(c: Buggy) -> String:
+	if party.on and party.fleet.on and c in party.fleet.carts: return str(party.fleet.carts.find(c))
+	return aboard if aboard and c == cart() else party.net.me if party.net else Radio.ALONE
+
+func _press_radio() -> void:
+	var i := radio.press(_radio_key(cart()))
+	if i: hud.say(Radio.title(i), "The sound is off" if Sfx.silent("Radio") else Radio.stations[i - 1][1])
+	else: hud.say("Radio off", "", 1.5)
+
+## The buggies there are, by what the radio calls them.
+func _radios() -> Dictionary:
+	var all := {}
+	if party.on and party.fleet.on:
+		for i in party.fleet.carts.size(): all[str(i)] = party.fleet.carts[i]
+		return all
+	all[party.net.me if party.net else Radio.ALONE] = buggy
+	if party.on: for id: String in party.players: if party.players[id].visible: all[id] = party.players[id].buggy
+	return all
+
+var _no_signal := false
+func _play_radio(dt: float) -> void:
+	radio.follow(dt, _radios(), cam.position, _radio_key(cart()) if phase == "drive" else "")
+	var lost := radio.state() == "lost"
+	if lost and not _no_signal and phase == "drive": hud.say("No signal", "%s cannot be reached right now" % Radio.title(radio.playing))
+	_no_signal = lost
+
 func _by_a_buggy() -> bool:
 	if buggy.gap(P.x, P.z) < Dash.NEAR or party.fleet.gap(P.x, P.z) < Dash.NEAR: return true
 	for o: Other in party.players.values(): if o.visible and o.buggy.gap(P.x, P.z) < Dash.NEAR: return true
@@ -2793,6 +2823,7 @@ func _show(dt: float) -> void:
 	if horn: cart().honk(maxf(.06, dt * 2) if _tooting else Buggy.TOOT)
 	_tooting = horn
 	if party.on: party.honk(horn)
+	_play_radio(dt)
 	if aboard: Sfx.motor(_cart_v if not paused else 0.0, false, false, false)
 	else: Sfx.motor(absf(buggy.v) if phase == "drive" and not paused else 0.0, buggy.boost > 0, buggy.air, buggy.drift != 0)
 	Sfx.stream(Course.heard(eye))
@@ -2823,12 +2854,12 @@ func _show(dt: float) -> void:
 	if ball.moving and not ball.landed and not putt: hud.feedback.rise(ball.y - _hit_y)
 	if tuning and (phase != "swing" or sw.done and hud.tune.step < 2): hud.gauge.text = "Click to swing"
 	elif flying or practice and sw.done: hud.gauge.text = "Swing speed %d%%%s" % [roundi(sw.rate * 100), ", perfect" if Swing.perfect(sw.rate) else ""] + _short_of_full()
-	elif aboard: hud.gauge.text = Keys.fill("{ride} to get out") if _cart_v < 1.5 else "%d mph" % roundi(_cart_v * 2.237)
+	elif aboard: hud.gauge.text = Keys.fill("{radio} for the radio, {ride} to get out") if _cart_v < 1.5 else "%d mph" % roundi(_cart_v * 2.237)
 	elif phase == "drive":
 		var b := buggy
 		hud.track.modulate.a = 1.0 if b.drift else 0.0
 		hud.set_fill(b.charge / Buggy.BOOST[1])
-		hud.gauge.text = ("Let go for a big boost" if b.charge > Buggy.BOOST[1] else "Let go to boost" if b.charge > Buggy.BOOST[0] else "Drifting") if b.drift else Keys.fill("{walk} to drive, {horn} for the horn, {ride} to get out") if absf(b.v) < .5 else "%d mph" % roundi(absf(b.v) * 2.237)
+		hud.gauge.text = ("Let go for a big boost" if b.charge > Buggy.BOOST[1] else "Let go to boost" if b.charge > Buggy.BOOST[0] else "Drifting") if b.drift else Keys.fill("{walk} to drive, {horn} for the horn, {radio} for the radio, {ride} to get out") if absf(b.v) < .5 else "%d mph" % roundi(absf(b.v) * 2.237)
 	elif loose() and phase == "aim": hud.gauge.text = "Click to swing"
 	elif walking and (airborne or vel.length() > 7.6): hud.gauge.text = "%d mph" % roundi(vel.length() * 2.237)
 	elif walking and party.sides.have_hit() and party.open(hole): hud.gauge.text = party.wait_words()

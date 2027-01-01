@@ -23,8 +23,10 @@ static func _made() -> void:
 	_paper.emission_energy_multiplier = .3
 	for m: StandardMaterial3D in [_lit, _paper]: m.disable_fog = true
 
-## Puts them into a buggy.
-static func fit(to: Node3D) -> void:
+const LIT := Color("ffb454") ## the radio's display, on and off
+const UNLIT := Color("5a4a34")
+## Puts them into a buggy, and the radio between them and the wheel. Returns what stands on its display.
+static func fit(to: Node3D) -> Label3D:
 	_made()
 	var black := World.plain(Color("15191a"), .55)
 	var steel := World.plain(Color("c4c7c4"), .35, .8)
@@ -39,6 +41,18 @@ static func fit(to: Node3D) -> void:
 	_quad(low, SHEET, _paper)
 	_box(low, Vector3(.10, .018, .012), Vector3(0, SHEET.y / 2 + .006, .003), steel) # the clip
 	for x: float in [-.13, .13]: _box(low, Vector3(.02, .13, .02), Vector3(x, -.10, -.022), black)
+	var set_ := Node3D.new(); to.add_child(set_)
+	set_.transform = Transform3D(Basis(Vector3.RIGHT, -.35), Vector3(.245, .81, -.475))
+	_box(set_, Vector3(.30, .075, .05), Vector3(0, 0, -.026), black)
+	_box(set_, Vector3(.19, .045, .002), Vector3.ZERO, World.plain(Color("0c0f10"), .2))
+	for x: float in [-.122, .122]:
+		var knob := CylinderMesh.new(); knob.top_radius = .016; knob.bottom_radius = .018; knob.height = .018
+		_put(set_, knob, Vector3(x, 0, .008), steel)
+		(set_.get_child(-1) as Node3D).rotation.x = PI / 2
+	var l := Label3D.new(); set_.add_child(l)
+	l.font = Hud.font(600); l.font_size = 48; l.pixel_size = .00045; l.outline_size = 0; l.position.z = .003
+	l.text = "Radio"; l.modulate = UNLIT; l.visibility_range_end = 12
+	return l
 
 static func _box(to: Node3D, size: Vector3, at: Vector3, mat: Material) -> void:
 	var b := BoxMesh.new(); b.size = size

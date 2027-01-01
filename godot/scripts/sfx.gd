@@ -2,9 +2,9 @@ extends Node
 ## Plays the sounds in assets/sounds, which tools/sounds.py makes or, for the clubs, the crack of a perfect shot, the birds and the ball's splash, cuts from recordings. Most have a few versions, and no two plays are at quite the same pitch.
 const LONG := ["wind", "trees", "brook", "motor", "tyres"]
 ## Each kind of sound has a volume of its own. Anything not named here counts as a shot.
-const KINDS := ["Master", "Nature", "Shots", "Buggy", "Steps"]
+const KINDS := ["Master", "Nature", "Shots", "Buggy", "Radio", "Steps"]
 const KIND := {"wind": "Nature", "trees": "Nature", "brook": "Nature", "bird": "Nature", "flutter": "Nature", "motor": "Buggy", "tyres": "Buggy", "bump": "Buggy", "horn": "Buggy", "step": "Steps", "stepsand": "Steps", "paper": "Steps", "click": "Steps", "chime": "Steps"}
-const FIRST := {"Master": .2, "Nature": 1.0, "Shots": 1.0, "Buggy": 1.0, "Steps": 1.0} ## where the sliders start, 0 to 1. A new player gets it soft: George found .4 still too loud.
+const FIRST := {"Master": .2, "Nature": 1.0, "Shots": 1.0, "Buggy": 1.0, "Radio": 1.0, "Steps": 1.0} ## where the sliders start, 0 to 1. A new player gets it soft: George found .4 still too loud.
 const ONCE := .4 ## where it started up to Build 91, which is the build in the first alpha download
 var level := FIRST.duplicate()
 ## The clubs bring the sound of their own swing: how many seconds of it come before the hit.
@@ -55,6 +55,9 @@ func set_level(kind: String, v: float) -> void:
 	level[kind] = clampf(v, 0, 1)
 	AudioServer.set_bus_volume_linear(AudioServer.get_bus_index(kind), level[kind] * level[kind])
 
+## Whether nothing of this kind can be heard at all.
+func silent(kind: String) -> bool: return muted or level[kind] == 0 or level.Master == 0
+
 ## Lets you hear what a slider does.
 func sample(kind: String) -> void:
 	match kind:
@@ -70,6 +73,7 @@ func sample(kind: String) -> void:
 			t.tween_interval(.7)
 			t.tween_property(p, "volume_linear", 0.0, .3)
 			t.tween_callback(p.queue_free)
+		"Radio": pass # you hear it if it is on
 		"Steps":
 			play("step", .15)
 			get_tree().create_timer(.45).timeout.connect(play.bind("step", .15))

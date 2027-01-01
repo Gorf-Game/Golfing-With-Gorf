@@ -40,7 +40,7 @@ func _ready() -> void:
 	var bag: Node3D = load("res://assets/meshes/bag.scn").instantiate()
 	bag.transform = Transform3D(Basis(Vector3.RIGHT, .06), Vector3(.22, .69, 1.04)) # leaning back a little
 	add_child(bag)
-	Dash.fit(self)
+	_face = Dash.fit(self)
 	wheel = m.find_child("sw", true, false)
 	for i in 4: _wheels.append([m.find_child("h%d" % i, true, false), m.find_child("w%d" % i, true, false)])
 
@@ -60,6 +60,14 @@ func honk(secs := TOOT) -> void:
 func _loud(k: float) -> void: # from 0 to 1. Near by it is the limit that counts, not the volume
 	_horn.volume_linear = maxf(k, 0)
 	_horn.max_db = linear_to_db(maxf(k, .001) * Sfx.HORN)
+
+var _face: Label3D ## the display of its radio
+var _tuned := 0
+func tune_face(station: int) -> void:
+	if station == _tuned: return
+	_tuned = station
+	_face.text = Radio.title(station) if station else "Radio"
+	_face.modulate = Dash.LIT if station else Dash.UNLIT
 
 func honking() -> bool: return is_processing()
 
